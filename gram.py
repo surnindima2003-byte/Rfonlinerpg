@@ -502,6 +502,39 @@ async def process_transactions(txs):
             await push_to_player(w.tg_id, {"t": "gram", "text": f"Перевод на {g(value)} GRAM вернулся на твой кошелёк, поэтому в игре он не зачислен"})
 
 
+# Номер покупки (pid) присылает телефон. Если ответ потерялся (обрыв связи, 502 от прокси), телефон спрашивает
+# «прошла ли покупка pid» (op "shopcheck") и выдаёт пак — раньше GRAM списывались, а пак не выдавался. Повтор того же
+# pid второй раз не спишет: ref в журнале уникален. Ответ покупки хранится час — с вещами, которые учёл сервер.
+PID_RE = re.compile(r"^[A-Za-z0-9]{8,24}$")
+DONE_TTL = 3600
+_done = {}                                   # (uid, pid) -> (время, ответ покупки)
+
+
+def _shop_ref(uid, pack, pid):
+    return f"shop:{uid}:{pack}:{pid}" if pid else f"shop:{uid}:{pack}:{time.time_ns()}"
+
+
+def _remember_done(uid, pid, payload):
+    now = time.time()
+    for k in [k for k, (t, _) in _done.items() if now - t > DONE_TTL]:
+        _done.pop(k, None)
+    _done[(uid, pid)] = (now, payload)
+
+
+async def _already(s, w, uid, pack, pid):
+    """Покупка с этим номером уже прошла: её ответ (вещи — если сервер ещё помнит) или None."""
+    if not pid:
+        return None
+    hit = _done.get((uid, pid))
+    if hit:
+        return {**hit[1], "dup": True}
+    ref = (await s.execute(select(GramTx.ref).where(GramTx.tg_id == uid, GramTx.kind == "shop", GramTx.ref.like(f"shop:{uid}:%:{pid}")))).scalar()
+    if not ref:
+        return None
+    # сервер перезапускался: вещей из ответа уже не вспомнить — телефон выдаст пак по его описанию
+    return {"ok": True, "dup": True, "pack": ref.split(":")[2], "balance": g(w.balance), "spent": g(w.spent or 0), "items": []}
+
+
 async def bought_points(s, uid):
     """Очки навыка, купленные паками магазина (по журналу покупок: ref «shop:<uid>:<пак>:<время>»).
     Нужны пределам PvP (pvpguard): очки из паков законно поднимают прочность и CP выше уровня."""
@@ -515,15 +548,18 @@ async def bought_points(s, uid):
     return total
 
 
-async def _spend(s, w, uid, pack, price, push_to_player, sale_pct=0):
+async def _spend(s, w, uid, pack, price, push_to_player, sale_pct=0, pid=""):
     """Покупка пака в магазине GRAM (вызывается под очередью покупок игрока)."""
+    dup = await _already(s, w, uid, pack, pid)
+    if dup:
+        return web.json_response(dup)
     nano = int(round(price * NANO))
     if pack == "season":
         import seasonpts
         if await seasonpts.has_ticket(uid):
             return web.json_response({"ok": False, "error": "Билет этого сезона уже куплен"})
     locked_before = (await s.execute(select(GramWallet.locked).where(GramWallet.tg_id == uid))).scalar() or 0
-    if not await move(s, uid, -nano, "shop", f"shop:{uid}:{pack}:{time.time_ns()}", "Магазин: " + pack + (f" (распродажа −{sale_pct}%)" if sale_pct else "")):
+    if not await move(s, uid, -nano, "shop", _shop_ref(uid, pack, pid), "Магазин: " + pack + (f" (распродажа −{sale_pct}%)" if sale_pct else "")):
         return web.json_response({"ok": False, "error": "Не хватает GRAM"})
     await adjust_locked(s, uid, -nano)                # сначала тратятся игровые GRAM из звёзд
     from_locked = min(locked_before, nano)            # столько покупки оплачено звёздами
@@ -545,7 +581,10 @@ async def _spend(s, w, uid, pack, price, push_to_player, sale_pct=0):
         seasonpts.forget_ticket(uid)                                # билет сразу даёт +60% к дропу                                                # новый VIP действует на дроп сразу
     for who, bonus in notes:
         await push_to_player(who, {"t": "gram", "text": f"Реферальный бонус: +{g(bonus)} GRAM"})
-    return web.json_response({"ok": True, "balance": g(w.balance), "spent": g(w.spent), "items": minted})
+    payload = {"ok": True, "pack": pack, "balance": g(w.balance), "spent": g(w.spent), "items": minted}
+    if pid:
+        _remember_done(uid, pid, payload)
+    return web.json_response(payload)
 
 
 # ---------- API игрока ----------
@@ -565,8 +604,19 @@ async def api_gram(request):
                                       "min": GRAM_WITHDRAW_MIN, "fee": GRAM_WITHDRAW_FEE, "tp_price": TP_STONE_PRICE, "sale": sale_view(sale),
                                       "hist": [{"kind": x.kind, "amount": g(x.amount), "note": x.note, "ts": x.ts * 1000} for x in hist],
                                       "wds": [{"id": x.id, "amount": g(x.amount), "payout": g(x.payout), "address": x.address, "status": x.status, "ts": x.created * 1000} for x in wds]})
+        if op == "shopcheck":
+            # прошла ли покупка с этим номером (ответ на неё потерялся). Сама ничего не покупает
+            pid = str(body.get("pid", ""))
+            if not PID_RE.match(pid):
+                return web.json_response({"ok": False, "error": "Неверный номер покупки"})
+            import saveguard
+            async with saveguard.player_lock(("shop", uid)):          # дождаться покупки, если она ещё идёт
+                dup = await _already(s, w, uid, "", pid)
+            return web.json_response(dup or {"ok": True, "done": False})
         if op == "spend":
             pack = str(body.get("pack", ""))
+            pid = str(body.get("pid", ""))
+            pid = pid if PID_RE.match(pid) else ""
             price = sale_price(pack, sale)
             if pack.startswith("tp:"):
                 # камни телепортации у Торговца: «tp:<сколько>», цена — за штуку (камни выдаёт телефон)
@@ -587,7 +637,7 @@ async def api_gram(request):
             # покупки игрока — по очереди: иначе два одновременных запроса билета сезона оба проходили
             # проверку «билета ещё нет» и списывали GRAM дважды
             async with saveguard.player_lock(("shop", uid)):
-                return await _spend(s, w, uid, pack, price, push_to_player, pct)
+                return await _spend(s, w, uid, pack, price, push_to_player, pct, pid)
         if op == "withdraw":
             address = str(body.get("address", "")).strip()
             try:

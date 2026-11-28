@@ -5486,7 +5486,7 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
   // keepalive — запрос, который браузер доведёт до сервера, даже если игру закрыли (лимит ~64 КБ на тело)
   const api = NET.api = (path, body, closing) => { const js = JSON.stringify({initData, ...(body || {})});
     return fetch(path, {method:"POST", headers:{"Content-Type":"application/json"}, body:js, keepalive:!!closing && js.length < 60000})
-    .then(r => r.ok ? r.json() : r.text().then(t => { if(r.status === 401 && t.includes("session expired")) sessionExpired(); return {ok:false, error:t}; })); };
+    .then(r => r.ok ? r.json() : r.text().then(t => { if(r.status === 401 && t.includes("session expired")) sessionExpired(); return {ok:false, error:t, status:r.status}; })); };
 
   // ---- сохранения ----
   let lastPushed = "";
@@ -10293,7 +10293,7 @@ $("shBody").addEventListener("click", e => {
   else if(d.pack){
     const pk = PACKS.find(x => x.id === d.pack), price = pk && packPrice(pk); if(!pk || gramBal() < price) return;
     const before = vipLevel();
-    if(G.on){ b.disabled = true; gramBuyPack(pk).then(ok => { if(ok){ finishPack(pk, before); } else openShop(); }); return; }
+    if(G.on){ b.disabled = true; gramBuyPack(pk).then(ok => { if(ok){ finishPack(pk, before); } else openShop(); }).catch(() => openShop()); return; }
     Wl.gram = +((Wl.gram || 0) - price).toFixed(4); saveW(); S.vipSpent = +(S.vipSpent + price).toFixed(4);
     finishPack(pk, before);
   }
@@ -10344,6 +10344,7 @@ async function gramLoad(){
     if(G.sale && S.saleSeen !== G.sale.id){ S.saleSeen = G.sale.id; save(); toast("🔥 Распродажа в магазине GRAM: −" + G.sale.pct + "% · " + saleTabsText()); }   // о каждой распродаже — один раз
     if(hadSale !== shopSaleOn() && sheetRender === renderShop) renderShop();
     Wl.gram = G.bal; S.vipSpent = G.spent;
+    if(S.shopPending) setTimeout(shopPendingCheck, 0);
     Wl.history = G.hist.map(h => ({title:G_KIND[h.kind] || h.kind, amt:h.amount, status:h.kind === "withdraw" ? "на проверке" : "выполнено",
       date:new Date(h.ts).toLocaleString("ru-RU", {day:"2-digit", month:"2-digit", year:"2-digit", hour:"2-digit", minute:"2-digit"})}));
     if(!$("scrProfile").hidden && typeof renderProfile === "function" && !document.activeElement?.matches("input")) renderProfile();
@@ -10512,13 +10513,49 @@ $("shBody").addEventListener("click", async e => {
 });
 
 // ---- покупки в магазине GRAM через сервер ----
-async function gramBuyPack(pk){
-  const r = await NET.api("/api/gram/spend", {pack:pk.id, expect:packPrice(pk)});
-  if(r && "sale" in r){ G.sale = saleFromServer(r.sale); saleBadge(); }        // цена изменилась: распродажа началась или закончилась
-  if(!r || !r.ok){ toast((r && r.error) || "Не получилось"); return false; }
+// У покупки свой номер (pid). Ответ потерялся (нет связи, 502 от прокси) — спрашиваем сервер, прошла ли покупка
+// с этим номером, и выдаём пак. Раньше GRAM списывались, а пак не выдавался. Второй раз номер не спишет.
+const shopPid = () => Array.from(crypto.getRandomValues(new Uint8Array(9)), b => (b % 36).toString(36)).join("") + Date.now().toString(36);
+const shopLost = r => !r || (r.ok === false && (r.status >= 500 || r.status === 0));
+async function shopAsk(pid){
+  for(let i = 0; i < 3; i++){
+    let r; try{ r = await NET.api("/api/gram/shopcheck", {pid}); }catch(e){ r = null; }
+    if(r && r.ok) return r;                               // {done:false} или ответ прошедшей покупки
+    if(r && !shopLost(r)) return {ok:true, done:false};
+    await new Promise(res => setTimeout(res, 1500*(i + 1)));
+  }
+  return null;                                            // связи нет — проверим при следующей загрузке кошелька
+}
+function shopTake(pk, r){
   G.bal = Wl.gram = r.balance; G.spent = S.vipSpent = r.spent;
   pk._minted = r.items || [];
+}
+async function gramBuyPack(pk){
+  const pid = shopPid();
+  S.shopPending = {pack:pk.id, pid, ts:Date.now()}; save();          // до запроса: закроют игру — проверим при входе
+  let r; try{ r = await NET.api("/api/gram/spend", {pack:pk.id, expect:packPrice(pk), pid}); }catch(e){ r = null; }
+  if(shopLost(r)) r = await shopAsk(pid);
+  if(!r){ toast("Нет связи с сервером. Покупку проверим при следующем входе — дважды GRAM не спишутся"); return false; }
+  S.shopPending = null; save();
+  if(r && "sale" in r){ G.sale = saleFromServer(r.sale); saleBadge(); }        // цена изменилась: распродажа началась или закончилась
+  if(r.done === false){ toast("Покупка не прошла, GRAM не списаны"); return false; }
+  if(!r.ok){ toast(r.error || "Не получилось"); return false; }
+  shopTake(pk, r);
   return true;
+}
+// Покупка, ответ на которую так и не пришёл: проверяем при загрузке кошелька. Прошла — выдаём пак, нет — забываем.
+let shopPendBusy = false;
+async function shopPendingCheck(){
+  const P = S.shopPending; if(!P || shopPendBusy || !P.pid) return;
+  if(Date.now() - (P.ts || 0) > 864e5){ S.shopPending = null; save(); return; }    // старше суток — сервер такой не помнит
+  shopPendBusy = true;
+  try{
+    const r = await shopAsk(P.pid); if(!r) return;
+    S.shopPending = null; save();
+    if(r.done === false) return;
+    const pk = PACKS.find(x => x.id === (r.pack || P.pack)); if(!pk) return;
+    shopTake(pk, r); finishPack(pk, vipLevel()); toast("Покупка «" + pk.name + "» завершена: связь прервалась, но GRAM уже списаны — пак выдан");
+  } finally { shopPendBusy = false; }
 }
 
 // ---- админка: выплаты и пополнения ----
@@ -15832,6 +15869,7 @@ Object.assign(I18N, {"Добыча с прошлой локации — в су�
 Object.assign(I18N, {"Разобрать все": ["Salvage all", "Розібрати всі", "Desmontar todo", "Hepsini sök", "Desmontar tudo"], "Разобрать": ["Salvage", "Розібрати", "Desmontar", "Sök", "Desmontar"], "Книга другого класса: разбери на {n} лома за штуку (с шансом {n}% — ещё материал) или продай на маркете за GRAM": ["Another class's book: salvage it for {n} scrap each ({n}% chance of a material too) or sell it on the market for GRAM", "Книга іншого класу: розбери на {n} брухту за штуку (з шансом {n}% — ще матеріал) або продай на маркеті за GRAM", "Libro de otra clase: desmóntalo por {n} de chatarra cada uno ({n}% de probabilidad de un material) o véndelo en el mercado por GRAM", "Başka sınıfın kitabı: tanesi {n} hurdaya sök (%{n} şansla bir de malzeme) ya da pazarda GRAM karşılığı sat", "Livro de outra classe: desmonte por {n} de sucata cada ({n}% de chance de um material) ou venda no mercado por GRAM"], "Разобрано:": ["Salvaged:", "Розібрано:", "Desmontado:", "Söküldü:", "Desmontado:"], "Разобрать можно только книгу": ["Only books can be salvaged", "Розібрати можна лише книгу", "Solo se pueden desmontar libros", "Yalnızca kitaplar sökülebilir", "Só livros podem ser desmontados"], "Книги": ["Books", "Книги", "Libros", "Kitaplar", "Livros"]});
 Object.assign(I18N, {"За GRAM можно продавать только снаряжение, сферы, осколки, самоцветы, чертежи и книги с мобов, руны, дронов, артефакты, крылья и плащи": ["Only gear, spheres, shards, gems, blueprints and books from monsters, runes, drones, artifacts, wings and cloaks can be sold for GRAM", "За GRAM можна продавати лише спорядження, сфери, уламки, самоцвіти, креслення й книги з мобів, руни, дронів, артефакти, крила та плащі", "Por GRAM solo se pueden vender equipo, esferas, fragmentos, gemas, planos y libros de monstruos, runas, drones, artefactos, alas y capas", "GRAM karşılığında yalnızca ekipman, canavarlardan düşen küreler, parçalar, mücevherler, planlar ve kitaplar, rünler, dronlar, eserler, kanatlar ve pelerinler satılabilir", "Por GRAM só é possível vender equipamento, esferas, fragmentos, gemas, projetos e livros de monstros, runas, drones, artefatos, asas e capas"], "Учтённых книг только {n}: остальные нельзя продать за GRAM": ["Only {n} registered books: the rest can't be sold for GRAM", "Облікових книг лише {n}: решту не можна продати за GRAM", "Solo {n} libros registrados: el resto no se puede vender por GRAM", "Yalnızca {n} kayıtlı kitap var: kalanlar GRAM karşılığı satılamaz", "Apenas {n} livros registrados: o resto não pode ser vendido por GRAM"], "Сервер не видит этих книг. Подожди пару секунд и попробуй ещё раз": ["The server can't see these books. Wait a couple of seconds and try again", "Сервер не бачить цих книг. Зачекай кілька секунд і спробуй ще раз", "El servidor no ve estos libros. Espera un par de segundos e inténtalo de nuevo", "Sunucu bu kitapları görmüyor. Birkaç saniye bekleyip tekrar dene", "O servidor não vê esses livros. Espere alguns segundos e tente de novo"]});
 Object.assign(I18N, {"Освободи место в сумке или на складе": ["Free up space in your bag or storage", "Звільни місце в сумці або на складі", "Libera espacio en la bolsa o el almacén", "Çantada veya depoda yer aç", "Libere espaço na bolsa ou no armazém"]});
+Object.assign(I18N, {"Нет связи с сервером. Покупку проверим при следующем входе — дважды GRAM не спишутся": ["No connection to the server. We'll check the purchase next time you log in — GRAM won't be charged twice", "Немає зв'язку з сервером. Покупку перевіримо під час наступного входу — двічі GRAM не спишуться", "Sin conexión con el servidor. Comprobaremos la compra al volver a entrar: no se cobrará GRAM dos veces", "Sunucuyla bağlantı yok. Satın alımı bir sonraki girişte kontrol edeceğiz — GRAM iki kez düşülmeyecek", "Sem conexão com o servidor. Vamos verificar a compra no próximo login — o GRAM não será cobrado duas vezes"], "Покупка не прошла, GRAM не списаны": ["The purchase didn't go through, no GRAM was charged", "Покупка не пройшла, GRAM не списано", "La compra no se realizó, no se cobró GRAM", "Satın alma gerçekleşmedi, GRAM düşülmedi", "A compra não foi concluída, nenhum GRAM foi cobrado"], "завершена: связь прервалась, но GRAM уже списаны — пак выдан": ["completed: the connection dropped, but GRAM had already been charged — pack delivered", "завершено: зв'язок обірвався, але GRAM уже списано — пак видано", "completada: se cortó la conexión, pero el GRAM ya se había cobrado — paquete entregado", "tamamlandı: bağlantı koptu ama GRAM zaten düşülmüştü — paket verildi", "concluída: a conexão caiu, mas o GRAM já tinha sido cobrado — pacote entregue"], "Покупка": ["Purchase", "Покупка", "Compra", "Satın alma", "Compra"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.
