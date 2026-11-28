@@ -10012,7 +10012,7 @@ const MK_FEE = 0.05;
 let mkTab = "lots", mkQ = "", mkCat = "all", mkSort = "new", mkData = null, mkBusy = false;
 const mkOnline = () => typeof NET !== "undefined" && NET.on && NET.id;
 // Разделы — по тому, что сервер разрешает продавать (items.escrow_for_market): снаряжение, сферы, осколки, руны,
-// дроны, артефакты, крылья и плащи. Раньше были «Книги» и «Материалы» (их выставить нельзя — всегда пусто),
+// дроны, артефакты, крылья и плащи. «Книги» — с 28.11 (чужие книги продаются); «Материалы» выставить нельзя,
 // а дроны, крылья и плащи попадали в «Материалы». Пустые разделы не показываются (кроме выбранного).
 const MK_CATS = [["all", "Все"], ["weapon", "Оружие"], ["gear", "Снаряжение"], ["art", "Артефакты"], ["rune", "Руны"], ["drone", "Дроны"], ["look", "Крылья и плащи"], ["shard", "Осколки"], ["gem", "Самоцветы"], ["bp", "Чертежи"], ["book", "Книги"], ["ench", "Сферы"]];
 const MK_CAT_OF_TYPE = {ench:"ench", shard:"shard", gem:"gem", bp:"bp", book:"book", artifact:"art", rune:"rune", drone:"drone", wings:"look", cloak:"look"};
@@ -10027,7 +10027,21 @@ function mkLocal(){
   }
   return S.mkLocal;
 }
-async function mkApi(path, body){ const r = await NET.api("/api/market/" + path, body || {}); if(!r || !r.ok) throw new Error((r && r.error) || "Не получилось"); return r; }
+// ошибка с пометкой srv — сервер ответил отказом (ничего не сделано); без неё — связь оборвалась, итог неизвестен
+async function mkApi(path, body){ const r = await NET.api("/api/market/" + path, body || {}); if(!r || !r.ok){ const e = new Error((r && r.error) || "Не получилось"); e.srv = !!r; throw e; } return r; }
+// куда положить предмет: сумка, потом склад. Раньше при полных сумке и складе купленная (или снятая с маркета) вещь
+// просто пропадала — GRAM уже списаны, а сервер записал вещь за игроком
+function mkRoom(item){
+  const st = ITEMS[item.id] && ITEMS[item.id].type !== "gear";
+  return S.inv.length < INV_MAX || S.store.length < STORE_MAX || (st && (S.inv.some(x => x.id === item.id) || S.store.some(x => x.id === item.id)));
+}
+function mkGive(item){
+  addItem(S.inv, item.id, item.n || 1, INV_MAX, item.g, item.e, item.uid) || addItem(S.store, item.id, item.n || 1, STORE_MAX, item.g, item.e, item.uid);
+  if(item.reg && typeof regAddSph === "function") regAddSph(item.id, item.n || 1);
+}
+const mkSame = (a, b) => a && b && a.id === b.id && (a.uid || "") === (b.uid || "") && (a.n || 1) === (b.n || 1) && (a.g || 0) === (b.g || 0) && (a.e || 0) === (b.e || 0);
+// связь оборвалась посреди запроса: смотрим «Мои лоты» и историю — что сервер успел сделать
+async function mkCheck(){ try{ return await mkApi("mine", {}); }catch(e){ return null; } }
 async function mkLoad(){
   mkBusy = true;
   try{
@@ -10126,16 +10140,31 @@ async function mkCreate(i){
     if(mkOnline()) await mkApi("create", {item, price});
     else { mkLocal().mine.unshift({id:"m" + Date.now(), seller:S.name, item, price, ts:Date.now()}); }
     save(); toast("Лот выставлен"); mkTab = "mine"; openMarket();
-  }catch(e){ addItem(S.inv, item.id, item.n, INV_MAX, item.g, item.e, item.uid); if(mkOnline() && !item.uid && typeof regAddSph === "function" && REG_IDS.includes(item.id)) regAddSph(item.id, item.n); save(); toast(e.message); }
+  }catch(e){
+    if(mkOnline() && !e.srv){                                   // ответа нет: лот мог выставиться — тогда предмет уже на маркете
+      const m = await mkCheck();
+      if(m && (m.lots || []).some(l => mkSame(l.item, item) && Math.abs(l.price - price) < 0.005)){ save(); toast("Лот выставлен"); mkTab = "mine"; openMarket(); return; }
+      // проверить не удалось — предмет возвращаем: потерять его хуже, чем получить «привязанную» копию, которую не продать за GRAM
+    }
+    addItem(S.inv, item.id, item.n, INV_MAX, item.g, item.e, item.uid); if(mkOnline() && !item.uid && typeof regAddSph === "function" && REG_IDS.includes(item.id)) regAddSph(item.id, item.n); save(); toast(e.message);
+  }
 }
 async function mkBuy(id){
   const lot = (mkData.lots || []).find(l => String(l.id) === String(id)); if(!lot || gramBal() < lot.price) return;
+  if(!mkRoom(lot.item)){ toast("Освободи место в сумке или на складе"); return; }
   try{
     let item = lot.item;
-    if(mkOnline()){ item = (await mkApi("buy", {id:lot.id})).item; await gramLoad(); }
+    if(mkOnline()){
+      try{ item = (await mkApi("buy", {id:lot.id})).item; }
+      catch(e){
+        if(e.srv) throw e;
+        const m = await mkCheck(), t0 = Date.now() - 120000;           // покупка прошла, а ответ потерялся?
+        if(!(m && (m.hist || []).some(h => h.kind === "buy" && h.ts >= t0 && mkSame(h.item, lot.item) && Math.abs(h.price - lot.price) < 0.005))) throw e;
+      }
+      await gramLoad();
+    }
     else { Wl.gram = +(Wl.gram - lot.price).toFixed(4); saveW(); const L = mkLocal(); L.lots = L.lots.filter(l => l.id !== lot.id); L.hist.unshift({kind:"buy", item, price:lot.price, other:"@" + lot.seller, ts:Date.now()}); L.bought = +(L.bought + lot.price).toFixed(4); }
-    addItem(S.inv, item.id, item.n || 1, INV_MAX, item.g, item.e, item.uid) || addItem(S.store, item.id, item.n || 1, STORE_MAX, item.g, item.e, item.uid);
-    if(item.reg && typeof regAddSph === "function") regAddSph(item.id, item.n || 1);
+    mkGive(item);
     if(DRONES[item.id] && !droneOn()) S.drone = item.id;
     if(ARTS[item.id] && !artOn()) S.art = item.id;
     if(WINGS[item.id] && !wingOn()) S.wing = item.id;
@@ -10145,15 +10174,34 @@ async function mkBuy(id){
   await mkLoad(); renderMarket();
 }
 async function mkCancel(id){
+  const mine = ((mkData || {}).mine || []).find(l => String(l.id) === String(id));
+  if(mine && !mkRoom(mine.item)){ toast("Освободи место в сумке или на складе"); return; }
   try{
     let item;
-    if(mkOnline()) item = (await mkApi("cancel", {id})).item;
+    if(mkOnline()){
+      try{ item = (await mkApi("cancel", {id})).item; }
+      catch(e){
+        if(e.srv || !mine) throw e;
+        const m = await mkCheck(), t0 = Date.now() - 120000;           // снятие прошло, а ответ потерялся?
+        const still = m && (m.lots || []).some(l => String(l.id) === String(id));
+        const sold = m && (m.hist || []).some(h => h.kind === "sell" && h.ts >= t0 && mkSame(h.item, mine.item));
+        if(!m || still || sold) throw e;
+        item = mine.item;
+      }
+    }
     else { const L = mkLocal(), lot = L.mine.find(l => String(l.id) === String(id)); L.mine = L.mine.filter(l => l !== lot); item = lot.item; }
-    addItem(S.inv, item.id, item.n || 1, INV_MAX, item.g, item.e, item.uid) || addItem(S.store, item.id, item.n || 1, STORE_MAX, item.g, item.e, item.uid);
-    if(item.reg && typeof regAddSph === "function") regAddSph(item.id, item.n || 1);
+    mkGive(item);
     save(); toast("Лот снят, предмет вернулся");
   }catch(e){ toast(e.message); }
   await mkLoad(); renderMarket();
+}
+
+// одно действие на маркете за раз: раньше двойное нажатие «Выставить» выставляло и соседний предмет
+// (первое нажатие уже убрало вещь из сумки, номера сдвинулись), а «Купить»/«Снять» слали запрос дважды
+{
+  let mkOp = false;
+  const once = fn => async function(...a){ if(mkOp) return; mkOp = true; try{ return await fn.apply(this, a); } finally { mkOp = false; } };
+  mkCreate = once(mkCreate); mkBuy = once(mkBuy); mkCancel = once(mkCancel);
 }
 
 function finishPack(pk, before){
@@ -15783,6 +15831,7 @@ Object.assign(I18N, {"На весь экран": ["Full screen", "На весь 
 Object.assign(I18N, {"Добыча с прошлой локации — в сумке:": ["Loot from the previous location is in your bag:", "Здобич з попередньої локації — у сумці:", "Botín de la ubicación anterior en tu bolsa:", "Önceki bölgenin ganimeti çantada:", "Saque do local anterior está na bolsa:"], "и ещё": ["and", "і ще", "y", "ve", "e mais"], "Сумка и склад заполнены:": ["Bag and storage are full:", "Сумка і склад заповнені:", "Bolsa y almacén llenos:", "Çanta ve depo dolu:", "Bolsa e armazém cheios:"], "с прошлой локации потерян(а)": ["from the previous location is lost", "з попередньої локації втрачено", "de la ubicación anterior se perdió", "önceki bölgeden kayboldu", "do local anterior foi perdido"]});
 Object.assign(I18N, {"Разобрать все": ["Salvage all", "Розібрати всі", "Desmontar todo", "Hepsini sök", "Desmontar tudo"], "Разобрать": ["Salvage", "Розібрати", "Desmontar", "Sök", "Desmontar"], "Книга другого класса: разбери на {n} лома за штуку (с шансом {n}% — ещё материал) или продай на маркете за GRAM": ["Another class's book: salvage it for {n} scrap each ({n}% chance of a material too) or sell it on the market for GRAM", "Книга іншого класу: розбери на {n} брухту за штуку (з шансом {n}% — ще матеріал) або продай на маркеті за GRAM", "Libro de otra clase: desmóntalo por {n} de chatarra cada uno ({n}% de probabilidad de un material) o véndelo en el mercado por GRAM", "Başka sınıfın kitabı: tanesi {n} hurdaya sök (%{n} şansla bir de malzeme) ya da pazarda GRAM karşılığı sat", "Livro de outra classe: desmonte por {n} de sucata cada ({n}% de chance de um material) ou venda no mercado por GRAM"], "Разобрано:": ["Salvaged:", "Розібрано:", "Desmontado:", "Söküldü:", "Desmontado:"], "Разобрать можно только книгу": ["Only books can be salvaged", "Розібрати можна лише книгу", "Solo se pueden desmontar libros", "Yalnızca kitaplar sökülebilir", "Só livros podem ser desmontados"], "Книги": ["Books", "Книги", "Libros", "Kitaplar", "Livros"]});
 Object.assign(I18N, {"За GRAM можно продавать только снаряжение, сферы, осколки, самоцветы, чертежи и книги с мобов, руны, дронов, артефакты, крылья и плащи": ["Only gear, spheres, shards, gems, blueprints and books from monsters, runes, drones, artifacts, wings and cloaks can be sold for GRAM", "За GRAM можна продавати лише спорядження, сфери, уламки, самоцвіти, креслення й книги з мобів, руни, дронів, артефакти, крила та плащі", "Por GRAM solo se pueden vender equipo, esferas, fragmentos, gemas, planos y libros de monstruos, runas, drones, artefactos, alas y capas", "GRAM karşılığında yalnızca ekipman, canavarlardan düşen küreler, parçalar, mücevherler, planlar ve kitaplar, rünler, dronlar, eserler, kanatlar ve pelerinler satılabilir", "Por GRAM só é possível vender equipamento, esferas, fragmentos, gemas, projetos e livros de monstros, runas, drones, artefatos, asas e capas"], "Учтённых книг только {n}: остальные нельзя продать за GRAM": ["Only {n} registered books: the rest can't be sold for GRAM", "Облікових книг лише {n}: решту не можна продати за GRAM", "Solo {n} libros registrados: el resto no se puede vender por GRAM", "Yalnızca {n} kayıtlı kitap var: kalanlar GRAM karşılığı satılamaz", "Apenas {n} livros registrados: o resto não pode ser vendido por GRAM"], "Сервер не видит этих книг. Подожди пару секунд и попробуй ещё раз": ["The server can't see these books. Wait a couple of seconds and try again", "Сервер не бачить цих книг. Зачекай кілька секунд і спробуй ще раз", "El servidor no ve estos libros. Espera un par de segundos e inténtalo de nuevo", "Sunucu bu kitapları görmüyor. Birkaç saniye bekleyip tekrar dene", "O servidor não vê esses livros. Espere alguns segundos e tente de novo"]});
+Object.assign(I18N, {"Освободи место в сумке или на складе": ["Free up space in your bag or storage", "Звільни місце в сумці або на складі", "Libera espacio en la bolsa o el almacén", "Çantada veya depoda yer aç", "Libere espaço na bolsa ou no armazém"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.
