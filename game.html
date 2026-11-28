@@ -9930,24 +9930,34 @@ $("shBody").addEventListener("click", e => {
 function codexSlot(cid, i){
   const c = CODEX.find(x => x.id === cid), s = c.slots[i], f = S.codex[cid] || (S.codex[cid] = []);
   if(f[i]) return;
-  const idx = S.inv.findIndex(x => x.id === s.id && (x.g || 0) === c.g && (x.e || 0) >= s.e);
+  // из подходящих вкладывается самая «дешёвая»: без номера (её нельзя продать за GRAM), без рун и с наименьшей
+  // заточкой. Раньше бралась первая по порядку в сумке — уходила и вещь +15 с рунами, и учтённая для маркета.
+  const cost = x => (x.uid ? 1e6 : 0) + ((x.r || []).filter(Boolean).length)*1e3 + (x.e || 0);
+  let idx = -1;
+  S.inv.forEach((x, j) => { if(x.id === s.id && (x.g || 0) === c.g && (x.e || 0) >= s.e && (idx < 0 || cost(x) < cost(S.inv[idx]))) idx = j; });
   if(idx < 0){ toast("Нужен предмет: " + ITEMS[s.id].name + " (" + GRADES[c.g].name.toLowerCase() + (s.e ? ", +" + s.e : "") + ") в сумке"); cxArm = null; renderCodex(); return; }
   if(cxArm !== cid + ":" + i){ cxArm = cid + ":" + i; toast("Нажми ещё раз, чтобы вложить предмет навсегда"); renderCodex(); return; }
-  if(S.inv[idx].uid && typeof regGone === "function") regGone([S.inv[idx].uid]);
-  runesBack(S.inv[idx]); S.inv.splice(idx, 1); f[i] = true; cxArm = null; Sfx.play("pick"); cxBonusCache = null;
+  // сначала вещь уходит из сумки, потом руны из неё возвращаются — при полной сумке руна встаёт на освободившееся место
+  const x = S.inv.splice(idx, 1)[0];
+  if(x.uid && typeof regGone === "function") regGone([x.uid]);
+  runesBack(x); f[i] = true; cxArm = null; Sfx.play("pick"); cxBonusCache = null;
   if(codexDone(c)){ toast("Набор завершён: " + Object.entries(c.bon).map(([k, v]) => "+" + v + " " + STAT_RU[k]).join(", ")); Sfx.play("level"); }
   save(); renderCodex();
 }
 // ---- Кодекс → «Самоцветы»: сдать 1 или все, пороги складываются и остаются навсегда ----
 const gemBonText = bon => Object.entries(bon).map(([k, v]) => k === "rate" ? `+${Math.round(v*100)}% СКОР. АТАКИ` : `+${v} ${STAT_SHORT[k]}`).join(" · ");
-const gemOnline = () => typeof REG !== "undefined" && REG.on && typeof regOnline === "function" && regOnline();
+// В живой игре (через бота) самоцветы сдаются только через сервер. Раньше при оборванном соединении (или пока
+// учёт ещё не загружен) телефон сдавал их сам: камни пропадали из сумки, а при следующей сверке счётчик Кодекса
+// возвращался к серверному — камни терялись без бонуса.
+const gemLive = () => typeof NET !== "undefined" && NET.on && NET.id;
+const gemOnline = () => gemLive() && typeof REG !== "undefined" && REG.on;
 let gemBusy = false;
 // ответ сервера может прийти, когда открыто уже другое окно: перерисовываем только Кодекс
 const gemRedraw = () => { if(typeof sheetRender !== "undefined" && sheetRender === renderCodex) renderCodex(); };
 // сколько штук можно сдать: в живой игре — только учтённые сервером (выпавшие с врагов или купленные на маркете)
 function gemCanGive(id){
   const have = count(S.inv, id) + count(S.store, id);
-  return Math.min(gemCap(id) - gemCx(id), gemOnline() ? Math.min(have, REG.sph[id] || 0) : have);
+  return Math.min(gemCap(id) - gemCx(id), gemLive() ? Math.min(have, gemOnline() ? REG.sph[id] || 0 : 0) : have);
 }
 const GEM_KIND_TX = {c:"Частый · шанс как у медной сферы", r:"Редкий · шанс как у титановой сферы", l:"Только в Мире · 0,003% с монстра, с Наместника чаще"};
 function gemCard(id){
@@ -9975,25 +9985,62 @@ function gemCodexHtml(){
     ${gemCard(LUCK)}
     <p class="hint">Самоцветы можно продавать и покупать на маркете — не дешевле ${String(GEM_MIN_PRICE).replace(".", ",")} GRAM за штуку.</p>`;
 }
+// Сдача, ответ на которую не дошёл (S.gemPend = {id, n0, k}): сервер мог её выполнить. Сверка — сразу (gemAsk)
+// или при следующем входе (regSync): сколько счётчик Кодекса вырос с n0, столько камней убирается из сумки и склада.
+const gemLost = r => !r || (r.ok === false && (r.status >= 500 || r.status === 0));
+async function gemAsk(){
+  for(let i = 0; i < 3; i++){
+    if(i) await new Promise(res => setTimeout(res, 1500));
+    let r; try{ r = await regApi("state"); }catch(e){ r = null; }
+    if(r && r.ok && r.gemcx) return r;
+  }
+  return null;
+}
+function gemPendFix(st){
+  const p = S.gemPend; if(!p || !st || !st.gemcx) return 0;
+  delete S.gemPend;
+  if(!GEMS[p.id]) return 0;
+  const cx = Math.max(0, Math.min(gemCap(p.id), +st.gemcx[p.id] || 0));
+  S.gemCx = {...(S.gemCx || {}), [p.id]:cx}; REG.sph[p.id] = +(st.sph || {})[p.id] || 0;
+  const d = Math.max(0, Math.min(+p.k || 0, cx - (+p.n0 || 0)));
+  if(d){
+    const fromInv = Math.min(d, count(S.inv, p.id)); removeItem(S.inv, p.id, fromInv); if(d > fromInv) removeItem(S.store, p.id, Math.min(d - fromInv, count(S.store, p.id)));
+    toast("Сверено с сервером: сдано в Кодекс — " + GEMS[p.id].name + " ×" + d);
+  }
+  return d;
+}
 async function gemGive(id, all){
   const G = GEMS[id]; if(!G || gemBusy) return;
+  if(gemLive() && !REG.on){ toast("Самоцветы ещё сверяются с сервером, попробуй через пару секунд"); if(typeof regSync === "function") regSync(); return; }
+  if(S.gemPend && gemOnline()){                 // прошлая сдача без ответа — сначала сверить её
+    gemBusy = true; gemRedraw();
+    const st = await gemAsk(); gemBusy = false;
+    if(!st){ toast("Сервер не ответил, попробуй ещё раз"); gemRedraw(); return; }
+    gemPendFix(st); save(); gemRedraw();
+  }
   const n0 = gemCx(id), have = count(S.inv, id) + count(S.store, id), cap = gemCap(id);
   if(n0 >= cap){ toast("Собрано максимум: " + cap); return; }
   let k = Math.min(all ? Infinity : 1, gemCanGive(id));
   if(k <= 0){ toast(have ? (G.kind === "l" ? "Сдать можно только монеты, учтённые сервером: выпавшие в Мире или купленные на маркете" : "Сдать можно только самоцветы, учтённые сервером: выпавшие с врагов или купленные на маркете") : "Нет в сумке и на складе: " + G.name); return; }
   if(gemOnline()){
-    gemBusy = true; gemRedraw();
+    gemBusy = true; S.gemPend = {id, n0, k}; save(); gemRedraw();       // до запроса: закроют игру — сверим при входе
     let r; try{ r = await regApi("gem", {id, n:k}); }catch(e){ r = null; }
-    gemBusy = false;
-    if(!r || !r.ok){
-      if(r && r.cx != null) S.gemCx = {...(S.gemCx || {}), [id]:+r.cx};
-      if(r && r.sph != null) REG.sph[id] = +r.sph;
-      toast((r && r.error) || "Сервер не ответил, попробуй ещё раз"); gemRedraw(); return;
+    if(gemLost(r)){
+      const st = await gemAsk(); gemBusy = false;
+      if(!st){ toast("Сервер не ответил. Сдача сверится при следующем входе"); gemRedraw(); return; }
+      if(!gemPendFix(st)) toast("Связь прервалась, самоцветы не сданы — попробуй ещё раз");
+      save(); gemRedraw(); return;
+    }
+    gemBusy = false; delete S.gemPend;
+    if(!r.ok){
+      if(r.cx != null) S.gemCx = {...(S.gemCx || {}), [id]:+r.cx};
+      if(r.sph != null) REG.sph[id] = +r.sph;
+      toast(r.error || "Сервер не ответил, попробуй ещё раз"); save(); gemRedraw(); return;
     }
     k = +r.given || 0; REG.sph[id] = +r.sph || 0; S.gemCx = {...(S.gemCx || {}), [id]:+r.cx};
   } else S.gemCx = {...(S.gemCx || {}), [id]:n0 + k};
   // камни уходят из сумки, а если там меньше — со склада
-  const fromInv = Math.min(k, count(S.inv, id)); removeItem(S.inv, id, fromInv); if(k > fromInv) removeItem(S.store, id, k - fromInv);
+  const fromInv = Math.min(k, count(S.inv, id)); removeItem(S.inv, id, fromInv); if(k > fromInv) removeItem(S.store, id, Math.min(k - fromInv, count(S.store, id)));
   const n1 = gemCx(id), crossed = GEM_STEPS[G.kind].filter(([need]) => n0 < need && n1 >= need);
   if(crossed.length){ toast("Порог " + crossed[crossed.length - 1][0] + " · " + G.name + ": " + crossed.map(([, bon]) => gemBonText(bon)).join(" · ")); Sfx.play("level"); }
   else { toast("Сдано в Кодекс: " + G.name + " ×" + k); Sfx.play("pick"); }
@@ -12461,6 +12508,7 @@ async function regSync(){
     REG.on = true; REG.uids = new Set(r.items.map(x => x.uid)); REG.sph = Object.fromEntries(REG_IDS.map(id => [id, +(r.sph || {})[id] || 0]));
     // сданные в Кодекс самоцветы считает сервер: его счётчики главнее сохранения на телефоне
     if(r.gemcx) S.gemCx = Object.fromEntries(GEM_IDS.map(id => [id, Math.max(0, Math.min(gemCap(id), +r.gemcx[id] || 0))]));
+    if(S.gemPend && !gemBusy) gemPendFix(r);       // сдача в Кодекс, ответ на которую не дошёл (закрыли игру)
     // дроны и артефакты, которые сервер за игроком числит, но которых нет в сумке и на складе:
     // их стирала старая ошибка загрузки сохранения — возвращаем
     const back = [];
@@ -15881,6 +15929,7 @@ Object.assign(I18N, {"Нет связи с сервером. Покупку пр
 Object.assign(I18N, {"Приглашённым считается только новый игрок: он должен зайти по ссылке до 4 уровня и до первой покупки": ["Only a new player counts as invited: they must open your link before level 4 and before their first purchase", "Запрошеним вважається лише новий гравець: він має зайти за посиланням до 4 рівня й до першої покупки", "Solo cuenta como invitado un jugador nuevo: debe entrar por tu enlace antes del nivel 4 y de su primera compra", "Yalnızca yeni oyuncu davetli sayılır: bağlantıdan 4. seviyeden ve ilk satın alımdan önce girmeli", "Só conta como convidado um jogador novo: ele deve entrar pelo link antes do nível 4 e da primeira compra"]});
 Object.assign(I18N, {"Сюжетные квесты сверены с сервером: текущий —": ["Story quests synced with the server: current —", "Сюжетні квести звірено з сервером: поточний —", "Misiones de historia sincronizadas con el servidor: actual —", "Hikaye görevleri sunucuyla eşitlendi: şu anki —", "Missões da história sincronizadas com o servidor: atual —"], "Сервер засчитал убийств: {n} из {n}. Добей ещё": ["The server counted {n} of {n} kills. Finish off a few more", "Сервер зарахував убивств: {n} з {n}. Добий ще", "El servidor contó {n} de {n} muertes. Acaba con algunos más", "Sunucu {n}/{n} öldürme saydı. Biraz daha öldür", "O servidor contou {n} de {n} abates. Derrote mais alguns"], "Сервер засчитал побед над главарями: {n} из {n}": ["The server counted {n} of {n} boss kills", "Сервер зарахував перемог над ватажками: {n} з {n}", "El servidor contó {n} de {n} jefes derrotados", "Sunucu {n}/{n} lider yenilgisi saydı", "O servidor contou {n} de {n} chefes derrotados"], "Сервер засчитал побед над пилотами: {n} из {n}": ["The server counted {n} of {n} pilot kills", "Сервер зарахував перемог над пілотами: {n} з {n}", "El servidor contó {n} de {n} pilotos derrotados", "Sunucu {n}/{n} pilot yenilgisi saydı", "O servidor contou {n} de {n} pilotos derrotados"], "Квесты сверены с сервером": ["Quests synced with the server", "Квести звірено з сервером", "Misiones sincronizadas con el servidor", "Görevler sunucuyla eşitlendi", "Missões sincronizadas com o servidor"]});
 Object.assign(I18N, {"Здесь может быть ваш партнёр": ["Your partner could be here", "Тут може бути ваш партнер", "Aquí podría estar tu socio", "Burada ortağınız olabilir", "Aqui pode estar o seu parceiro"], "Партнёр": ["Partner", "Партнер", "Socio", "Ortak", "Parceiro"]});
+Object.assign(I18N, {"Самоцветы ещё сверяются с сервером, попробуй через пару секунд": ["Gems are still syncing with the server, try again in a couple of seconds", "Самоцвіти ще звіряються з сервером, спробуй за пару секунд", "Las gemas aún se sincronizan con el servidor, inténtalo en un par de segundos", "Mücevherler hâlâ sunucuyla eşitleniyor, birkaç saniye sonra tekrar dene", "As gemas ainda estão sincronizando com o servidor, tente em alguns segundos"], "Сервер не ответил. Сдача сверится при следующем входе": ["The server didn't respond. The turn-in will be checked on your next login", "Сервер не відповів. Здачу буде звірено під час наступного входу", "El servidor no respondió. La entrega se verificará en tu próximo inicio de sesión", "Sunucu yanıt vermedi. Teslim bir sonraki girişte kontrol edilecek", "O servidor não respondeu. A entrega será verificada no próximo login"], "Связь прервалась, самоцветы не сданы — попробуй ещё раз": ["Connection lost, the gems were not turned in — try again", "Зв'язок перервався, самоцвіти не здано — спробуй ще раз", "Se perdió la conexión, las gemas no se entregaron — inténtalo de nuevo", "Bağlantı koptu, mücevherler teslim edilmedi — tekrar dene", "A conexão caiu, as gemas não foram entregues — tente de novo"], "Сверено с сервером: сдано в Кодекс —": ["Checked with the server: turned in to the Codex —", "Звірено з сервером: здано в Кодекс —", "Verificado con el servidor: entregado al Códice —", "Sunucuyla doğrulandı: Kodeks'e verildi —", "Verificado com o servidor: entregue ao Códex —"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.
