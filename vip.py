@@ -74,6 +74,14 @@ REWARDS = [
 ]
 
 
+# Ответ на «забрать награду» потерялся (обрыв связи): телефон награду не выдал, а сервер её уже отметил. Повторный
+# запрос в течение AGAIN_SEC отвечает «выдай» — раньше он получал «уже получена», и награда пропадала. Окно — как срок,
+# в который сохранения принимают прирост от награды (saveguard.PURCHASE_TTL).
+AGAIN = "again"
+AGAIN_SEC = 600
+_recent = {}                        # (tg_id, номер награды) -> когда засчитана
+
+
 def _claimed_from(data):
     """Номера полученных наград из документа или сохранения (мусор отбрасывается)."""
     out = set()
@@ -111,8 +119,12 @@ async def claim(s, uid, i, admin=False):
         row = Doc(path=path, col="vip", data="[]")
         s.add(row)
     if i in claimed:
-        return "Награда уже получена"
+        return AGAIN if time.time() - _recent.get((uid, i), 0) < AGAIN_SEC else "Награда уже получена"
     claimed.add(i)
+    now = time.time()
+    for k in [k for k, t in _recent.items() if now - t > AGAIN_SEC]:
+        _recent.pop(k, None)
+    _recent[(uid, i)] = now
     row.data, row.updated = json.dumps(sorted(claimed)), int(time.time())
     rew = REWARDS[i]
     import ledger
@@ -137,6 +149,8 @@ def setup(app, read_auth):
         async with saveguard.player_lock(user["id"]):           # заодно с сохранением — по очереди
             async with SessionLocal() as s:
                 err = await claim(s, user["id"], i, bool(user.get("admin")))
+                if err == AGAIN:
+                    return web.json_response({"ok": True, "again": True})
                 if err:
                     return web.json_response({"ok": False, "error": err})
                 await s.commit()

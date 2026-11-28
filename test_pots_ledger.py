@@ -108,6 +108,28 @@ class LedgerPots(unittest.TestCase):
         self.assertEqual(ledger.peek(7)["pot_hp"], 10)
         self.assertEqual(saveguard._purchases[7]["pot_xp"], 5)
         self.assertEqual(saveguard._purchases[7]["sph"], 1)
+
+    def test_vip_lost_reply_gives_again_within_window(self):
+        """Ответ на «забрать» потерялся: повтор в течение 10 минут — «выдай» (again), позже — «уже получена»."""
+        vip._recent.clear()
+        vip._recent[(7, 4)] = vip.time.time() - 5                       # награду 4 засчитали 5 секунд назад
+        row = types.SimpleNamespace(data="[0, 4]", updated=0)
+
+        class Res:
+            def scalar_one_or_none(self):
+                return row
+
+        class Sess:
+            async def execute(self, *_a, **_k):
+                return Res()
+
+        with mock.patch.object(vip, "level", mock.AsyncMock(return_value=5)), mock.patch.object(vip, "select", mock.MagicMock()), \
+                mock.patch.dict(sys.modules, {"models": types.SimpleNamespace(Doc=mock.MagicMock(), GameSave=mock.MagicMock())}):
+            self.assertEqual(asyncio.run(vip.claim(Sess(), 7, 4)), vip.AGAIN)
+            self.assertEqual(asyncio.run(vip.claim(Sess(), 7, 0)), "Награда уже получена")    # давно полученная
+            vip._recent[(7, 4)] -= vip.AGAIN_SEC
+            self.assertEqual(asyncio.run(vip.claim(Sess(), 7, 4)), "Награда уже получена")
+        self.assertEqual(row.data, "[0, 4]")                                  # повтор ничего не меняет
         saveguard._purchases.clear()
 
 

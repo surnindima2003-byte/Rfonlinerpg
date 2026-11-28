@@ -213,6 +213,7 @@ def _sqlite():
 
 # ---------- реферальная система ----------
 REF_RATES = {1: 0.05, 2: 0.02}          # 5% с покупок друга, 2% с покупок друзей друга
+REF_NEW_LVL = 3                         # привязать к пригласившему можно только новичка: не выше этого уровня
 BOT_USERNAME = {"name": ""}             # заполняет main.py при запуске
 
 
@@ -224,8 +225,14 @@ async def bind_referral(uid, inviter_id):
         if (await s.execute(select(Referral).where(Referral.tg_id == uid))).scalar_one_or_none():
             return False
         save = (await s.execute(select(GameSave).where(GameSave.tg_id == uid))).scalar_one_or_none()
-        if save and save.data and save.updated and time.time() - save.updated > 3600 and (save.lvl or 1) > 3:
-            return False                                   # старых игроков задним числом не привязываем
+        # старых игроков задним числом не привязываем. Раньше проверка срабатывала, только если игрок не заходил
+        # больше часа: активный игрок любого уровня открывал ссылку своего второго аккаунта — и тот получал 5% со всех
+        # его покупок (постоянная скидка). Теперь привязывается только новичок: до 3 уровня и без покупок
+        if save and save.data and (save.lvl or 1) > REF_NEW_LVL:
+            return False
+        spent = (await s.execute(select(GramWallet.spent).where(GramWallet.tg_id == uid))).scalar_one_or_none()
+        if spent:
+            return False                                   # уже покупал в магазине — не новичок (кошелёк создаётся и без покупок)
         up = (await s.execute(select(Referral).where(Referral.tg_id == inviter_id))).scalar_one_or_none()
         if up and up.inviter_id == uid:
             return False                                   # A пригласил B, B не может пригласить A
