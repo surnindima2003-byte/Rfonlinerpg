@@ -89,6 +89,16 @@ async def _load(uid):
     st = _st.get(uid)
     if st and st["season"] == key:
         return st
+    if st and uid in _dirty:
+        # сезон сменился, а очки прошлого ещё в памяти: сначала записать их. Раньше состояние сразу заменялось
+        # новым сезоном — очки последних секунд перед 18:00 МСК (до 20 с) терялись, а это могло стоить места в рейтинге
+        try:
+            await flush()
+        except Exception:
+            log.exception("сезон: не удалось записать очки прошлого сезона uid=%s", uid)
+        cur = _st.get(uid)
+        if cur and cur["season"] == key:
+            return cur
     async with SessionLocal() as s:
         row = (await s.execute(select(SeasonPts).where(SeasonPts.tg_id == uid, SeasonPts.season == key))).scalar_one_or_none()
     st = {"season": key, "pts": row.pts if row else 0, "data": json.loads(row.data or "{}") if row else {},

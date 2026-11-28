@@ -166,3 +166,32 @@ class FlushTest(unittest.TestCase):
         asyncio.run(two())
         self.assertEqual(len(self.saved), 2)              # одна пачка: вставка + обновление, второй flush пустой
         self.assertEqual(sp._dirty, set())
+
+    def test_season_change_writes_old_points_first(self):
+        """Сезон сменился, а очки прошлого ещё не записаны: _load сначала записывает их, потом грузит новый сезон."""
+        sp._st[1] = {"season": "2000-01", "pts": 777, "data": {}}
+        sp._dirty.add(1)
+        written = []
+
+        async def fake_flush():
+            written.append((sp._st[1]["season"], sp._st[1]["pts"]))
+            sp._dirty.discard(1)
+
+        class Res:
+            def scalar_one_or_none(self): return None
+
+        class Sess2:
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+            async def execute(self, q): return Res()
+
+        q = types.SimpleNamespace(where=lambda *a: q)
+        orig = (sp.flush, sp.select, sp.SessionLocal)
+        sp.flush, sp.select, sp.SessionLocal = fake_flush, (lambda *a: q), Sess2
+        sp.SeasonPts = types.SimpleNamespace(__table__=None, tg_id=0, season=0)
+        try:
+            st = asyncio.run(sp._load(1))
+        finally:
+            sp.flush, sp.select, sp.SessionLocal = orig
+        self.assertEqual(written, [("2000-01", 777)])        # старый сезон записан до замены
+        self.assertEqual((st["season"], st["pts"]), (sp.season_key(), 0))
