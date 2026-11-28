@@ -11,9 +11,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
+from unittest import mock
+
 if "metrics" not in sys.modules:
     m = types.ModuleType("metrics"); m.inc = m.gauge = m.observe = lambda *a, **k: None
     sys.modules["metrics"] = m
+for name in ("aiohttp", "sqlalchemy", "db", "models", "db_atomic"):       # предел урона читает items (самоцветы игрока)
+    try:
+        __import__(name)
+    except Exception:
+        sys.modules[name] = mock.MagicMock()
 
 import worldboss  # noqa: E402
 
@@ -43,7 +50,8 @@ class Season:
 class Lair(unittest.TestCase):
     def setUp(self):
         worldboss.st.update(active=False, hp=0, until=0, hits={}, loot={}, loot_until=0, slot=None, done_slot=None, dirty=False)
-        worldboss._last_hit.clear()
+        import bossguard
+        bossguard._bud.clear(); bossguard._last.clear()
 
     def test_own_location_matches_game(self):
         self.assertEqual(worldboss.LOC, "wboss")
@@ -82,6 +90,27 @@ class Lair(unittest.TestCase):
         hub = Hub(); hub.by_loc = {"wboss": [c]}
         worldboss.tick(hub)
         self.assertTrue(any(loc == "wboss" and p["t"] == "wbaoe" for loc, p in hub.loc))
+
+
+class Loot(unittest.TestCase):
+    def test_pick_returns_pile_for_server_to_give(self):
+        worldboss.st["loot"] = {"3": {"id": "3", "kind": "sph_ti", "n": 1, "g": 0, "x": worldboss.X, "y": worldboss.Y}}
+        hub = Hub()
+        it = worldboss.on_pick({"id": 7, "loc": "wboss", "x": worldboss.X, "y": worldboss.Y}, {"id": "3"}, hub)
+        self.assertEqual(it["kind"], "sph_ti")
+        self.assertIsNone(worldboss.on_pick({"id": 8, "loc": "wboss", "x": worldboss.X, "y": worldboss.Y}, {"id": "3"}, hub))
+        worldboss.st["loot"] = {}
+
+    def test_spheres_registered(self):
+        give = WEB[WEB.index("async def wb_give("):WEB.index("async def coop_reward(")]
+        self.assertIn('await items.add_spheres(s, uid, it["kind"], n)', give)   # продаются на маркете, как выпавшие с врагов
+        self.assertIn('saveguard.note_grant(uid, {"sph": n})', give)
+        self.assertIn('"reg": reg', give)
+        self.assertIn("await wb_give(info[\"id\"], it)", WEB)
+        self.assertIn("if(got && it.reg && typeof REG !== \"undefined\" && REG.on && REG_IDS.includes(it.kind)) REG.sph[it.kind]", GAME)
+
+    def test_no_pick_when_bag_full(self):
+        self.assertIn("if(!wbRoom(it)){", GAME)                  # раньше кучка исчезала, а предмет пропадал
 
 
 class ServerRules(unittest.TestCase):

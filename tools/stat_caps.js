@@ -117,7 +117,69 @@ const out = JSON.parse(run(`(() => {
         .map(a => [Math.floor(a.cd*(1 - cdr)*100)/100, a.pstun ? 1 : 0, a.slow ? 1 : 0]);
     }
   }
-  return JSON.stringify({hp:hpAB, def:defAB, aps, skills, gemK:[Math.ceil(kh*1000)/1000, Math.ceil(kd*1000)/1000], gemFlat:[GB.hp, GB.def], upMax:UMAX, cpPer:UPGRADES.find(u => u.id === "cpup").per, levelCap:LEVEL_CAP,
+  // Наибольший честный урон в секунду по боссу события (мировой босс, Кровавая башня) — worldboss/tower через
+  // bossguard: урон пилота засчитывается не быстрее, чем позволяет игра. Модель — dps = a + b·очки + k·атака самоцветов:
+  // a — без очков улучшений и самоцветов; b — лучшая раскладка 300 очков (атака, скорость атаки, крит, сила крита),
+  // поделённая на 300 (произведение множителей выпукло — хорда сверху); k — прибавка от всех самоцветов на единицу
+  // их атаки при 300 очках. Всё остальное — по максимуму: снаряжение +15 высшего грейда с лучшей руной, пассивки,
+  // зелье силы, дрон, артефакт, крылья, плащ, бафф атаки и скорости умения 10 уровня, урон умений с их перезарядкой.
+  const bossDps = [];
+  let bossGemK = 0;
+  {
+    const GEM0 = {}, GATK = gemBonus.call ? (() => { S.gemCx = GFULL; const g = gemBonus().atk; S.gemCx = {}; return g; })() : 0;
+    const OFF = ["atk", "aspd", "crit", "cpow"];
+    const best = (() => { const r = {}; for(const f of ["atk", "rate", "crit", "cpow"]){ let bid = null, bv = -1; for(const id of RUNE_IDS){ const v = (RUNES[id].b || {})[f] || 0; if(v > bv){ bv = v; bid = id; } } r[f] = bid; } return r; })();
+    const dpsNow = (cls) => {
+      const st = stat(), C = CLASSES[cls];
+      let ab = 0, rb = 0;
+      for(const sk of (C.skills || [])){ const a = skillAt(sk, SKILL_MAX); if(a.buff === "atk") ab = Math.max(ab, a.v || 0); if(a.buff2 === "atk") ab = Math.max(ab, a.v2 || 0);
+        if(a.buff === "rate") rb = Math.max(rb, a.v || 0); if(a.buff2 === "rate") rb = Math.max(rb, a.v2 || 0); }
+      const hit = st.atk*(1 + ab)*(1 + Math.min(100, st.crit)/100*(st.critPow - 1));
+      let d = hit*C.rate*st.rate*(1 + rb);
+      for(const sk of (C.skills || [])){ const a = skillAt(sk, SKILL_MAX); if(a.mult && a.cd) d += hit*a.mult*(1 + st.skillDmg)/(a.cd*(1 - st.cdr)); }
+      return d;
+    };
+    for(let L = 1; L <= LEVEL_CAP; L++){
+      let A = 0, B = 0, K = 0;
+      for(const cls of Object.keys(CLASSES)){
+        S.cls = cls; S.level = L; S.max_hp = 50 + 10*(L - 1); S.attack = 6 + 2*(L - 1); S.defense = 2 + (L - 1);
+        S.pas = Object.fromEntries(PASSIVES.map(p => [p.id, PAS_MAX])); S.pots = {atk:now0 + 1e9}; S.up = {}; S.gemCx = GEM0;
+        S.inv = []; S.store = []; S.drone = S.art = S.wing = S.cloak = null; S.eq = {};
+        // снаряжение и руны — по урону в секунду при всех очках в атаке и всех самоцветах (самая «ударная» сборка)
+        S.up = {atk:300}; S.gemCx = GFULL;
+        for(const sl of SLOTS){
+          const cand = [...GEAR_IDS, ...UNIQ_IDS].filter(id => { const it = ITEMS[id]; return it.slot === sl && (it.lvl || 0) <= L && (!it.cls || it.cls === cls) && (!it.uniq || it.set === cls); });
+          let bid = null, br = null, bv = -1;
+          for(const id of cand) for(const rf of Object.values(best)){ S.eq[sl] = {id, n:1, g:3, e:15, r:[rf]}; const v = dpsNow(cls); if(v > bv){ bv = v; bid = id; br = rf; } }
+          S.eq[sl] = bid ? {id:bid, n:1, g:3, e:15, r:[br]} : null;
+        }
+        const own = UNIQ_IDS.filter(id => ITEMS[id].set === cls && (ITEMS[id].lvl || 0) <= L);
+        if(own.length){ const keep = S.eq, before = dpsNow(cls); S.eq = {...keep}; own.forEach(id => { S.eq[ITEMS[id].slot] = {id, n:1, g:3, e:15, r:[best.atk]}; }); if(dpsNow(cls) < before) S.eq = keep; }
+        for(const [k, table] of [["drone", DRONES], ["art", ARTS], ["wing", WINGS], ["cloak", CLOAKS]]){
+          let bid = null, bv = dpsNow(cls);
+          for(const id of Object.keys(table)){ S.inv = [...S.inv.filter(x => x.k !== k), {id, n:1, k}]; S[k] = id; const v = dpsNow(cls); if(v > bv){ bv = v; bid = id; } }
+          S.inv = S.inv.filter(x => x.k !== k); if(bid) S.inv.push({id:bid, n:1, k}); S[k] = bid;
+        }
+        // a: без очков и самоцветов
+        S.up = {}; S.gemCx = GEM0; const d0 = dpsNow(cls);
+        // b: 300 очков по лучшему приросту (по 10 за шаг) — без самоцветов
+        const up = {}; S.up = up;
+        for(let pts = 0; pts < 300; pts += 10){
+          let bk = null, bv = -1;
+          for(const k of OFF){ const mx = upMax(UPGRADES.find(u => u.id === k)); if((up[k] || 0) + 10 > mx) continue; up[k] = (up[k] || 0) + 10; const v = dpsNow(cls); up[k] -= 10; if(v > bv){ bv = v; bk = k; } }
+          if(!bk) break; up[bk] = (up[bk] || 0) + 10;
+        }
+        const d300 = dpsNow(cls);
+        // k: все самоцветы поверх 300 очков, на единицу их атаки
+        S.gemCx = GFULL; const dg = dpsNow(cls); S.gemCx = GEM0;
+        A = Math.max(A, d0); B = Math.max(B, (d300 - d0)/300); K = Math.max(K, GATK ? (dg - d300)/GATK : 0);
+      }
+      bossDps.push([Math.ceil(A), Math.ceil(B*100)/100]);
+      bossGemK = Math.max(bossGemK, Math.ceil(K*100)/100);
+    }
+    S.up = {}; S.gemCx = {}; S.pots = {};
+  }
+  return JSON.stringify({hp:hpAB, def:defAB, aps, skills, bossDps, bossGemK, gemK:[Math.ceil(kh*1000)/1000, Math.ceil(kd*1000)/1000], gemFlat:[GB.hp, GB.def], upMax:UMAX, cpPer:UPGRADES.find(u => u.id === "cpup").per, levelCap:LEVEL_CAP,
     ptsPerLevel:3, packPts:Object.fromEntries(PACKS.filter(p => (p.rew||[]).some(r => r.id === "pts")).map(p => [p.id, p.rew.find(r => r.id === "pts").n]))});
 })()`));
 process.stdout.write(JSON.stringify(out) + "\n");

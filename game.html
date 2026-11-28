@@ -11898,8 +11898,19 @@ setInterval(() => {
 }, 100);
 setInterval(() => {      // подбор и без нажатия «Огонь»: просто подъедь к предмету
   if(locKey !== WB_LOC || !WB.loot.size || !p || p.dead || performance.now() - WB.lastPick < 250) return;
-  for(const it of WB.loot.values()) if(Math.hypot(it.x - p.x, it.y - p.y) < 60){ WB.lastPick = performance.now(); wbSend({t:"wbpick", id:it.id}); break; }
+  for(const it of WB.loot.values()) if(Math.hypot(it.x - p.x, it.y - p.y) < 60){
+    // нет места — не подбираем (раньше кучка исчезала у всех, а предмет пропадал): её может забрать другой пилот
+    if(!wbRoom(it)){ if(performance.now() > (WB.fullT || 0)){ WB.fullT = performance.now() + 4000; toast("Сумка и склад полны — освободи место, чтобы подобрать"); } continue; }
+    WB.lastPick = performance.now(); wbSend({t:"wbpick", id:it.id}); break;
+  }
 }, 150);
+// есть ли куда положить кучку: ядра — всегда, расходники — в свою стопку или свободную клетку, снаряжение — в свободную
+function wbRoom(it){
+  if(it.kind === "cores") return true;
+  const gear = it.kind === "garmor" || it.kind === "gweapon" || it.kind === "gany";
+  const fits = (l, max) => l.length < max || (!gear && l.some(x => x.id === it.kind));
+  return fits(S.inv, INV_MAX) || fits(S.store, STORE_MAX);
+}
 {
   const _useWB = useSkill;
   useSkill = function(i){
@@ -11915,7 +11926,12 @@ function wbGive(it){
     const pool = GEAR_IDS.filter(id => (it.kind === "gweapon" ? ITEMS[id].slot === "weapon" && (!ITEMS[id].cls || ITEMS[id].cls === S.cls) : it.kind === "garmor" ? ITEMS[id].slot !== "weapon" : true) && ITEMS[id].tier <= Math.max(2, Math.ceil((S.level || 1)/5)));
     const id = pool[Math.floor(Math.random()*pool.length)];
     if(id){ addItem(S.inv, id, 1, INV_MAX, it.kind === "gany" ? 0 : Math.max(1, g)) || addItem(S.store, id, 1, STORE_MAX, g); addText(p.x, p.y - 40, ITEMS[id].name, "#7BD58A"); }
-  } else { addItem(S.inv, it.kind, it.n, INV_MAX) || addItem(S.store, it.kind, it.n, STORE_MAX); addText(p.x, p.y - 40, "+" + ITEMS[it.kind].name, "#7BD58A"); }
+  } else {
+    const got = addItem(S.inv, it.kind, it.n, INV_MAX) || addItem(S.store, it.kind, it.n, STORE_MAX);
+    // сфера с мирового босса поставлена сервером на учёт — её можно продать на маркете
+    if(got && it.reg && typeof REG !== "undefined" && REG.on && REG_IDS.includes(it.kind)) REG.sph[it.kind] = (REG.sph[it.kind] || 0) + it.n;
+    addText(p.x, p.y - 40, "+" + ITEMS[it.kind].name, "#7BD58A");
+  }
   Sfx.play("pick"); save();
 }
 
@@ -15930,6 +15946,7 @@ Object.assign(I18N, {"Приглашённым считается только �
 Object.assign(I18N, {"Сюжетные квесты сверены с сервером: текущий —": ["Story quests synced with the server: current —", "Сюжетні квести звірено з сервером: поточний —", "Misiones de historia sincronizadas con el servidor: actual —", "Hikaye görevleri sunucuyla eşitlendi: şu anki —", "Missões da história sincronizadas com o servidor: atual —"], "Сервер засчитал убийств: {n} из {n}. Добей ещё": ["The server counted {n} of {n} kills. Finish off a few more", "Сервер зарахував убивств: {n} з {n}. Добий ще", "El servidor contó {n} de {n} muertes. Acaba con algunos más", "Sunucu {n}/{n} öldürme saydı. Biraz daha öldür", "O servidor contou {n} de {n} abates. Derrote mais alguns"], "Сервер засчитал побед над главарями: {n} из {n}": ["The server counted {n} of {n} boss kills", "Сервер зарахував перемог над ватажками: {n} з {n}", "El servidor contó {n} de {n} jefes derrotados", "Sunucu {n}/{n} lider yenilgisi saydı", "O servidor contou {n} de {n} chefes derrotados"], "Сервер засчитал побед над пилотами: {n} из {n}": ["The server counted {n} of {n} pilot kills", "Сервер зарахував перемог над пілотами: {n} з {n}", "El servidor contó {n} de {n} pilotos derrotados", "Sunucu {n}/{n} pilot yenilgisi saydı", "O servidor contou {n} de {n} pilotos derrotados"], "Квесты сверены с сервером": ["Quests synced with the server", "Квести звірено з сервером", "Misiones sincronizadas con el servidor", "Görevler sunucuyla eşitlendi", "Missões sincronizadas com o servidor"]});
 Object.assign(I18N, {"Здесь может быть ваш партнёр": ["Your partner could be here", "Тут може бути ваш партнер", "Aquí podría estar tu socio", "Burada ortağınız olabilir", "Aqui pode estar o seu parceiro"], "Партнёр": ["Partner", "Партнер", "Socio", "Ortak", "Parceiro"]});
 Object.assign(I18N, {"Самоцветы ещё сверяются с сервером, попробуй через пару секунд": ["Gems are still syncing with the server, try again in a couple of seconds", "Самоцвіти ще звіряються з сервером, спробуй за пару секунд", "Las gemas aún se sincronizan con el servidor, inténtalo en un par de segundos", "Mücevherler hâlâ sunucuyla eşitleniyor, birkaç saniye sonra tekrar dene", "As gemas ainda estão sincronizando com o servidor, tente em alguns segundos"], "Сервер не ответил. Сдача сверится при следующем входе": ["The server didn't respond. The turn-in will be checked on your next login", "Сервер не відповів. Здачу буде звірено під час наступного входу", "El servidor no respondió. La entrega se verificará en tu próximo inicio de sesión", "Sunucu yanıt vermedi. Teslim bir sonraki girişte kontrol edilecek", "O servidor não respondeu. A entrega será verificada no próximo login"], "Связь прервалась, самоцветы не сданы — попробуй ещё раз": ["Connection lost, the gems were not turned in — try again", "Зв'язок перервався, самоцвіти не здано — спробуй ще раз", "Se perdió la conexión, las gemas no se entregaron — inténtalo de nuevo", "Bağlantı koptu, mücevherler teslim edilmedi — tekrar dene", "A conexão caiu, as gemas não foram entregues — tente de novo"], "Сверено с сервером: сдано в Кодекс —": ["Checked with the server: turned in to the Codex —", "Звірено з сервером: здано в Кодекс —", "Verificado con el servidor: entregado al Códice —", "Sunucuyla doğrulandı: Kodeks'e verildi —", "Verificado com o servidor: entregue ao Códex —"]});
+Object.assign(I18N, {"Сумка и склад полны — освободи место, чтобы подобрать": ["Bag and storage are full — free up space to pick it up", "Сумка і склад повні — звільни місце, щоб підібрати", "La bolsa y el almacén están llenos — libera espacio para recogerlo", "Çanta ve depo dolu — almak için yer aç", "A bolsa e o depósito estão cheios — libere espaço para pegar"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.

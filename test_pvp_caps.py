@@ -48,6 +48,9 @@ class TablesMatchGame(unittest.TestCase):
         self.assertEqual((pvpguard.UP_MAX, pvpguard.CP_PER_POINT, pvpguard.PTS_PER_LEVEL), (d["upMax"], d["cpPer"], d["ptsPerLevel"]))
         self.assertEqual(pvpguard.APS_MAX, d["aps"], msg)                 # честная скорость атаки по классам
         self.assertEqual(pvpguard.SKILLS, d["skills"], msg)               # умения по пилотам и их честные перезарядки
+        import bossguard                                                   # урон по боссам событий (мировой босс, башня)
+        self.assertEqual([list(x) for x in bossguard.BOSS_DPS], d["bossDps"], "перенеси bossDps в bossguard.py")
+        self.assertEqual(bossguard.GEM_K, d["bossGemK"], "перенеси bossGemK в bossguard.py")
 
 
 class Caps(unittest.TestCase):

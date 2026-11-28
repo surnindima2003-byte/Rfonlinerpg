@@ -43,6 +43,7 @@ import worldthrone            # босс трона в Мире: правило 
 import tower
 import fear
 import elite
+import eventdays
 import coop
 import vip
 import ledger
@@ -2143,6 +2144,23 @@ async def coop_pump():
                 asyncio.create_task(coop_reward(a[1]))
 
 
+async def wb_give(uid, it):
+    """Добыча мирового босса подобрана. Сферы заточки ставятся на учёт, как выпавшие с врагов: их можно продать
+    на маркете (раньше эти сферы оставались неучтёнными). Сохранения ждут их прирост (saveguard)."""
+    reg = False
+    if it.get("kind") in worldboss.SPH:
+        n = int(it.get("n", 1) or 1)
+        saveguard.note_grant(uid, {"sph": n})
+        try:
+            async with SessionLocal() as s:
+                await items.add_spheres(s, uid, it["kind"], n)
+                await s.commit()
+            reg = True
+        except Exception:
+            log.exception("мировой босс: не удалось поставить сферу на учёт uid=%s", uid)
+    hub.to_uid(uid, {"t": "wbgot", **it, "reg": reg})
+
+
 async def coop_reward(r):
     """Награда за босса — одному случайному из двоих (жребий тянет coop.py): титановая сфера и энергоядра.
     Выдача — как у админа и башни: запись Grant (придёт и офлайн, при входе) и учтённая сфера на счёт игрока."""
@@ -2484,6 +2502,29 @@ async def load_throne():
         worldthrone.restore(row.value if row else None)
     except Exception:
         log.exception("босс трона: не удалось загрузить время возвращения — босс доступен сразу")
+
+
+# ---------- дневные счётчики событий (eventdays.py): попытки «Страха», «Сотрудничества», башни, минуты Элитной зоны ----------
+async def save_event_days():
+    from db_atomic import insert_ignore
+    value = eventdays.dump()
+    try:
+        async with SessionLocal() as s_:
+            await s_.execute(insert_ignore(Meta.__table__, key=eventdays.META_KEY, value=value))
+            await s_.execute(update(Meta).where(Meta.key == eventdays.META_KEY).values(value=value).execution_options(synchronize_session=False))
+            await s_.commit()
+    except Exception:
+        log.exception("события: не удалось сохранить дневные счётчики")
+
+
+async def load_event_days():
+    try:
+        async with SessionLocal() as s_:
+            row = (await s_.execute(select(Meta).where(Meta.key == eventdays.META_KEY))).scalar_one_or_none()
+        if row and eventdays.restore(row.value):
+            log.info("События: дневные счётчики восстановлены после перезапуска")
+    except Exception:
+        log.exception("события: не удалось загрузить дневные счётчики — попытки на сегодня начнутся заново")
 
 
 async def load_mutes():
@@ -3112,7 +3153,9 @@ async def handle_ws_message(d, t, info, conn):
     elif t == "twdead":
         tower.on_dead(info)
     elif t == "wbpick":
-        worldboss.on_pick(info, d, hub)
+        it = worldboss.on_pick(info, d, hub)
+        if it:
+            await wb_give(info["id"], it)
     elif t == "mpos":
         mobworld.on_pos(info, d)
     elif t == "mctl":
@@ -3326,6 +3369,7 @@ async def cleanup_loop():
             coop.cleanup(online_ids, set(parties))
             fear.cleanup()
             special_quests.cleanup()
+            await save_event_days()                            # попытки и минуты событий — на случай перезапуска
             metrics.gauge("mem.dicts", {"invites": len(invites), "last_seen": len(last_seen), "chat_limits": len(chat_limits),
                                         "parties": len(parties), "pvp_pairs": len(pvp._pair_t), "pvp_hits": len(pvp._hits)})
         except Exception:
@@ -3391,6 +3435,7 @@ async def start_web(port: int):
     await load_role_pins()
     worldthrone.persist = save_throne                     # время возвращения босса трона — в базу
     await load_throne()                                    # до тиков мира: убитый босс не воскреснет после перезапуска
+    await load_event_days()                                # попытки и минуты событий на сегодня — как до перезапуска
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", port).start()
@@ -3437,6 +3482,7 @@ async def stop_web(drain_s=2.0):
     try:
         await seasonpts.flush()                                      # очки сезона не теряются при перезапуске
         await quests.flush_kills()                                   # и счёт убийств для сюжетных квестов
+        await save_event_days()                                      # и попытки событий на сегодня
     except Exception:
         log.exception("сезон: сохранение при остановке")
     db_dispose()

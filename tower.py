@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 
 from aiohttp import web
 
+import bossguard
 import metrics
 from db import SessionLocal
 from models import Grant
@@ -20,7 +21,6 @@ MSK = timezone(timedelta(hours=3))
 OPEN_H, OPEN_M, REG_SEC, RUN_SEC = 20, 30, 5 * 60, 15 * 60
 NAME = "Багровый Страж"
 st = {"phase": "idle", "reg": set(), "until": 0, "hp": 0, "max": 0, "dmg": {}, "nick": {}, "dead": set(), "day": "", "used": set(), "sent": 0, "dirty": False}
-_last = {}
 
 
 def _today():
@@ -106,12 +106,11 @@ async def _finish(hub, push, winner):
 
 async def on_hit(info, d, hub, push):
     uid, now = info["id"], time.time()
-    if st["phase"] != "run" or uid not in st["reg"] or uid in st["dead"] or info.get("dead") or info.get("loc") != "tower" or now - _last.get(uid, 0) < 0.25:
+    if st["phase"] != "run" or uid not in st["reg"] or uid in st["dead"] or info.get("dead") or info.get("loc") != "tower":
         return
-    _last[uid] = now
-    try:
-        dmg = max(1, min(int(d.get("dmg", 0)), (40 + int(info.get("lvl", 1)) * 8) * 6))
-    except (TypeError, ValueError):
+    # побеждает нанёсший больше урона — засчитывается не больше честного урона в секунду на его уровне (bossguard)
+    dmg = bossguard.take("tw", info, d.get("dmg", 0), now)
+    if dmg <= 0:
         return
     st["hp"] -= dmg; st["dirty"] = True
     st["dmg"][uid] = st["dmg"].get(uid, 0) + dmg
@@ -157,6 +156,5 @@ def setup(app, read_auth, online):
 
 
 def cleanup():
-    """Раз в минуту: отметки частоты ударов старше минуты не нужны."""
-    for uid in [u for u, t in _last.items() if time.time() - t > 60]:
-        _last.pop(uid, None)
+    """Раз в минуту: бюджеты урона тех, кто давно не бил."""
+    bossguard.cleanup()

@@ -8,12 +8,13 @@
 
   телефон → сервер: {"t":"wbhit","dmg"}, {"t":"wbpick","id"}
   сервер → все:     {"t":"wb", ...состояние}, {"t":"wbaoe","x","y","r","in"}, {"t":"wbloot","items"}, {"t":"wbrm","id"}
-  сервер → игроку:  {"t":"wbgot","id","kind","n","g"}
+  сервер → игроку:  {"t":"wbgot","id","kind","n","g","reg"} — reg: сфера поставлена на учёт (продаётся на маркете)
 """
 import random
 import time
 from datetime import datetime, timedelta, timezone
 
+import bossguard
 import metrics
 
 MSK = timezone(timedelta(hours=3))
@@ -30,7 +31,6 @@ DROP = [("cores", 1, 0, 10), ("pot_hp", 1, 0, 5), ("pot_xp", 1, 0, 5), ("pot_atk
         ("garmor", 1, 1, 1), ("gweapon", 1, 1, 1), ("gany", 1, 0, 5), ("sph_ti", 1, 0, 2), ("sph_cu", 1, 0, 5)]
 
 st = {"active": False, "hp": 0, "until": 0, "hits": {}, "aoe_t": 0, "sent": 0, "dirty": False, "loot": {}, "loot_until": 0, "manual": False}
-_last_hit = {}
 
 
 def next_start(now=None):
@@ -97,16 +97,11 @@ async def on_hit(info, d, hub, seasonpts):
     if not st["active"] or info.get("loc") != LOC or info.get("dead"):
         return                                                     # погибший босса не бьёт
     uid, now = info["id"], time.time()
-    if now - _last_hit.get(uid, 0) < 0.25:
-        return
-    _last_hit[uid] = now
     if (info.get("x", 0) - X) ** 2 + (info.get("y", 0) - Y) ** 2 > 420 ** 2:
         return                                                     # слишком далеко от босса
-    try:
-        dmg = int(d.get("dmg", 0))
-    except (TypeError, ValueError):
+    dmg = bossguard.take("wb", info, d.get("dmg", 0), now)         # не больше честного урона в секунду (bossguard)
+    if dmg <= 0:
         return
-    dmg = max(1, min(dmg, (40 + int(info.get("lvl", 1)) * 8) * 6))
     st["hp"] -= dmg; st["dirty"] = True
     st["hits"][uid] = st["hits"].get(uid, 0) + 1
     await seasonpts.add(uid, "wboss", 1)                           # задание сезона: «Ударить мирового босса 3 раза»
@@ -127,20 +122,23 @@ async def on_hit(info, d, hub, seasonpts):
         metrics.inc("wboss.kill")
 
 
+SPH = ("sph_ti", "sph_cu")
+
+
 def on_pick(info, d, hub):
+    """Пилот подобрал кучку добычи. Возвращает её (webserver ставит сферы на учёт и шлёт игроку wbgot) или None."""
     it = st["loot"].get(str(d.get("id", "")))
     if not it or info.get("loc") != LOC or (info.get("x", 0) - it["x"]) ** 2 + (info.get("y", 0) - it["y"]) ** 2 > 90 ** 2:
-        return
+        return None
     st["loot"].pop(it["id"], None)                                 # кто первый — того и предмет
     if not st["loot"]:
         st["dirty"] = True                                         # добычу разобрали — логово закрывается
     if it.get("kind") in ("cores", "pot_hp", "pot_atk", "pot_xp"):
         import ledger
         ledger.add(info["id"], {it["kind"]: it.get("n", 1)})       # учёт ресурсов: ядра и зелья с мирового босса
-    hub.to_uid(info["id"], {"t": "wbgot", **it})
     hub.to_loc(LOC, {"t": "wbrm", "id": it["id"]})
+    return it
 
 
 def cleanup():
-    for uid in [u for u, t in _last_hit.items() if time.time() - t > 60]:
-        _last_hit.pop(uid, None)
+    bossguard.cleanup()
