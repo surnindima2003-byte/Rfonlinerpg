@@ -124,5 +124,62 @@ class Wiring(unittest.TestCase):
         self.assertNotIn("t.got = true; qGive(t.r); save(); toast", GAME)        # старая выдача без сервера
 
 
+
+class StoryProgressOnServer(unittest.TestCase):
+    """«Убей N», «победи главаря», «победи N пилотов» — по счёту сервера; строго по порядку; потерянный ответ."""
+    KILL = next(i for i, q in enumerate(quests.STORY) if q[0] == "kill" and q[1] == 100)
+    BOSS = next(i for i, q in enumerate(quests.STORY) if q[0] == "boss")
+    PVP = next(i for i, q in enumerate(quests.STORY) if q[0] == "pvp")
+
+    def st(self, si, q0=(1000, 10, 3)):
+        return {"si": si, "q0": list(q0), "days": {}}
+
+    def test_kill_needs_server_kills(self):
+        st = self.st(self.KILL)
+        self.assertIn("Сервер засчитал убийств: 50 из 100", quests.check_story(st, self.KILL, 50, [1050, 10], 3))
+        self.assertIsNone(quests.check_story(st, self.KILL, 50, [1090, 10], 3))        # 90% — с запасом
+        self.assertIsNone(quests.check_story(st, self.KILL, 50, [1300, 10], 3))
+
+    def test_boss_and_pvp(self):
+        st = self.st(self.BOSS)
+        self.assertIsNotNone(quests.check_story(st, self.BOSS, 50, [9999, 10], 3))
+        self.assertIsNone(quests.check_story(st, self.BOSS, 50, [9999, 10 + quests.STORY[self.BOSS][1]], 3))
+        st = self.st(self.PVP)
+        self.assertIsNotNone(quests.check_story(st, self.PVP, 50, [9999, 99], 3 + 4))
+        self.assertIsNone(quests.check_story(st, self.PVP, 50, [9999, 99], 3 + 5))
+
+    def test_strict_order(self):
+        """Раньше можно было забрать любой следующий квест — например, сразу последний."""
+        self.assertEqual(quests.check_story(self.st(3), 44, 50, [10**6, 99], 99), "Квесты сверены с сервером")
+
+    def test_first_claim_after_update_is_free(self):
+        st = {"si": self.KILL, "days": {}}                                            # нет q0 — счёт ещё не вёлся
+        self.assertIsNone(quests.check_story(st, self.KILL, 50, [0, 0], 0))
+
+    def test_lost_reply_window(self):
+        now = 1_000_000
+        st = {"si": 6, "sl": [5, now - 30], "q0": [0, 0, 0], "days": {}}
+        self.assertEqual(quests.check_story(st, 5, 50, [0, 0], 0, now=now), quests.AGAIN)
+        self.assertEqual(quests.check_story(st, 4, 50, [0, 0], 0, now=now), "Награда уже получена")
+        self.assertEqual(quests.check_story(st, 5, 50, [0, 0], 0, now=now + quests.AGAIN_SEC), "Награда уже получена")
+
+    def test_kill_counter_in_memory_and_document(self):
+        quests._kc.clear()
+        quests.note_kill(7)
+        quests.note_kill(7, boss=True)
+        self.assertEqual(quests._kc_total({"kc": [100, 2]}, 7), [102, 3])
+        self.assertEqual(quests._kc_total({}, 8), [0, 0])
+        quests._kc.clear()
+
+    def test_wired(self):
+        root = Path(__file__).resolve().parent
+        items_src = (root / "items.py").read_text(encoding="utf-8")
+        web = (root / "webserver.py").read_text(encoding="utf-8")
+        self.assertIn("quests.note_kill(uid, boss)", items_src)
+        self.assertIn("quests.flush_loop()", web)
+        self.assertIn("await quests.flush_kills()", web)
+        self.assertIn("k, b = _kc.pop(uid, (0, 0))", (root / "quests.py").read_text(encoding="utf-8"))   # под замком игрока
+
+
 if __name__ == "__main__":
     unittest.main()

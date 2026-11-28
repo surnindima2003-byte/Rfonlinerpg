@@ -3398,6 +3398,7 @@ async def start_web(port: int):
     STATE["tasks"]["world"] = asyncio.create_task(world_loop())
     STATE["tasks"]["cleanup"] = asyncio.create_task(cleanup_loop())
     STATE["tasks"]["season"] = asyncio.create_task(seasonpts.flush_loop())
+    STATE["tasks"]["quests"] = asyncio.create_task(quests.flush_loop())
     STATE["tasks"]["lag"] = asyncio.create_task(metrics.loop_lag_monitor())
     await load_mutes()
     await clean_guilds()
@@ -3435,6 +3436,7 @@ async def stop_web(drain_s=2.0):
         await STATE["runner"].cleanup()
     try:
         await seasonpts.flush()                                      # очки сезона не теряются при перезапуске
+        await quests.flush_kills()                                   # и счёт убийств для сюжетных квестов
     except Exception:
         log.exception("сезон: сохранение при остановке")
     db_dispose()

@@ -981,6 +981,7 @@ button.li{width:100%;font:inherit;color:inherit}
 /* ---- Кузнец ---- */
 .sheet.smith .card{--panel:#141C26;--panel-2:#0F1720;--line:#263445;--text:#E4DED1;--muted:#8A96A3;color:#E4DED1;background:linear-gradient(180deg,#18222E,#0E141B);border:1px solid #2B3B4E;border-bottom:0;box-shadow:0 -10px 40px rgba(0,0,0,.5)}
 .sheet.smith .card-head h2{color:#F2A93B}
+.qs-card.partner{border-style:dashed;opacity:.85}
 .sheet.smith .card-head .x{background:#1C2733;color:#5FD4E8}
 .sm-res{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:#AEB7C0;margin:-2px 0 10px}
 .sm-res b{color:#F2C14B}.sm-res .sh b{color:#C77DFF}
@@ -13251,6 +13252,10 @@ async function stComplete(){
     if(typeof r.si === "number" && r.si > idx){                       // уже получен (другое устройство) — идём дальше без награды
       st.i = Math.min(r.si, STORY_FLAT.length); st.p = 0; st.b = S.pvpKills || 0; save();
       if(!$("scrQuests").hidden) renderQuests(); setTimeout(stCheck, 400);
+    } else if(typeof r.si === "number" && r.si < idx){                // сервер ведёт квесты по порядку: возвращаемся к его квесту
+      st.i = Math.max(0, r.si); st.p = 0; st.b = S.pvpKills || 0; save();
+      toast("Сюжетные квесты сверены с сервером: текущий — «" + (STORY_FLAT[st.i] || {}).name + "»");
+      if(!$("scrQuests").hidden) renderQuests(); setTimeout(stCheck, 400);
     } else {
       stFailIdx = idx; stFailT = Date.now();
       if(Date.now() - stErrT > 60000){ stErrT = Date.now(); toast("Квест «" + q.name + "»: " + (r.error || "не удалось получить награду")); }
@@ -13285,7 +13290,8 @@ setInterval(stCheck, 1000);                                     // уровен�
 const SPECIAL_Q = [
   {key:"chat", icon:"💬", name:"Чат игры", sub:"Вступи в чат игры RF ONLINE", rew:10, url:"https://t.me/RFONLINERPG_CHAT"},
   {key:"channel", icon:"📢", name:"Канал игры", sub:"Подпишись на канал RF ONLINE", rew:20, url:"https://t.me/RFONLINERPG"},
-  {key:"terranova", icon:"🛰", name:"Terra_Nova", sub:"Play Terra_Nova", rew:30, soon:true}
+  // место для партнёрского квеста (решение владельца 28.11: Terra_Nova убрана). Без награды и кнопки
+  {key:"partner", icon:"🤝", name:"Партнёр", sub:"Здесь может быть ваш партнёр", rew:0, partner:true}
 ];
 const SPQ = {state:{}, loaded:false, busy:null};
 async function spLoad(){
@@ -13330,6 +13336,7 @@ function renderQuests(){
   } else if(qTab === "special"){
     if(!SPQ.loaded) spLoad();
     body = SPECIAL_Q.map((q, i) => { const done = !q.soon && SPQ.state[q.key] && SPQ.state[q.key].done;
+      if(q.partner) return `<section class="qs-card sp partner"><div class="qs-row"><b><i class="qs-ic">${q.icon}</i><span>${q.name}</span></b></div><small>${q.sub}</small></section>`;
       return `<section class="qs-card sp ${done ? "done" : ""}">
       <div class="qs-row"><b><i class="qs-ic">${q.icon}</i><span>${q.name}</span></b><span class="qs-rew">◆ ${q.rew} ядер</span></div>
       <small>${q.sub}</small>
@@ -15872,6 +15879,8 @@ Object.assign(I18N, {"За GRAM можно продавать только сн�
 Object.assign(I18N, {"Освободи место в сумке или на складе": ["Free up space in your bag or storage", "Звільни місце в сумці або на складі", "Libera espacio en la bolsa o el almacén", "Çantada veya depoda yer aç", "Libere espaço na bolsa ou no armazém"]});
 Object.assign(I18N, {"Нет связи с сервером. Покупку проверим при следующем входе — дважды GRAM не спишутся": ["No connection to the server. We'll check the purchase next time you log in — GRAM won't be charged twice", "Немає зв'язку з сервером. Покупку перевіримо під час наступного входу — двічі GRAM не спишуться", "Sin conexión con el servidor. Comprobaremos la compra al volver a entrar: no se cobrará GRAM dos veces", "Sunucuyla bağlantı yok. Satın alımı bir sonraki girişte kontrol edeceğiz — GRAM iki kez düşülmeyecek", "Sem conexão com o servidor. Vamos verificar a compra no próximo login — o GRAM não será cobrado duas vezes"], "Покупка не прошла, GRAM не списаны": ["The purchase didn't go through, no GRAM was charged", "Покупка не пройшла, GRAM не списано", "La compra no se realizó, no se cobró GRAM", "Satın alma gerçekleşmedi, GRAM düşülmedi", "A compra não foi concluída, nenhum GRAM foi cobrado"], "завершена: связь прервалась, но GRAM уже списаны — пак выдан": ["completed: the connection dropped, but GRAM had already been charged — pack delivered", "завершено: зв'язок обірвався, але GRAM уже списано — пак видано", "completada: se cortó la conexión, pero el GRAM ya se había cobrado — paquete entregado", "tamamlandı: bağlantı koptu ama GRAM zaten düşülmüştü — paket verildi", "concluída: a conexão caiu, mas o GRAM já tinha sido cobrado — pacote entregue"], "Покупка": ["Purchase", "Покупка", "Compra", "Satın alma", "Compra"]});
 Object.assign(I18N, {"Приглашённым считается только новый игрок: он должен зайти по ссылке до 4 уровня и до первой покупки": ["Only a new player counts as invited: they must open your link before level 4 and before their first purchase", "Запрошеним вважається лише новий гравець: він має зайти за посиланням до 4 рівня й до першої покупки", "Solo cuenta como invitado un jugador nuevo: debe entrar por tu enlace antes del nivel 4 y de su primera compra", "Yalnızca yeni oyuncu davetli sayılır: bağlantıdan 4. seviyeden ve ilk satın alımdan önce girmeli", "Só conta como convidado um jogador novo: ele deve entrar pelo link antes do nível 4 e da primeira compra"]});
+Object.assign(I18N, {"Сюжетные квесты сверены с сервером: текущий —": ["Story quests synced with the server: current —", "Сюжетні квести звірено з сервером: поточний —", "Misiones de historia sincronizadas con el servidor: actual —", "Hikaye görevleri sunucuyla eşitlendi: şu anki —", "Missões da história sincronizadas com o servidor: atual —"], "Сервер засчитал убийств: {n} из {n}. Добей ещё": ["The server counted {n} of {n} kills. Finish off a few more", "Сервер зарахував убивств: {n} з {n}. Добий ще", "El servidor contó {n} de {n} muertes. Acaba con algunos más", "Sunucu {n}/{n} öldürme saydı. Biraz daha öldür", "O servidor contou {n} de {n} abates. Derrote mais alguns"], "Сервер засчитал побед над главарями: {n} из {n}": ["The server counted {n} of {n} boss kills", "Сервер зарахував перемог над ватажками: {n} з {n}", "El servidor contó {n} de {n} jefes derrotados", "Sunucu {n}/{n} lider yenilgisi saydı", "O servidor contou {n} de {n} chefes derrotados"], "Сервер засчитал побед над пилотами: {n} из {n}": ["The server counted {n} of {n} pilot kills", "Сервер зарахував перемог над пілотами: {n} з {n}", "El servidor contó {n} de {n} pilotos derrotados", "Sunucu {n}/{n} pilot yenilgisi saydı", "O servidor contou {n} de {n} pilotos derrotados"], "Квесты сверены с сервером": ["Quests synced with the server", "Квести звірено з сервером", "Misiones sincronizadas con el servidor", "Görevler sunucuyla eşitlendi", "Missões sincronizadas com o servidor"]});
+Object.assign(I18N, {"Здесь может быть ваш партнёр": ["Your partner could be here", "Тут може бути ваш партнер", "Aquí podría estar tu socio", "Burada ortağınız olabilir", "Aqui pode estar o seu parceiro"], "Партнёр": ["Partner", "Партнер", "Socio", "Ortak", "Parceiro"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.

@@ -1104,6 +1104,8 @@ async def process_kills(s, uid, me, kills, exp_out=None):
                 continue                               # главари не могут умирать слишком часто
             _boss_t[uid], mult = time.time(), BOSS_LOOT
         await pvp.mob_killed(uid, me)
+        import quests
+        quests.note_kill(uid, boss)                     # счёт сюжетных квестов «убей N» / «победи главаря»
         xm = WORLD_XP if loc == WORLD_LOC else 1
         cap = await progress.add_kill(s, uid, lv, boss, mult=xm)
         if exp_out is not None and mob != mobguard.THRONE_BOSS:

@@ -73,16 +73,68 @@ def _clean_days(days):
     return {k: v for k, v in days.items() if parse_day(k)}
 
 
-def check_story(st, idx, lvl):
-    """Можно ли выдать сюжетный квест idx. Возвращает текст ошибки или None. st — {"si": следующий номер}."""
+# ---------- ход сюжетных квестов, который видит сервер ----------
+# Раньше сервер выдавал награду любого следующего квеста, проверяя только «достигни N уровня»: изменённый телефон за
+# минуту забирал все 45 наград (до 60 000 опыта за квест — в серверный учёт уровня). Теперь «убей N» — только если
+# с прошлого сюжетного квеста сервер засчитал не меньше KILL_SHARE·N убийств (любых: телефон считает только нужного
+# моба, сервер — всех, поэтому его счёт не меньше честного), «победи главаря» — столько побед над главарями,
+# «победи N пилотов» — столько побед в PvP. И строго по порядку. Счётчик копится в памяти (note_kill из
+# items.process_kills) и раз в KC_FLUSH с пишется в документ квестов игрока («kc»).
+KILL_SHARE = 0.9                    # запас: сервер мог отбросить пару убийств (предел частоты)
+KC_FLUSH = 30
+AGAIN_SEC = 600                     # ответ на награду потерялся — повтор в течение 10 минут выдаёт её (как VIP)
+_kc = {}                            # uid -> [убийств, главарей] ещё не записанных в документ
+
+
+def note_kill(uid, boss=False):
+    c = _kc.setdefault(uid, [0, 0])
+    c[0] += 1
+    if boss:
+        c[1] += 1
+
+
+def _kc_total(st, uid):
+    base = st.get("kc") if isinstance(st.get("kc"), list) and len(st.get("kc")) == 2 else [0, 0]
+    live = _kc.get(uid, [0, 0])
+    return [int(base[0]) + live[0], int(base[1]) + live[1]]
+
+
+def check_story(st, idx, lvl, kc=None, pvp=0, now=None):
+    """Можно ли выдать сюжетный квест idx. Текст ошибки, AGAIN (повторить выдачу) или None.
+    st — {"si": следующий номер, "q0": [убийств, главарей, побед в PvP] на момент прошлого квеста, "sl": [номер, время]}.
+    kc — [убийств, главарей] сейчас (по счёту сервера), pvp — побед в PvP сейчас."""
+    now = time.time() if now is None else now
     if not isinstance(idx, int) or isinstance(idx, bool) or not 0 <= idx < len(STORY):
         return "Нет такого квеста"
     if idx < st["si"]:
+        sl = st.get("sl")
+        if isinstance(sl, list) and len(sl) == 2 and sl[0] == idx and now - sl[1] < AGAIN_SEC:
+            return AGAIN
         return "Награда уже получена"
+    if idx > st["si"]:
+        return "Квесты сверены с сервером"                        # по порядку: телефон вернётся к квесту сервера
     t, n = STORY[idx][0], STORY[idx][1]
     if t == "lvl" and lvl < n:
         return f"Нужен {n} уровень"
+    q0 = st.get("q0")
+    if not (isinstance(q0, list) and len(q0) == 3):
+        return None                     # первый квест после обновления (или вообще): счёт сервера начинается с него
+    kc = kc or [0, 0]
+    if t == "kill" and kc[0] - q0[0] < int(n * KILL_SHARE):
+        return f"Сервер засчитал убийств: {max(0, kc[0] - q0[0])} из {n}. Добей ещё"
+    if t == "boss" and kc[1] - q0[1] < n:
+        return f"Сервер засчитал побед над главарями: {max(0, kc[1] - q0[1])} из {n}"
+    if t == "pvp" and pvp - q0[2] < n:
+        return f"Сервер засчитал побед над пилотами: {max(0, pvp - q0[2])} из {n}"
     return None
+
+
+AGAIN = "again"
+
+
+async def _pvp_kills(s, uid):
+    from models import PvpStat
+    return int((await s.execute(select(PvpStat.kills).where(PvpStat.tg_id == uid))).scalar() or 0)
 
 
 def check_daily(st, day, kind, lvl):
@@ -170,11 +222,16 @@ async def claim(s, uid, body, admin=False):
             idx = int(body.get("idx"))
         except (TypeError, ValueError):
             idx = -1
-        err = check_story(st, idx, lvl)
+        kc, pvp = _kc_total(st, uid), await _pvp_kills(s, uid)
+        err = check_story(st, idx, lvl, kc, pvp)
+        if err == AGAIN:
+            return None, {"si": st["si"], "again": True}           # награду уже засчитали, ответ потерялся — выдай
         if err:
             return err, {"si": st["si"]}
         t, n, xp, scrap, kit = STORY[idx]
         st["si"] = idx + 1
+        st["q0"] = [kc[0], kc[1], pvp]                                 # счёт следующего квеста — отсюда
+        st["sl"] = [idx, int(time.time())]
         _credit(uid, {"scrap": scrap})
         if xp:
             import progress
@@ -202,6 +259,45 @@ async def claim(s, uid, body, admin=False):
         return "Нет такой награды", {}
     row.data, row.updated = json.dumps(st), int(time.time())
     return None, out
+
+
+async def flush_kills():
+    """Записать накопленные убийства в документы квестов. Под замком игрока — заодно с выдачей наград: счётчик
+    забирается из памяти уже под замком, чтобы выдача награды не увидела его «в пути» (ни в памяти, ни в документе)."""
+    import saveguard
+    from db import SessionLocal
+    failed = 0
+    for uid in list(_kc.keys()):
+        async with saveguard.player_lock(uid):
+            k, b = _kc.pop(uid, (0, 0))
+            if not (k or b):
+                continue
+            try:
+                async with SessionLocal() as s:
+                    row, st = await _state(s, uid)
+                    base = _kc_total(st, None)                       # без памяти: только записанное
+                    st["kc"] = [base[0] + k, base[1] + b]
+                    row.data, row.updated = json.dumps(st), int(time.time())
+                    await s.commit()
+            except Exception:
+                c = _kc.setdefault(uid, [0, 0])                      # не записали — запишем в следующий раз
+                c[0] += k
+                c[1] += b
+                failed += 1
+    if failed:
+        raise RuntimeError(f"счётчик убийств не записан для {failed} игроков")
+
+
+async def flush_loop():
+    import asyncio
+    import logging
+    log = logging.getLogger("quests")
+    while True:
+        await asyncio.sleep(KC_FLUSH)
+        try:
+            await flush_kills()
+        except Exception:
+            log.exception("квесты: не удалось записать счётчик убийств")
 
 
 def setup(app, read_auth):
