@@ -44,6 +44,7 @@ import tower
 import fear
 import elite
 import eventdays
+import guildlevels
 import coop
 import vip
 import ledger
@@ -559,6 +560,7 @@ async def api_save(request):
                 row.lvl = max(1, min(cap, int(s_.get("level", 1))))
                 # сданные в Кодекс самоцветы честно поднимают БМ — их сервер знает сам (items._gem_cx)
                 bm_max = progress.bm_cap(row.lvl) + items.gem_bm(items._gem_cx.get(user["id"]))
+                bm_max = int(bm_max * guildlevels.bm_k(guildlevels.bonus_of(user["id"])))     # и бонус уровня гильдии
                 row.bm = max(0, min(10_000_000 if user["admin"] else bm_max, int(data.get("bm", 0))))
             except (TypeError, ValueError, OverflowError):
                 pass
@@ -789,20 +791,21 @@ def deny(msg="нет прав"):
     raise web.HTTPForbidden(text=msg)
 
 
-# ---- правила гильдий: зеркало game.html (GUILD_BASE_MAX, gMax, upCost, VALID_NAME, VALID_TAG) ----
-GUILD_BASE_MAX = 10
+# ---- правила гильдий: зеркало game.html (G_SLOTS, gMax, upCost, VALID_NAME, VALID_TAG) ----
+# 28.11.2026 (решение владельца): мест всегда 30, уровней 30, уровень даёт характеристики (guildlevels.py).
+# Раньше: 10 мест +5 за уровень без предела, улучшение за 500 × уровень лома.
 ROLES = {"member", "officer", "leader"}
 
 
 def guild_max(g):
-    try:
-        return GUILD_BASE_MAX + (max(1, int(g.get("level") or 1)) - 1) * 5
-    except (TypeError, ValueError):
-        return GUILD_BASE_MAX
+    """Мест в гильдии — всегда guildlevels.SLOTS (30), уровень мест не добавляет. В старой гильдии, где уже
+    больше 30, никого не выгоняем: новых не принимаем, пока не станет меньше."""
+    return guildlevels.SLOTS
 
 
 def guild_up_cost(level):
-    return 500 * level
+    """Цена улучшения с level на level+1 из казны; None — уровень 30, выше не улучшить."""
+    return guildlevels.up_cost(level)
 
 
 def _num(v):
@@ -944,6 +947,8 @@ async def check_write(s, op, path, data, uid):
                 else:
                     lvl, spent = int(guild.get("level") or 1), guild.get("spent") or 0
                     cost = guild_up_cost(lvl)
+                    if cost is None:
+                        deny("гильдия уже 30 уровня")
                     bank = sum((m.get("donated") or 0) for m in (await guild_members(s, gid)).values() if _num(m.get("donated"))) - spent
                     if not is_leader or data["level"] != lvl + 1 or data.get("spent") != spent + cost or bank < cost:
                         deny("улучшение не по правилам")
@@ -1664,7 +1669,7 @@ def set_online_nick(uid, nick):
 
 
 async def guild_of(s, uid):
-    """Гильдия игрока по документам гильдий на сервере: (id, тег, название, значок, цвет) или None."""
+    """Гильдия игрока по документам гильдий на сервере: (id, тег, название, значок, цвет, уровень 1…30) или None."""
     rows = (await s.execute(select(Doc.path).where(Doc.col.like("guilds/%/members"), Doc.path.like(f"guilds/%/members/{uid}"))
                             .order_by(Doc.updated.desc()))).all()
     for (path,) in rows:
@@ -1675,16 +1680,23 @@ async def guild_of(s, uid):
         if not isinstance(g, dict):
             continue                                        # гильдию удалили, а запись участника осталась
         e = g.get("emblem") if valid_emblem(g.get("emblem")) else {}
-        return parts[1], str(g.get("tag", ""))[:4], str(g.get("name", ""))[:20], e.get("icon", ""), e.get("color", "")
+        return (parts[1], str(g.get("tag", ""))[:4], str(g.get("name", ""))[:20], e.get("icon", ""), e.get("color", ""),
+                guildlevels.clamp(g.get("level")))
     return None
 
 
 def apply_guild(uid, g):
+    """Гильдия игрока в сети: id, тег, название и эмблема — в info; уровень — в guildlevels (бонус участникам
+    расширяет пределы сервера: PvP, урон по боссам, БМ). g — кортеж из guild_of (5 или 6 полей) или None."""
     new_gid = g[0] if g else ""
+    if g:
+        guildlevels.remember(uid, g[5] if len(g) > 5 else 1)
+    else:
+        guildlevels.forget(uid)
     for c in list(hub.by_uid.get(uid, [])):
         i = c.info
         old_gid = i.get("gid") or ""
-        i["gid"], i["gt"], i["gn"], i["gi"], i["gc"] = g if g else ("", "", "", "", "")
+        i["gid"], i["gt"], i["gn"], i["gi"], i["gc"] = tuple(g[:5]) if g else ("", "", "", "", "")
         hist = guild_history.get(new_gid) if new_gid and new_gid != old_gid else None
         if hist:                                         # только что вступил — недавняя переписка гильдии
             c.push(realtime.encode({"t": "chat_hist", "g": new_gid, "list": list(hist)}))
@@ -2770,7 +2782,7 @@ async def handle_pvp(d, info):
         info["pvp_t"] = time.time()
     info["pvp_last"] = time.time()
     # предел урона: по уровню, ×множитель класса, у умения — ещё ×4
-    cap = (40 + info["lvl"] * 8) * PVP_HIT_K.get(cls, 1.0) * (4 if skill else 1)
+    cap = (40 + info["lvl"] * 8) * PVP_HIT_K.get(cls, 1.0) * (4 if skill else 1) * (1 + guildlevels.bonus_of(info["id"])["atk"])   # и бонус гильдии
     dmg = max(1, min(dmg, int(cap)))
     if tgt.get("shield_until", 0) > time.time():
         dmg = max(1, int(dmg * (1 - tgt.get("shield_v", 0))))     # щиты: Щит-контур, Броневой контур, Печать, Силовое поле
@@ -2976,7 +2988,8 @@ async def ws_handler(request):
                     if nick:
                         info["nick"] = public_name(nick)
                     if g:
-                        info["gid"], info["gt"], info["gn"], info["gi"], info["gc"] = g
+                        info["gid"], info["gt"], info["gn"], info["gi"], info["gc"] = g[:5]
+                        guildlevels.remember(user["id"], g[5])          # бонус уровня гильдии — в пределах сервера
                     # самоцветы Кодекса: пределы PvP и предел БМ в рейтинге. Отдельной сессией: их сбой не мешает остальному
                     try:
                         async with SessionLocal() as s_g:
@@ -3368,6 +3381,7 @@ async def cleanup_loop():
             elite.cleanup(online_ids, set(parties))
             coop.cleanup(online_ids, set(parties))
             fear.cleanup()
+            guildlevels.cleanup(online_ids)
             special_quests.cleanup()
             await save_event_days()                            # попытки и минуты событий — на случай перезапуска
             metrics.gauge("mem.dicts", {"invites": len(invites), "last_seen": len(last_seen), "chat_limits": len(chat_limits),

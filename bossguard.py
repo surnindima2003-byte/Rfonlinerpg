@@ -57,7 +57,8 @@ def player_dps(info):
         gem = items.gem_bonus(items._gem_cx.get(uid))["atk"]
     except Exception:                                  # самоцветы ещё не загружены — по максимуму, честного не срежем
         gem = GEM_ATK_MAX
-    return dps(lvl, pts, gem)
+    import guildlevels
+    return dps(lvl, pts, gem) * guildlevels.dps_k(guildlevels.bonus_of(uid))     # бонус уровня гильдии
 
 
 def take(key, info, dmg, now=None):

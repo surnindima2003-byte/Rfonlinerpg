@@ -1588,6 +1588,15 @@ body.cp-run .tframe{top:calc(var(--hb, 120px) + 40px)}
 .perks li{display:flex;justify-content:space-between;border-bottom:1px dashed var(--line);padding-bottom:6px}
 .perks li:last-child{border:0}
 .perks em{font-style:normal;color:var(--ok);font-weight:700}
+.glv-list{display:grid;gap:4px;font-size:12px}
+.glv-list>div{display:grid;grid-template-columns:28px 1fr auto;gap:8px;align-items:center;padding:6px 8px;border-radius:8px;background:rgba(127,127,127,.06)}
+.glv-list>div b{font-size:13px;text-align:center}
+.glv-list>div small{color:var(--muted);white-space:nowrap}
+.glv-list>div.on{background:rgba(80,200,120,.12)}
+.glv-list>div.on small{color:var(--ok);font-weight:700}
+.glv-list>div.ms{box-shadow:inset 3px 0 0 #F2C14B}
+.glv-list>div.ms span{font-weight:700}
+.glv-max{margin:10px 0 0;text-align:center;font-weight:800;color:#F2C14B}
 .glog{display:grid;gap:6px;font-size:13px}
 .glog div{display:flex;justify-content:space-between;gap:10px}
 .glog small{color:var(--muted);white-space:nowrap}
@@ -2548,16 +2557,19 @@ function stat(){
   if(pasLv("monolith")){ const k = 1 + 0.02*pasLv("monolith"); def = Math.round(def*k); maxhp = Math.round(maxhp*k); }
   // множители класса — на итог: роль класса (танк, стрелок, лекарь) видна на любом уровне и с любым снаряжением
   atk = Math.round(atk*C.atk); def = Math.round(def*C.def); maxhp = Math.round(maxhp*C.hp);
+  // уровень гильдии — последним множителем (сервер расширяет пределы ровно на него: guildlevels.py)
+  const GL = typeof myGuildBonus === "function" ? myGuildBonus() : null;
+  if(GL){ atk = Math.round(atk*(1 + GL.atk)); def = Math.round(def*(1 + GL.def)); maxhp = Math.round(maxhp*(1 + GL.hp)); crit += GL.crit; }
   return {atk, def, maxhp, spd, crit, maxcp:maxhp*10 + 200*(U.cpup || 0),
     critPow:2 + 0.003*(U.cpow || 0) + 0.04*pasLv("fury") + (RB.cpow || 0),
-    rate:1 + 0.01*(U.aspd || 0) + 0.02*pasLv("swift") + (RB.rate || 0) + GB.rate,
+    rate:1 + 0.01*(U.aspd || 0) + 0.02*pasLv("swift") + (RB.rate || 0) + GB.rate + (GL ? GL.rate : 0),
     regen:1*(U.regen || 0) + 0.2*pasLv("selfrepair") + (RB.regen || 0),
     xpUp:0.001*(U.xpup || 0) + (DB.xp || 0) + (RB.xp || 0), dropUp:0.001*(U.dropup || 0),
     dmgRed:Math.min(0.45, 0.03*pasLv("steelskin")),
     thorns:0.04*pasLv("retaliate"), steal:0.02*pasLv("hunger"), execute:0.06*pasLv("execute"),
     range:12*pasLv("longshot"), skillDmg:0.04*pasLv("overload") + 0.04*pasLv("weave"),
     hunt:0.04*pasLv("hunter"), dodge:Math.min(0.3, 0.02*pasLv("shade")), pvpRed:0.015*pasLv("shade"),
-    cdr:Math.min(0.5, 0.02*pasLv("cold") + 0.025*pasLv("cyclotron")), loot:0.03*pasLv("looter") + (DB.scrap || 0) + (RB.scrap || 0)};
+    cdr:Math.min(0.5, 0.02*pasLv("cold") + 0.025*pasLv("cyclotron")), loot:0.03*pasLv("looter") + (DB.scrap || 0) + (RB.scrap || 0) + (GL ? GL.scrap : 0)};
 }
 
 // Боевая мощь (БМ): одно число для сравнения пилотов и рейтинга
@@ -4847,10 +4859,48 @@ document.querySelectorAll("[data-ptab]").forEach(b => b.addEventListener("click"
 // ===================== ГИЛЬДИИ =====================
 // Данные гильдий лежат в общем хранилище: guilds/{id}, а внутри members, requests, log.
 // Права ролей здесь проверяет страница; в боте их будет проверять сервер.
-const GUILD_COST = 200, GUILD_BASE_MAX = 10;
-const upCost = lvl => 500*lvl;
-const gMax = g => GUILD_BASE_MAX + ((g.level || 1) - 1)*5;
-const gBonus = g => ((g.level || 1) - 1)*3;          // % к опыту участников
+const GUILD_COST = 200;
+// ---- уровни гильдии (решение владельца 28.11.2026; сервер — guildlevels.py, сверяет test_guild_levels) ----
+// Мест всегда 30, уровней 30. Уровень даёт каждому участнику немного атаки, брони и прочности (уровни 2–10 по +0,2%,
+// 11–20 по +0,3%, 21–30 по +0,5% — на 30-м +9,8%) и вехи каждые 5 уровней. Улучшение n→n+1 — 10 000·n^1,7 лома.
+const G_SLOTS = 30, G_LEVEL_MAX = 30;
+const G_STEPS = [[2, 10, 0.002], [11, 20, 0.003], [21, 30, 0.005]];
+const G_MILESTONES = {5:{xp:0.03}, 10:{crit:1}, 15:{scrap:0.05}, 20:{rate:0.02}, 25:{xp:0.03}, 30:{crit:1, rate:0.02}};
+const G_TABLE = (() => {
+  const t = [null], cur = {atk:0, def:0, hp:0, crit:0, rate:0, xp:0, scrap:0};
+  for(let lv = 1; lv <= G_LEVEL_MAX; lv++){
+    for(const [lo, hi, st] of G_STEPS) if(lv >= lo && lv <= hi){ cur.atk += st; cur.def += st; cur.hp += st; }
+    for(const [k, v] of Object.entries(G_MILESTONES[lv] || {})) cur[k] += v;
+    t.push(Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, Math.round(v*1e6)/1e6])));
+  }
+  return t;
+})();
+// уровень 1…30: мусор — 1, старые гильдии выше 30 (дешёвые старые цены) — 30
+const gLv = v => { const n = Math.trunc(+v); return n >= 1 ? Math.min(G_LEVEL_MAX, n) : 1; };
+const gLevelBonus = lv => ({...G_TABLE[gLv(lv)]});
+// цена улучшения с уровня lvl на lvl+1 из казны; null — 30 уровень, выше не улучшить
+const upCost = lvl => { const l = gLv(lvl); return l >= G_LEVEL_MAX ? null : Math.round(10000*Math.pow(l, 1.7)/1000)*1000; };
+const gMax = g => G_SLOTS;
+// бонус моей гильдии (stat() вызывается и до загрузки гильдии — тогда без бонуса)
+function myGuildBonus(){ try{ return gCur ? G_TABLE[gLv(gCur.level)] : null; }catch(e){ return null; } }
+// ---- конец таблицы уровней гильдии ----
+const gPct = v => String(Math.round(v*1000)/10).replace(".", ",") + "%";
+const G_BON_TX = [["atk", "Атака"], ["def", "Броня"], ["hp", "Прочность"], ["crit", "Шанс крита"], ["rate", "Скорость атаки"], ["xp", "Опыт"], ["scrap", "Лом с врагов"]];
+// текущие бонусы уровня гильдии — строками списка
+function gBonusList(b){
+  const rows = G_BON_TX.filter(([k]) => b[k] > 0).map(([k, n]) => `<li><span>${n}</span><em>+${k === "crit" ? b[k] + "%" : gPct(b[k])}</em></li>`);
+  return rows.join("") || `<li><span>Бонусов пока нет — улучши гильдию</span><em>—</em></li>`;
+}
+// что прибавляет уровень lv (2…30) к предыдущему
+function gStepText(lv){
+  const a = G_TABLE[gLv(lv)], p = G_TABLE[Math.max(1, gLv(lv) - 1)], d = k => Math.round((a[k] - p[k])*1e6)/1e6, out = [];
+  if(d("atk") > 0) out.push("+" + gPct(d("atk")) + " к атаке, броне и прочности");
+  if(d("crit") > 0) out.push("+" + d("crit") + "% к шансу крита");
+  if(d("rate") > 0) out.push("+" + gPct(d("rate")) + " к скорости атаки");
+  if(d("xp") > 0) out.push("+" + gPct(d("xp")) + " к опыту");
+  if(d("scrap") > 0) out.push("+" + gPct(d("scrap")) + " к лому с врагов");
+  return out.join(" · ");
+}
 const ROLE = {leader:"Лидер", officer:"Офицер", member:"Участник"};
 const ROLE_ORDER = {leader:0, officer:1, member:2};
 const G_COLORS = ["#F2A93B","#5FD4E8","#E0694A","#7BC98A","#9B7BFF","#F2C14B"];
@@ -4977,7 +5027,7 @@ const myMember = () => gMembers.find(m => m.uid === gUid);
 const myRole = () => (myMember() || {}).role;
 const can = act => { const r = myRole(); return r === "leader" || (r === "officer" && ["accept","kick","donate"].includes(act)) || (r && act === "donate"); };
 const gBank = () => gMembers.reduce((a, m) => a + (+m.donated || 0), 0) - (+(gCur && gCur.spent) || 0);
-function guildExpMult(){ return gCur ? 1 + gBonus(gCur)/100 : 1; }
+function guildExpMult(){ const b = myGuildBonus(); return 1 + (b ? b.xp : 0); }
 function guildAddXp(x){ if(gCur) gPendingXp += x; }
 const safeText = v => String(v == null ? "" : v);
 const gTime = ts => new Date(ts).toLocaleString("ru-RU", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
@@ -5122,13 +5172,13 @@ function guildCatalog(){
     else if(low) btn = `<button class="act" type="button" disabled>Ур. ${+g.minLvl}</button>`;
     else btn = `<button class="act" type="button" data-gs="join" data-id="${esc(g.id)}">${g.open ? "Вступить" : "Заявка"}</button>`;
     return `<div class="gitem">${emblem(g.emblem)}<div class="tx"><b data-notr><span class="tag">[${esc(g.tag)}]</span>${esc(g.name)}</b>
-      <small>Ур. ${+g.level || 1} · ${+g.count || 0}/${gMax(g)} пилотов · ${g.open ? "открытая" : "по заявкам"}${+g.minLvl > 1 ? " · с " + (+g.minLvl) + " ур." : ""}${pending ? " · заявка отправлена" : ""}</small>
+      <small>Ур. ${gLv(g.level)} · ${+g.count || 0}/${gMax(g)} пилотов · ${g.open ? "открытая" : "по заявкам"}${+g.minLvl > 1 ? " · с " + (+g.minLvl) + " ур." : ""}${pending ? " · заявка отправлена" : ""}</small>
       ${g.desc ? `<p data-notr>${esc(g.desc)}</p>` : ""}</div>${btn}</div>`;
   }).join("");
   return `<div class="ghead"><h1>Гильдии</h1><button class="act" type="button" data-gs="create">Создать</button></div>
     <input class="gsearch" id="gSearchIn" placeholder="Поиск по названию или тегу" aria-label="Поиск гильдии">
     ${items || `<div class="pcard"><div class="empty">${q ? "Ничего не найдено" : "Гильдий пока нет"}<small>Создай свою и пригласи друзей</small></div></div>`}
-    <p class="demo">В гильдии открывается общий чат, казна и бонус к опыту за уровень гильдии.${gLocal ? " Сейчас гильдии хранятся только на этом устройстве." : ""}</p>`;
+    <p class="demo">В гильдии — общий чат, казна и до 30 пилотов. Уровень гильдии (до 30) даёт каждому участнику атаку, броню, прочность и не только.${gLocal ? " Сейчас гильдии хранятся только на этом устройстве." : ""}</p>`;
 }
 
 function guildView(){
@@ -5148,14 +5198,18 @@ function guildView(){
       <button class="act" type="button" data-gs="accept" data-id="${esc(r.uid)}">Принять</button><button class="act alt" type="button" data-gs="reject" data-id="${esc(r.uid)}">✕</button></div>`).join("")
       : `<div class="pcard"><div class="empty">Новых заявок нет</div></div>`;
   } else if(gTab === "bank"){
-    const cost = upCost(g.level || 1);
+    const lv = gLv(g.level), cost = upCost(lv), cur = G_TABLE[lv];
     body = `<section class="pcard bank"><small>В казне</small><b>${bank} лома</b><small>Пополняют все участники</small></section>
       <section class="pcard"><h3>Пожертвовать</h3><div class="seg">${[10, 50, 100].map(v => `<button type="button" data-gs="donate" data-v="${v}">${v}</button>`).join("")}<button type="button" data-gs="donate" data-v="all">Всё</button></div>
         <p class="demo" style="margin:0">У тебя ${S.scrap} лома</p></section>
-      <section class="pcard"><h3>Уровень гильдии ${g.level || 1}</h3><ul class="perks">
-        <li><span>Мест в гильдии</span><em>${gMax(g)}</em></li><li><span>Бонус к опыту участников</span><em>+${gBonus(g)}%</em></li>
-        <li><span>Следующий уровень</span><em>+5 мест, +3% опыта</em></li></ul>
-        ${role === "leader" ? `<button class="btn pri wide" type="button" data-gs="upgrade" style="margin-top:12px" ${bank < cost ? "disabled" : ""}>Улучшить за ${cost} лома из казны</button>` : `<p class="demo">Улучшить гильдию может лидер за ${cost} лома из казны.</p>`}</section>`;
+      <section class="pcard"><h3>Уровень гильдии ${lv} из ${G_LEVEL_MAX}</h3>
+        <p class="demo" style="margin:0 0 8px">Бонус действует на каждого участника. Мест в гильдии — ${G_SLOTS}.</p>
+        <ul class="perks">${gBonusList(cur)}</ul>
+        ${cost !== null ? `<ul class="perks" style="margin-top:8px"><li><span>Следующий уровень</span><em>${gStepText(lv + 1)}</em></li></ul>
+          ${role === "leader" ? `<button class="btn pri wide" type="button" data-gs="upgrade" style="margin-top:12px" ${bank < cost ? "disabled" : ""}>Улучшить за ${cost} лома из казны</button>` : `<p class="demo">Улучшить гильдию может лидер за ${cost} лома из казны.</p>`}`
+          : `<p class="glv-max">★ Максимальный уровень</p>`}</section>
+      <section class="pcard"><h3>Все уровни</h3><div class="glv-list">${Array.from({length:G_LEVEL_MAX - 1}, (_, i) => i + 2).map(n =>
+        `<div class="${n <= lv ? "on" : ""}${G_MILESTONES[n] ? " ms" : ""}"><b>${n}</b><span>${gStepText(n)}</span><small>${n <= lv ? "✓" : upCost(n - 1) + " лома"}</small></div>`).join("")}</div></section>`;
   } else if(gTab === "log"){
     body = `<section class="pcard"><div class="glog">${gLog.length ? gLog.map(l => `<div><span>${esc(l.text)}</span><small>${l.srv ? "✓ сервер · " : l.by ? esc(l.by) + " · " : ""}${gTime(l.ts)}</small></div>`).join("") : "Событий пока нет"}</div></section>`;
   } else if(gTab === "settings"){
@@ -5168,7 +5222,7 @@ function guildView(){
   }
   const reqBadge = gRequests.length ? `<i>${gRequests.length}</i>` : "";
   return `<div class="gbanner">${emblem(g.emblem, 60)}<div class="tx"><h2 data-notr>[${esc(g.tag)}] ${esc(g.name)}</h2><small>Ты: ${ROLE[role] || "…"}</small>${g.desc ? `<p data-notr>${esc(g.desc)}</p>` : ""}</div></div>
-    <div class="gstats"><div><b>${g.level || 1}</b>Уровень</div><div><b>${gMembers.length}/${gMax(g)}</b>Пилоты</div><div><b>${bank}</b>Казна</div><div><b>+${gBonus(g)}%</b>Опыт</div></div>
+    <div class="gstats"><div><b>${gLv(g.level)}</b>Уровень</div><div><b>${gMembers.length}/${gMax(g)}</b>Пилоты</div><div><b>${bank}</b>Казна</div><div><b>+${gPct(G_TABLE[gLv(g.level)].atk)}</b>Бонус</div></div>
     <div class="gtabs">${tabs.map(([k, n]) => `<button type="button" data-gs="tab" data-v="${k}" aria-pressed="${gTab === k}">${n}${k === "requests" ? reqBadge : ""}</button>`).join("")}</div>
     ${body}
     <div class="row2"><button class="btn" type="button" data-gs="chat">Чат гильдии</button><button class="btn danger" type="button" data-gs="leave">Покинуть</button></div>`;
@@ -5261,7 +5315,7 @@ async function guildAction(a, b){
   if(a === "cancel"){ closeSheet(); return; }
   if(a === "accept" && can("accept")){
     const r = gRequests.find(x => x.uid === id); if(!r) return;
-    if(gMembers.length >= gMax(gCur)){ toast("Нет мест. Улучши гильдию"); return; }
+    if(gMembers.length >= gMax(gCur)){ toast("В гильдии нет мест: максимум " + G_SLOTS + " пилотов"); return; }
     await gCol(S.guildId, "members").doc(id).set({uid:id, nick:safeText(r.nick).slice(0, 16), lvl:+r.lvl || 1, fac:r.fac, role:"member", joined:Date.now(), donated:0, xp:0, bm:+r.bm || 0});
     await gCol(S.guildId, "requests").doc(id).delete(); await recount(S.guildId); await glog(S.name + " принял " + safeText(r.nick)); return;
   }
@@ -5306,10 +5360,11 @@ async function guildAction(a, b){
     await glog(S.name + " пожертвовал " + amt + " лома"); toast("Спасибо! +" + amt + " в казну"); return;
   }
   if(a === "upgrade"){
-    const cost = upCost(gCur.level || 1);
+    const lv = gLv(gCur.level), cost = upCost(lv);
+    if(cost === null){ toast("У гильдии уже максимальный уровень"); return; }
     if(gBank() < cost){ toast("В казне не хватает лома"); return; }
-    await gRef(S.guildId).update({level:(gCur.level || 1) + 1, spent:(+gCur.spent || 0) + cost});
-    await glog("Гильдия достигла " + ((gCur.level || 1) + 1) + " уровня"); Sfx.play("level"); return;
+    await gRef(S.guildId).update({level:lv + 1, spent:(+gCur.spent || 0) + cost});
+    await glog("Гильдия достигла " + (lv + 1) + " уровня"); Sfx.play("level"); return;
   }
   if(a === "setopen"){ await gRef(S.guildId).update({open:v === "1"}); return; }
   if(a === "setcolor"){ await gRef(S.guildId).update({emblem:{icon:(gCur.emblem || {}).icon || "gear", color:v}}); return; }
@@ -15946,6 +16001,7 @@ Object.assign(I18N, {"Сюжетные квесты сверены с серве
 Object.assign(I18N, {"Здесь может быть ваш партнёр": ["Your partner could be here", "Тут може бути ваш партнер", "Aquí podría estar tu socio", "Burada ortağınız olabilir", "Aqui pode estar o seu parceiro"], "Партнёр": ["Partner", "Партнер", "Socio", "Ortak", "Parceiro"]});
 Object.assign(I18N, {"Самоцветы ещё сверяются с сервером, попробуй через пару секунд": ["Gems are still syncing with the server, try again in a couple of seconds", "Самоцвіти ще звіряються з сервером, спробуй за пару секунд", "Las gemas aún se sincronizan con el servidor, inténtalo en un par de segundos", "Mücevherler hâlâ sunucuyla eşitleniyor, birkaç saniye sonra tekrar dene", "As gemas ainda estão sincronizando com o servidor, tente em alguns segundos"], "Сервер не ответил. Сдача сверится при следующем входе": ["The server didn't respond. The turn-in will be checked on your next login", "Сервер не відповів. Здачу буде звірено під час наступного входу", "El servidor no respondió. La entrega se verificará en tu próximo inicio de sesión", "Sunucu yanıt vermedi. Teslim bir sonraki girişte kontrol edilecek", "O servidor não respondeu. A entrega será verificada no próximo login"], "Связь прервалась, самоцветы не сданы — попробуй ещё раз": ["Connection lost, the gems were not turned in — try again", "Зв'язок перервався, самоцвіти не здано — спробуй ще раз", "Se perdió la conexión, las gemas no se entregaron — inténtalo de nuevo", "Bağlantı koptu, mücevherler teslim edilmedi — tekrar dene", "A conexão caiu, as gemas não foram entregues — tente de novo"], "Сверено с сервером: сдано в Кодекс —": ["Checked with the server: turned in to the Codex —", "Звірено з сервером: здано в Кодекс —", "Verificado con el servidor: entregado al Códice —", "Sunucuyla doğrulandı: Kodeks'e verildi —", "Verificado com o servidor: entregue ao Códex —"]});
 Object.assign(I18N, {"Сумка и склад полны — освободи место, чтобы подобрать": ["Bag and storage are full — free up space to pick it up", "Сумка і склад повні — звільни місце, щоб підібрати", "La bolsa y el almacén están llenos — libera espacio para recogerlo", "Çanta ve depo dolu — almak için yer aç", "A bolsa e o depósito estão cheios — libere espaço para pegar"]});
+Object.assign(I18N, {"Бонус": ["Bonus", "Бонус", "Bono", "Bonus", "Bônus"], "Бонус действует на каждого участника.": ["The bonus applies to every member.", "Бонус діє на кожного учасника.", "El bono se aplica a cada miembro.", "Bonus her üyeye uygulanır.", "O bônus vale para cada membro."], "к атаке, броне и прочности": ["to attack, armor and hull", "до атаки, броні та міцності", "a ataque, armadura y casco", "saldırı, zırh ve gövdeye", "em ataque, armadura e casco"], "к шансу крита": ["to crit chance", "до шансу крита", "a probabilidad de crítico", "kritik şansına", "em chance de crítico"], "к скорости атаки": ["to attack speed", "до швидкості атаки", "a velocidad de ataque", "saldırı hızına", "em velocidade de ataque"], "к опыту": ["to XP", "до досвіду", "a experiencia", "deneyime", "em experiência"], "к лому с врагов": ["to scrap from enemies", "до брухту з ворогів", "a chatarra de enemigos", "düşman hurdasına", "em sucata de inimigos"], "Все уровни": ["All levels", "Усі рівні", "Todos los niveles", "Tüm seviyeler", "Todos os níveis"], "Бонусов пока нет — улучши гильдию": ["No bonuses yet — upgrade the guild", "Бонусів поки немає — покращ гільдію", "Aún no hay bonos — mejora el gremio", "Henüz bonus yok — loncayı geliştir", "Ainda sem bônus — melhore a guilda"], "У гильдии уже максимальный уровень": ["The guild is already at max level", "Гільдія вже максимального рівня", "El gremio ya está al nivel máximo", "Lonca zaten maksimum seviyede", "A guilda já está no nível máximo"], "В гильдии нет мест: максимум {n} пилотов": ["The guild is full: {n} pilots max", "У гільдії немає місць: максимум {n} пілотів", "El gremio está lleno: máximo {n} pilotos", "Lonca dolu: en fazla {n} pilot", "A guilda está cheia: máximo de {n} pilotos"], "В гильдии — общий чат, казна и до 30 пилотов. Уровень гильдии (до 30) даёт каждому участнику атаку, броню, прочность и не только.": ["A guild has a shared chat, a treasury and up to 30 pilots. The guild level (up to 30) gives every member attack, armor, hull and more.", "У гільдії — спільний чат, скарбниця і до 30 пілотів. Рівень гільдії (до 30) дає кожному учаснику атаку, броню, міцність і не тільки.", "El gremio tiene chat común, tesoro y hasta 30 pilotos. El nivel del gremio (hasta 30) da a cada miembro ataque, armadura, casco y más.", "Loncada ortak sohbet, hazine ve en fazla 30 pilot var. Lonca seviyesi (30'a kadar) her üyeye saldırı, zırh, gövde ve daha fazlasını verir.", "A guilda tem chat comum, tesouro e até 30 pilotos. O nível da guilda (até 30) dá a cada membro ataque, armadura, casco e mais."], "гильдия уже 30 уровня": ["the guild is already level 30", "гільдія вже 30 рівня", "el gremio ya es de nivel 30", "lonca zaten 30. seviyede", "a guilda já é nível 30"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.

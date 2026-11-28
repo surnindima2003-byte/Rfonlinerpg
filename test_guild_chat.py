@@ -11,7 +11,11 @@ import time
 import types
 import unittest
 from collections import deque
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guildlevels  # noqa: E402
 
 SRC = (Path(__file__).resolve().parent / "webserver.py").read_text(encoding="utf-8")
 
@@ -54,7 +58,7 @@ def load(players):
           "seasonpts": types.SimpleNamespace(add=season_add),
           "chat_history": deque(maxlen=60), "chat_seq": [0], "guild_history": {}, "GUILD_HISTORY": 50,
           "online": lambda uid: (by_uid.get(uid) or [None])[0] and by_uid[uid][0].info,
-          "admin_ids": lambda: set(), "mod_ids": lambda: set()}
+          "admin_ids": lambda: set(), "mod_ids": lambda: set(), "guildlevels": guildlevels}
     exec(_slice("class Bucket:", "async def handle_pvp"), ns)
     exec(_slice("def apply_guild", "async def refresh_guild"), ns)
     return ns, {c.uid: c for c in conns.values()}, sent_uid, sent_all
@@ -122,6 +126,14 @@ class GuildChatTest(unittest.TestCase):
         self.assertEqual(self.c[4].info["gid"], "g1")
         self.say(1, "уже видишь?")
         self.assertEqual(self.chats(4)[-1]["text"], "уже видишь?")
+
+    def test_guild_level_remembered_for_server_caps(self):
+        guildlevels.forget(4)
+        self.ns["apply_guild"](4, ("g1", "TAG", "Гильдия", "gear", "#F2A93B", 12))
+        self.assertEqual(guildlevels.level_of(4), 12)                # пределы PvP, боссов и БМ — с бонусом гильдии
+        self.assertEqual(self.c[4].info["gid"], "g1")
+        self.ns["apply_guild"](4, None)
+        self.assertEqual(guildlevels.level_of(4), 0)                 # ушёл — бонуса нет
 
     def test_left_guild_stops_receiving(self):
         self.ns["apply_guild"](2, None)

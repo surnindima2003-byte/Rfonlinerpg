@@ -19,6 +19,7 @@
   MOVE_GUARD = on | shadow | off   (по умолчанию shadow: сначала смотрим /metrics, потом включаем)
 В режиме shadow нарушения только считаются в метриках (pvpguard.*, moveguard.*).
 """
+import guildlevels
 import math
 import os
 import time
@@ -56,7 +57,7 @@ HIT_BURST = 3.0            # удары, пришедшие пачкой пос�
 def hit_rate_ok(info, now=None):
     """Обычный удар по пилоту не чаще, чем честно бьёт самый быстрый робот этого класса (ведро токенов в info)."""
     now = _now() if now is None else now
-    rate = APS_MAX.get(info.get("cls") or "-", APS_MAX["-"]) * APS_SLACK
+    rate = APS_MAX.get(info.get("cls") or "-", APS_MAX["-"]) * APS_SLACK * (1 + guildlevels.bonus_of(info.get("id"))["rate"])
     tok = min(HIT_BURST, info.get("hit_tok", HIT_BURST) + (now - info.get("hit_tt", now)) * rate)
     info["hit_tt"] = now
     if tok < 1:
@@ -201,6 +202,13 @@ def sanitize(info, lvl):
         return
     bought = _pts.get(info.get("id"))
     max_hp, max_cp, max_def = caps(lvl, bought, _gem.get(info.get("id"), (0, 0)))
+    # бонус уровня гильдии (до +9,8% прочности и брони на 30-м) — множитель к итогу в игре (guildlevels)
+    g = guildlevels.bonus_of(info.get("id"))
+    if g["hp"] or g["def"]:
+        cp_part = max_cp - max_hp * 10
+        max_hp = int(max_hp * (1 + g["hp"])) + 1
+        max_def = int(max_def * (1 + g["def"])) + 1
+        max_cp = max_hp * 10 + cp_part
     cp_extra = CP_PER_POINT * points(lvl, bought)
     info["mhp"] = max(1, min(info.get("mhp", 1), max_hp))
     info["mcp"] = max(1, min(info.get("mcp", 1), max_cp, info["mhp"] * 10 + cp_extra))

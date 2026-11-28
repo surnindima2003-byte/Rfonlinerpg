@@ -32,7 +32,9 @@ class Sess:
             if all(c[1] == col for c in q.conds if c[0] == "eq"):
                 rows.append(types.SimpleNamespace(path=path, data=json.dumps(d), col=col))
         return Res(rows)
-ns = {"re": re, "json": json, "web": web, "select": lambda *a: Q(), "Doc": DocT, "time": __import__("time"), "secrets": __import__("secrets")}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import guildlevels  # noqa: E402
+ns = {"re": re, "json": json, "web": web, "guildlevels": guildlevels, "select": lambda *a: Q(), "Doc": DocT, "time": __import__("time"), "secrets": __import__("secrets")}
 a = src.index("GUILD_ICONS ="); b = src.index("async def clean_guilds")
 c = src.index('SEG = re.compile'); d = src.index("def doc_view(path, data):")
 exec(src[a:b] + src[c:d].replace("async def clean_guilds", "async def _unused_clean"), ns)
@@ -104,20 +106,21 @@ async def main():
     check("server donate capped by scrap", str(ns["donate_in_save"](S_, "all")[0]), "2000")
     check("server donate nothing left", str(ns["donate_in_save"](S_, 10)[1]), "Нет лома")
     check("server donate bad amount", str(ns["donate_in_save"]({"scrap": 9}, -5)[1]), "Неверная")
-    STORE[P + "/members/2"]["donated"] = 3000                 # как записал бы сервер
+    STORE[P + "/members/2"]["donated"] = 30000                # как записал бы сервер
     check("flushXp", await w("update", P + "/members/2", {"xp": 50, "lvl": 15, "nick": "B", "bm": 120}, "2"), "OK")
     check("log add by member", await w("add", P + "/log/a1", {"text": "hi", "ts": 1}, "2"), "OK")
-    # улучшение: казна 3000, цена 500
-    check("upgrade valid", await w("update", P, {"level": 2, "spent": 500}, "1"), "OK")
-    check("upgrade skip level", await w("update", P, {"level": 5, "spent": 1000}, "1"), "DENY")
-    check("upgrade wrong price", await w("update", P, {"level": 3, "spent": 500}, "1"), "DENY")
-    check("upgrade by member", await w("update", P, {"level": 3, "spent": 1500}, "2"), "DENY")
-    STORE[P + "/members/2"]["donated"] = 600     # казна 600-500=100 < 1000
-    check("upgrade without bank", await w("update", P, {"level": 3, "spent": 1500}, "1"), "DENY")
-    STORE[P + "/members/2"]["donated"] = 3000
+    # улучшение: казна 30 000, цена 1→2 — 10 000, 2→3 — 32 000 (guildlevels.up_cost)
+    check("upgrade valid", await w("update", P, {"level": 2, "spent": 10000}, "1"), "OK")
+    check("upgrade skip level", await w("update", P, {"level": 5, "spent": 20000}, "1"), "DENY")
+    check("upgrade wrong price", await w("update", P, {"level": 3, "spent": 10000}, "1"), "DENY")
+    check("upgrade old price", await w("update", P, {"level": 3, "spent": 11000}, "1"), "DENY")
+    check("upgrade by member", await w("update", P, {"level": 3, "spent": 42000}, "2"), "DENY")
+    STORE[P + "/members/2"]["donated"] = 600     # казна 600 − 10 000 < 32 000
+    check("upgrade without bank", await w("update", P, {"level": 3, "spent": 42000}, "1"), "DENY")
+    STORE[P + "/members/2"]["donated"] = 50000
     # --- обходы ---
     check("member sets spent (ignored)", await w("update", P, {"spent": -1e9}, "2"), "OK")
-    check("spent unchanged", str(STORE[P]["spent"]), "500")
+    check("spent unchanged", str(STORE[P]["spent"]), "10000")
     check("outsider sets count (ignored)", await w("update", P, {"count": 999}, "9"), "OK")
     check("count unchanged", str(STORE[P]["count"]), "2")
     check("leader sets level directly", await w("update", P, {"level": 50}, "1"), "DENY")
@@ -142,8 +145,8 @@ async def main():
     check("promote", await w("update", P + "/members/3", {"role": "officer"}, "1"), "OK")
     check("officer kicks leader", await w("delete", P + "/members/1", {}, "3"), "DENY")
     check("officer kicks member", await w("delete", P + "/members/2", {}, "3"), "OK")
-    check("kicked donation stays in bank", str(STORE[P]["spent"]), "-2500")
-    check("upgrade after kick (spent < 0)", await w("update", P, {"level": 3, "spent": -2500 + 1000}, "1"), "OK")
+    check("kicked donation stays in bank", str(STORE[P]["spent"]), "-40000")
+    check("upgrade after kick (spent < 0)", await w("update", P, {"level": 3, "spent": -40000 + 32000}, "1"), "OK")
     # передача лидерства, как в клиенте: роль новому, себе officer, затем guild.leader
     check("transfer: role leader", await w("update", P + "/members/3", {"role": "leader"}, "1"), "OK")
     check("transfer: self officer", await w("update", P + "/members/1", {"role": "officer"}, "1"), "OK")
@@ -151,13 +154,27 @@ async def main():
     check("old leader lost rights", await w("update", P, {"desc": "x"}, "1"), "DENY")
     # переполнение
     STORE[P]["open"] = True; STORE[P]["minLvl"] = 1
-    for i in range(10, 30):
+    for i in range(10, 45):
         LVL[str(i)] = 20
         await w("set", P + f"/members/{i}", member(str(i)), str(i))
-    check("capacity respected", str(STORE[P]["count"]), str(ns["guild_max"](STORE[P])))
+    check("capacity is 30 at any level", str(ns["guild_max"]({"level": 1})) + "/" + str(ns["guild_max"]({"level": 30})), "30/30")
+    check("capacity respected", str(STORE[P]["count"]), "30")
     # лидер удаляет свою запись -> роспуск целиком
     check("leader self-delete", await w("delete", P + "/members/3", {}, "3"), "OK")
     check("guild fully removed", str(sorted(p for p in STORE if p.startswith(P))), "[]")
+    # 30 — предел: дальше не улучшить даже с полной казной
+    Z = "guilds/max"
+    STORE[Z] = {"name": "Тридцатая", "tag": "MX", "leader": "60", "open": True, "level": 30, "minLvl": 1, "spent": 0}
+    STORE[Z + "/members/60"] = member("60", "leader", donated=10**9)
+    check("upgrade above 30", await w("update", Z, {"level": 31, "spent": 3_063_000}, "60"), "DENY")
+    # старая гильдия, где уже больше 30 человек: никого не выгоняем, новых не принимаем
+    O = "guilds/old"
+    STORE[O] = {"name": "Старая", "tag": "OLD", "leader": "100", "open": True, "level": 12, "minLvl": 1, "spent": 0}
+    for i in range(100, 132):
+        STORE[O + f"/members/{i}"] = member(str(i))
+    LVL["200"] = 20
+    check("old guild over 30: no new", await w("set", O + "/members/200", member("200"), "200"), "DENY")
+    check("old guild over 30: nobody removed", str(len([p for p in STORE if p.startswith(O + "/members/")])), "32")
     # время — как присылает игра (Date.now(), миллисекунды ≈ 1,7·10¹²): раньше отклонялось как «bad field created»
     import time as _t
     now = int(_t.time() * 1000); Q = "guilds/real"
