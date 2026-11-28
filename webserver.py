@@ -1566,6 +1566,9 @@ def party_cap(pid):
 parties = {}                 # id пати -> {"id", "leader", "members": [tg_id, ...]}
 member_party = {}            # tg_id -> id пати
 invites = {}                 # tg_id приглашённого -> {tg_id пригласившего: время}
+invite_log = {}              # tg_id пригласившего -> времена приглашений за последнюю минуту
+INVITE_AGAIN = 30            # того же игрока — не чаще раза в 30 с (приглашение живёт 60 с)
+INVITES_PER_MIN = 4
 last_heal = {}               # tg_id -> время последнего лечения
 med_bucket = {}              # tg_id Ремонтника -> [запас лечения, время] (сколько он может вылечить в секунду)
 med_shield = {}              # tg_id Ремонтника -> время последнего щита
@@ -2216,7 +2219,14 @@ async def handle_party(d, info):
             return await push_to_player(uid, {"t": "pinfo", "text": "Приглашать может только лидер пати"})
         if pid and len(parties[pid]["members"]) >= party_cap(pid):
             return await push_to_player(uid, {"t": "pinfo", "text": f"В пати уже {party_cap(pid)} игрока"})
-        invites.setdefault(other, {})[uid] = time.time()
+        now = time.time()
+        if now - invites.get(other, {}).get(uid, 0) < INVITE_AGAIN:
+            return await push_to_player(uid, {"t": "pinfo", "text": "Приглашение уже отправлено — подожди ответа"})
+        sent = [t for t in invite_log.get(uid, ()) if now - t < 60]
+        if len(sent) >= INVITES_PER_MIN:
+            return await push_to_player(uid, {"t": "pinfo", "text": "Слишком много приглашений — подожди минуту"})
+        invite_log[uid] = sent + [now]                    # раньше приглашения слались без ограничений (спам)
+        invites.setdefault(other, {})[uid] = now
         await push_to_player(other, {"t": "pinv", "from": {"id": uid, "nick": info["nick"], "lvl": info["lvl"], "cls": info.get("cls", "")}})
         await push_to_player(uid, {"t": "pinfo", "text": "Приглашение отправлено"})
     elif t == "pacc":
@@ -2618,7 +2628,7 @@ REPORT_REASONS = {"spam": "Спам", "insult": "Оскорбления", "ads":
 
 
 def report_view(r):
-    return {k: r[k] for k in ("id", "ts", "uid", "nick", "text", "reason", "by", "n")}
+    return {k: r.get(k) for k in ("id", "ts", "uid", "nick", "text", "reason", "by", "n", "ok")}
 
 
 async def handle_report(d, info):
@@ -2631,10 +2641,21 @@ async def handle_report(d, info):
     except (TypeError, ValueError):
         return
     reason = d.get("reason") if d.get("reason") in REPORT_REASONS else "other"
+    # Текст и автора берём из истории мирового чата на сервере по номеру сообщения (mid). Раньше их присылал сам
+    # жалобщик: можно было «пожаловаться» на сообщение, которого игрок не писал, и подставить его под мут.
+    # Не нашлось (старый телефон, сообщение ушло из истории) — жалоба приходит с пометкой «не подтверждено».
+    mid = str(d.get("mid", ""))[:40]
+    src = next((m for m in reversed(chat_history) if mid and m.get("id") == mid and not m.get("sys")), None)
+    if src:
+        try:
+            target = int(src["uid"])
+        except (TypeError, ValueError, KeyError):
+            return
     if target == info["id"]:
         return
     report_t[info["id"]] = now
-    text = str(d.get("text", ""))[:200]
+    text = str(src["text"] if src else d.get("text", ""))[:200]
+    nick = str(src.get("nick") if src else d.get("nick", ""))[:16] or "Пилот"
     # повторная жалоба на то же сообщение — увеличиваем счётчик, а не плодим записи
     for r in reports:
         if r["uid"] == target and r["text"] == text and not r.get("closed"):
@@ -2645,7 +2666,7 @@ async def handle_report(d, info):
             break
     else:
         report_seq[0] += 1
-        r = {"id": report_seq[0], "ts": int(now * 1000), "uid": target, "nick": str(d.get("nick", ""))[:16] or "Пилот",
+        r = {"id": report_seq[0], "ts": int(now * 1000), "uid": target, "nick": nick, "ok": bool(src),
              "text": text, "reason": REPORT_REASONS[reason], "by": info["nick"], "by_all": [info["nick"]], "n": 1}
         reports.append(r)
     hub.to_uid(info["id"], {"t": "pinfo", "text": "Жалоба отправлена модераторам. Спасибо!"})
@@ -2720,11 +2741,25 @@ async def handle_chat(d, info):
         except (TypeError, ValueError):
             to_uid = 0
         if to_uid:
+            tgt = online(to_uid)
+            if not tgt:
+                # раньше сообщение уходило «в никуда», а у отправителя выглядело доставленным
+                hub.to_uid(uid, {"t": "pinfo", "text": "Игрок не в сети: сообщение не доставлено"})
+                if cid:
+                    hub.to_uid(uid, {"t": "chat_ack", "cid": cid, "off": True})
+                return
+            m["to"] = tgt.get("nick") or to                       # «кому» — настоящий ник адресата, а не присланный
+            payload = realtime.encode({"t": "chat", "m": m})
             hub.to_uid(to_uid, payload)
-        else:                                                      # старый клиент — по нику, как раньше
-            for c in list(hub.conns.values()):
-                if c.info.get("nick") == to and c.uid != uid:
-                    c.push(payload)
+        else:                                                      # по нику (так шлёт нынешний телефон)
+            got = [c for c in list(hub.conns.values()) if c.info.get("nick") == to and c.uid != uid]
+            if not got:
+                hub.to_uid(uid, {"t": "pinfo", "text": "Игрок не в сети: сообщение не доставлено"})
+                if cid:
+                    hub.to_uid(uid, {"t": "chat_ack", "cid": cid, "off": True})
+                return
+            for c in got:
+                c.push(payload)
         hub.to_uid(uid, payload)
     if cid:
         hub.to_uid(uid, {"t": "chat_ack", "cid": cid, "id": m["id"], "seq": m["seq"]})
@@ -3340,6 +3375,8 @@ async def cleanup_loop():
         try:
             now = time.time()
             online_ids = set(hub.by_uid)
+            for uid in [u for u, ts in invite_log.items() if not ts or now - ts[-1] > 60]:
+                invite_log.pop(uid, None)
             for uid in list(invites):
                 inv = {k: v for k, v in invites[uid].items() if now - v < 60}
                 if inv:

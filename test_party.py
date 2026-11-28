@@ -47,6 +47,19 @@ class PartyTest(unittest.TestCase):
     def act(self, t, uid, other):
         asyncio.run(self.ns["handle_party"]({"t": t, "to": other}, self.on[uid]))
 
+    def test_invite_spam_limited(self):
+        # раньше приглашения можно было слать без ограничений — засыпать ими любого игрока
+        for _ in range(10):
+            self.act("pinv", 1, 2)
+        got = [p for u, p in self.sent if u == 2 and isinstance(p, dict) and p.get("t") == "pinv"]
+        self.assertEqual(len(got), 1)
+        texts = [p.get("text") for u, p in self.sent if u == 1 and isinstance(p, dict) and p.get("t") == "pinfo"]
+        self.assertIn("Приглашение уже отправлено — подожди ответа", texts)
+        for other in (3, 4, 5, 6):
+            self.act("pinv", 1, other)
+        got_all = [u for u, p in self.sent if isinstance(p, dict) and p.get("t") == "pinv"]
+        self.assertLessEqual(len(got_all), 4)                 # не больше 4 приглашений в минуту разным игрокам
+
     def test_cross_invites_do_not_crash(self):
         self.act("pinv", 1, 2)          # A зовёт B
         self.act("pinv", 2, 1)          # B зовёт A

@@ -4405,7 +4405,7 @@ function msgEl(m){
   // обычный игрок: пожаловаться на чужое сообщение
   if(!window.NET_MOD && chatCh === "world" && m.uid && String(m.uid) !== String(NET.id) && !m.admin && !m.mod){
     const rb = document.createElement("button"); rb.type = "button"; rb.className = "rep-b"; rb.textContent = "⚑"; rb.title = "Пожаловаться";
-    rb.dataset.rep = String(m.uid); rb.dataset.rnick = nick; rb.dataset.rtext = String(m.text || "").slice(0, 200); top.append(rb);
+    rb.dataset.rep = String(m.uid); rb.dataset.rnick = nick; rb.dataset.rtext = String(m.text || "").slice(0, 200); rb.dataset.rid = String(m.id || ""); top.append(rb);
   }
   // модератор: кнопка мута у чужих сообщений мирового чата
   if(window.NET_MOD && chatCh === "world" && m.uid && String(m.uid) !== String(NET.id) && !m.admin && (!m.mod || window.NET_ADMIN)){
@@ -4516,12 +4516,13 @@ function popup(html, onClick){
   pop.addEventListener("click", e => { if(e.target === pop || e.target.closest("[data-x]")){ pop.remove(); return; } onClick(e, pop); });
   document.body.append(pop); return pop;
 }
-function openReportPicker(uid, nick, text){
+// mid — номер сообщения: текст и автора сервер берёт из своей истории чата (жалобщик их не подставит)
+function openReportPicker(uid, nick, text, mid){
   popup(`<b>Жалоба на ${escH(nick)}</b><q style="display:block;color:var(--muted);font-size:13px;margin:-4px 0 10px">«${escH(text)}»</q><div class="mg">
     <button type="button" data-rr="spam">Спам</button><button type="button" data-rr="insult">Оскорбления</button><button type="button" data-rr="ads">Реклама</button>
     <button type="button" data-rr="other">Другое</button><button type="button" class="cx" data-x="1">Отмена</button></div>`, (e, pop) => {
     const b = e.target.closest("[data-rr]"); if(!b) return;
-    wsSend({t:"report", uid, nick, text, reason:b.dataset.rr}); pop.remove(); Sfx.play("ui");
+    wsSend({t:"report", uid, nick, text, mid:mid || "", reason:b.dataset.rr}); pop.remove(); Sfx.play("ui");
   });
 }
 let repOpen = 0;
@@ -4533,7 +4534,7 @@ function renderRepBtn(){
 function showReports(list){
   repOpen = list.length; renderRepBtn();
   const items = list.length ? list.map(r => `<div class="rep-it"><small>${escH(r.reason)} · от ${escH(r.by)}${r.n > 1 ? " (" + r.n + " жалобы)" : ""} · ${fmtTime(r.ts)}</small>
-      <b style="margin:0;font-size:14px">${escH(r.nick)}</b><q>«${escH(r.text)}»</q>
+      <b style="margin:0;font-size:14px">${escH(r.nick)}</b><q>«${escH(r.text)}»</q>${r.ok === false ? `<small style="color:#E0694A">⚠ Текст прислал жалобщик, сервер его не подтвердил — проверь сам</small>` : ""}
       <div class="ra"><button type="button" data-rm="${r.uid}" data-rn="${escH(r.nick)}" data-ri="${r.id}">🔇 Мут</button><button type="button" class="un" data-rc="${r.id}">Закрыть</button></div></div>`).join("")
     : `<p style="color:var(--muted);margin:0 0 8px">Открытых жалоб нет</p>`;
   popup(`<b>Жалобы игроков</b><div class="rep-list">${items}</div><div class="mg" style="margin-top:8px"><button type="button" class="cx" data-x="1">Закрыть окно</button></div>`, (e, pop) => {
@@ -4586,7 +4587,7 @@ $("chatPanel").addEventListener("click", e => {
   if(b.dataset.cch){ chatCh = b.dataset.cch; Sfx.play("ui"); renderChat(); }
   else if(b.dataset.chip){ dmTo = b.dataset.chip; renderChat(); }
   else if(b.dataset.mute){ openMutePicker(+b.dataset.mute, b.dataset.mnick); }
-  else if(b.dataset.rep){ openReportPicker(+b.dataset.rep, b.dataset.rnick, b.dataset.rtext); }
+  else if(b.dataset.rep){ openReportPicker(+b.dataset.rep, b.dataset.rnick, b.dataset.rtext, b.dataset.rid); }
   else if(b.id === "repBtn"){ wsSend({t:"reports"}); }
   else if(b.dataset.dm){ if(openDm(b.dataset.dm)) $("chatIn").focus(); }
   else if(b.dataset.cp === "open"){ closeChat(); showTab("guild"); }
@@ -16002,6 +16003,7 @@ Object.assign(I18N, {"Здесь может быть ваш партнёр": ["Y
 Object.assign(I18N, {"Самоцветы ещё сверяются с сервером, попробуй через пару секунд": ["Gems are still syncing with the server, try again in a couple of seconds", "Самоцвіти ще звіряються з сервером, спробуй за пару секунд", "Las gemas aún se sincronizan con el servidor, inténtalo en un par de segundos", "Mücevherler hâlâ sunucuyla eşitleniyor, birkaç saniye sonra tekrar dene", "As gemas ainda estão sincronizando com o servidor, tente em alguns segundos"], "Сервер не ответил. Сдача сверится при следующем входе": ["The server didn't respond. The turn-in will be checked on your next login", "Сервер не відповів. Здачу буде звірено під час наступного входу", "El servidor no respondió. La entrega se verificará en tu próximo inicio de sesión", "Sunucu yanıt vermedi. Teslim bir sonraki girişte kontrol edilecek", "O servidor não respondeu. A entrega será verificada no próximo login"], "Связь прервалась, самоцветы не сданы — попробуй ещё раз": ["Connection lost, the gems were not turned in — try again", "Зв'язок перервався, самоцвіти не здано — спробуй ще раз", "Se perdió la conexión, las gemas no se entregaron — inténtalo de nuevo", "Bağlantı koptu, mücevherler teslim edilmedi — tekrar dene", "A conexão caiu, as gemas não foram entregues — tente de novo"], "Сверено с сервером: сдано в Кодекс —": ["Checked with the server: turned in to the Codex —", "Звірено з сервером: здано в Кодекс —", "Verificado con el servidor: entregado al Códice —", "Sunucuyla doğrulandı: Kodeks'e verildi —", "Verificado com o servidor: entregue ao Códex —"]});
 Object.assign(I18N, {"Сумка и склад полны — освободи место, чтобы подобрать": ["Bag and storage are full — free up space to pick it up", "Сумка і склад повні — звільни місце, щоб підібрати", "La bolsa y el almacén están llenos — libera espacio para recogerlo", "Çanta ve depo dolu — almak için yer aç", "A bolsa e o depósito estão cheios — libere espaço para pegar"]});
 Object.assign(I18N, {"Бонус": ["Bonus", "Бонус", "Bono", "Bonus", "Bônus"], "Бонус действует на каждого участника.": ["The bonus applies to every member.", "Бонус діє на кожного учасника.", "El bono se aplica a cada miembro.", "Bonus her üyeye uygulanır.", "O bônus vale para cada membro."], "к атаке, броне и прочности": ["to attack, armor and hull", "до атаки, броні та міцності", "a ataque, armadura y casco", "saldırı, zırh ve gövdeye", "em ataque, armadura e casco"], "к шансу крита": ["to crit chance", "до шансу крита", "a probabilidad de crítico", "kritik şansına", "em chance de crítico"], "к скорости атаки": ["to attack speed", "до швидкості атаки", "a velocidad de ataque", "saldırı hızına", "em velocidade de ataque"], "к опыту": ["to XP", "до досвіду", "a experiencia", "deneyime", "em experiência"], "к лому с врагов": ["to scrap from enemies", "до брухту з ворогів", "a chatarra de enemigos", "düşman hurdasına", "em sucata de inimigos"], "Все уровни": ["All levels", "Усі рівні", "Todos los niveles", "Tüm seviyeler", "Todos os níveis"], "Бонусов пока нет — улучши гильдию": ["No bonuses yet — upgrade the guild", "Бонусів поки немає — покращ гільдію", "Aún no hay bonos — mejora el gremio", "Henüz bonus yok — loncayı geliştir", "Ainda sem bônus — melhore a guilda"], "У гильдии уже максимальный уровень": ["The guild is already at max level", "Гільдія вже максимального рівня", "El gremio ya está al nivel máximo", "Lonca zaten maksimum seviyede", "A guilda já está no nível máximo"], "В гильдии нет мест: максимум {n} пилотов": ["The guild is full: {n} pilots max", "У гільдії немає місць: максимум {n} пілотів", "El gremio está lleno: máximo {n} pilotos", "Lonca dolu: en fazla {n} pilot", "A guilda está cheia: máximo de {n} pilotos"], "В гильдии — общий чат, казна и до 30 пилотов. Уровень гильдии (до 30) даёт каждому участнику атаку, броню, прочность и не только.": ["A guild has a shared chat, a treasury and up to 30 pilots. The guild level (up to 30) gives every member attack, armor, hull and more.", "У гільдії — спільний чат, скарбниця і до 30 пілотів. Рівень гільдії (до 30) дає кожному учаснику атаку, броню, міцність і не тільки.", "El gremio tiene chat común, tesoro y hasta 30 pilotos. El nivel del gremio (hasta 30) da a cada miembro ataque, armadura, casco y más.", "Loncada ortak sohbet, hazine ve en fazla 30 pilot var. Lonca seviyesi (30'a kadar) her üyeye saldırı, zırh, gövde ve daha fazlasını verir.", "A guilda tem chat comum, tesouro e até 30 pilotos. O nível da guilda (até 30) dá a cada membro ataque, armadura, casco e mais."], "гильдия уже 30 уровня": ["the guild is already level 30", "гільдія вже 30 рівня", "el gremio ya es de nivel 30", "lonca zaten 30. seviyede", "a guilda já é nível 30"]});
+Object.assign(I18N, {"Игрок не в сети: сообщение не доставлено": ["Player is offline: message not delivered", "Гравець не в мережі: повідомлення не доставлено", "El jugador no está conectado: mensaje no entregado", "Oyuncu çevrimdışı: mesaj iletilmedi", "O jogador está offline: mensagem não entregue"], "Приглашение уже отправлено — подожди ответа": ["Invite already sent — wait for a reply", "Запрошення вже надіслано — дочекайся відповіді", "Invitación ya enviada — espera respuesta", "Davet zaten gönderildi — yanıt bekle", "Convite já enviado — aguarde a resposta"], "Слишком много приглашений — подожди минуту": ["Too many invites — wait a minute", "Забагато запрошень — зачекай хвилину", "Demasiadas invitaciones — espera un minuto", "Çok fazla davet — bir dakika bekle", "Convites demais — espere um minuto"], "⚠ Текст прислал жалобщик, сервер его не подтвердил — проверь сам": ["⚠ The text came from the reporter and wasn't confirmed by the server — check it yourself", "⚠ Текст надіслав скаржник, сервер його не підтвердив — перевір сам", "⚠ El texto lo envió quien denuncia y el servidor no lo confirmó — compruébalo tú", "⚠ Metni şikayet eden gönderdi, sunucu doğrulamadı — kendin kontrol et", "⚠ O texto veio de quem denunciou e o servidor não confirmou — verifique você mesmo"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.
