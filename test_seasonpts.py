@@ -80,7 +80,7 @@ class SeasonPtsTest(unittest.TestCase):
         self.assertEqual(sp.kill_counter("sector1"), "kill_f1")
         self.assertEqual(sp.kill_counter("iron_canyon"), "kill_farm")
         self.assertIsNone(sp.kill_counter("arena_fear"))
-        self.run_(sp.add(1, "kill_f1", 99999))
+        self.run_(sp.add(1, "kill_f1", 24999))          # недельное задание — 25 000 убийств (было 100 000)
         self.assertEqual(sp._st[1]["pts"], 0)
         self.run_(sp.add(1, "kill_f1", 1))
         self.assertEqual(sp._st[1]["pts"], 300)
