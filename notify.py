@@ -4,6 +4,7 @@
 мировой босс (пн, ср, пт, вс в 20:00 МСК) и «Кровавая башня» (каждый день в 20:30 МСК, запись 5 минут);
 остальные события доступны всегда — о них напоминать нечего.
 
+* На языке игрока (botlang.py: выбранный в игре).
 * Кому: игрокам, заходившим в игру за последние ACTIVE_DAYS дней, кроме выключивших напоминания кнопкой
   под сообщением и заблокировавших бота (таблица bot_notify, переживает вайп).
 * Один раз на каждое начало: какие напоминания уже ушли, хранится в meta (META_KEY) — перезапуск сервера
@@ -17,6 +18,7 @@ import logging
 import time
 from datetime import datetime, timedelta, timezone
 
+import botlang
 import metrics
 import tower
 import worldboss
@@ -46,22 +48,20 @@ def due(now, sent):
     return out
 
 
-def text(key, start):
+def text(key, start, lang="ru"):
     hm = datetime.fromtimestamp(start, MSK).strftime("%H:%M")
     if key == "boss":
-        return (f"⚔ Через 30 минут — мировой босс «{worldboss.NAME}» (в {hm} МСК).\n"
-                "Портал в логово откроется в ангаре. Бей вместе со всеми и забирай добычу!")
-    return (f"🩸 Через 30 минут открывается «Кровавая башня» (в {hm} МСК).\n"
-            "Запись всего 5 минут — заходи в игру заранее.")
+        return botlang.t("boss", lang, name=botlang.t("boss_name", lang), hm=hm)
+    return botlang.t("tower", lang, hm=hm)
 
 
-def keyboard(on=True):
+def keyboard(on=True, lang="ru"):
     """Под напоминанием: «Играть» и выключение (или обратное включение) напоминаний."""
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
     from config import WEBAPP_URL
-    rows = [[InlineKeyboardButton(text="🎮 Играть", web_app=WebAppInfo(url=WEBAPP_URL))]] if WEBAPP_URL else []
-    rows.append([InlineKeyboardButton(text="🔕 Не присылать напоминания", callback_data="ntf:off") if on
-                 else InlineKeyboardButton(text="🔔 Снова присылать напоминания", callback_data="ntf:on")])
+    rows = [[InlineKeyboardButton(text=botlang.t("play", lang), web_app=WebAppInfo(url=WEBAPP_URL))]] if WEBAPP_URL else []
+    rows.append([InlineKeyboardButton(text=botlang.t("ntf_off_btn", lang), callback_data="ntf:off") if on
+                 else InlineKeyboardButton(text=botlang.t("ntf_on_btn", lang), callback_data="ntf:on")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
@@ -90,13 +90,22 @@ async def broadcast(bot, ids, msg, kb, sleep=asyncio.sleep):
 # ---------- база ----------
 
 async def recipients(now):
+    """{язык: [id]} — кто получит напоминание, по языкам (язык из игры, кто ещё не сохранялся — русский)."""
     from sqlalchemy import select
     from db import SessionLocal
     from models import BotNotify, GameSave
     async with SessionLocal() as s:
         ids = set((await s.execute(select(GameSave.tg_id).where(GameSave.updated >= int(now) - ACTIVE_DAYS * 86400))).scalars().all())
-        skip = set((await s.execute(select(BotNotify.tg_id).where((BotNotify.off == True) | (BotNotify.blocked == True)))).scalars().all())  # noqa: E712
-    return sorted(ids - skip)
+        rows = (await s.execute(select(BotNotify.tg_id, BotNotify.off, BotNotify.blocked, BotNotify.lang))).all()
+    info = {r[0]: r for r in rows}
+    out = {}
+    for uid in sorted(ids):
+        r = info.get(uid)
+        if r and (r[1] or r[2]):
+            continue
+        lang = r[3] if r and r[3] in botlang.LANGS else botlang.DEFAULT
+        out.setdefault(lang, []).append(uid)
+    return out
 
 
 async def set_flag(uid, **flags):
@@ -106,7 +115,7 @@ async def set_flag(uid, **flags):
     from db_atomic import insert_ignore
     from models import BotNotify
     async with SessionLocal() as s:
-        await s.execute(insert_ignore(BotNotify.__table__, tg_id=uid, off=False, blocked=False, updated=0))
+        await s.execute(insert_ignore(BotNotify.__table__, tg_id=uid, off=False, blocked=False, updated=0, lang=""))
         await s.execute(update(BotNotify).where(BotNotify.tg_id == uid).values(updated=int(time.time()), **flags)
                         .execution_options(synchronize_session=False))
         await s.commit()
@@ -140,12 +149,15 @@ async def _save_sent(sent):
 
 async def _send(bot, key, start):
     try:
-        ids = await recipients(time.time())
-        res = await broadcast(bot, ids, text(key, start), keyboard())
-        for uid in res["blocked"]:
-            await set_flag(uid, blocked=True)
-        metrics.inc("notify." + key, res["sent"])
-        log.info("Напоминание «%s»: отправлено %s из %s, бот заблокирован у %s", key, res["sent"], len(ids), len(res["blocked"]))
+        groups = await recipients(time.time())
+        total = sent = blocked = 0
+        for lang, ids in groups.items():
+            res = await broadcast(bot, ids, text(key, start, lang), keyboard(lang=lang))
+            for uid in res["blocked"]:
+                await set_flag(uid, blocked=True)
+            total, sent, blocked = total + len(ids), sent + res["sent"], blocked + len(res["blocked"])
+        metrics.inc("notify." + key, sent)
+        log.info("Напоминание «%s»: отправлено %s из %s, бот заблокирован у %s", key, sent, total, blocked)
     except Exception:
         log.exception("напоминание «%s» не разослано", key)
 
@@ -173,10 +185,11 @@ def _router():
     @r.callback_query(F.data.in_({"ntf:off", "ntf:on"}))
     async def toggle(cb: CallbackQuery):
         off = cb.data == "ntf:off"
+        lang = await botlang.lang_of(cb.from_user.id, cb.from_user.language_code)
         await set_flag(cb.from_user.id, off=off, blocked=False)
-        await cb.answer("Напоминания выключены" if off else "Напоминания включены")
+        await cb.answer(botlang.t("ntf_off_ok" if off else "ntf_on_ok", lang))
         try:
-            await cb.message.edit_reply_markup(reply_markup=keyboard(on=not off))
+            await cb.message.edit_reply_markup(reply_markup=keyboard(on=not off, lang=lang))
         except Exception:
             pass
     return r

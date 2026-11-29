@@ -72,13 +72,15 @@ class Doc(Base):
 
 
 class BotNotify(Base):
-    """Напоминания бота о событиях (notify.py): выключил ли их игрок, заблокировал ли бота. Переживает вайп."""
+    """Напоминания бота о событиях (notify.py): выключил ли их игрок, заблокировал ли бота; язык игрока для бота
+    (botlang.py). Переживает вайп."""
     __tablename__ = "bot_notify"
 
     tg_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     off: Mapped[bool] = mapped_column(Boolean, default=False)
     blocked: Mapped[bool] = mapped_column(Boolean, default=False)
     updated: Mapped[int] = mapped_column(BigInteger, default=0)
+    lang: Mapped[str] = mapped_column(String(8), default="")            # язык, выбранный в игре (botlang)
 
 
 class Meta(Base):

@@ -176,14 +176,13 @@ class Pages(unittest.TestCase):
     def test_patch_notes(self):
         clean = re.sub(r"<!--.*?-->", "", PATCHES, flags=re.S)
         patches = re.findall(r'<section\b[^>]*\bdata-patch="([^"]+)"[^>]*data-title="([^"]+)"', clean)
-        self.assertEqual(patches[0], ("2026-10-18-6", "АВТО держится спота"))           # самый свежий — первым
+        self.assertIn(("2026-10-18-6", "АВТО держится спота"), patches)      # порядок патчей проверяет test_news
         self.assertIn('<li><a href="#p-1018-6"><time datetime="2026-10-18">18 октября 2026</time><span>АВТО держится спота</span></a></li>', PATCHES)
-        self.assertIn("<h1>АВТО держится спота</h1>", PATCHES)
-        hero = PATCHES[PATCHES.index('<div class="hero">'):PATCHES.index("</nav>", PATCHES.index('<div class="hero">'))]
-        self.assertIn('<div class="wmap wa-plan"><svg viewBox="0 0 720 280" role="img" aria-label="Схема:', hero)   # схема круга
-        for s in ("В круге — АВТО бьёт", "За кругом — не трогает", "Добыча в круге", "Назад в центр"):
-            self.assertIn(s, hero)
         sec = PATCHES[PATCHES.index('id="p-1018-6"'):PATCHES.index("</section>", PATCHES.index('id="p-1018-6"'))]
+        # схема круга: была в шапке, пока патч был свежим, теперь — в самом патче
+        self.assertIn('<div class="wmap wa-plan"><svg viewBox="0 0 720 280" role="img" aria-label="Схема:', sec)
+        for s in ("В круге — АВТО бьёт", "За кругом — не трогает", "Добыча в круге", "Назад в центр"):
+            self.assertIn(s, sec)
         for s in ("Бьёт только внутри", "Подбирает добычу и возвращается", "Как сдвинуть круг", "отпускаете джойстик", "«ЦЕЛЬ»",
                   "мини-карте", "В других локациях АВТО работает как раньше"):
             self.assertIn(s, sec)

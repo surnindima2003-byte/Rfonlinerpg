@@ -3,6 +3,7 @@ import logging
 from aiogram import Router, F
 from aiogram.types import PreCheckoutQuery, Message
 
+import botlang
 import gram
 from config import STAR_PACKS
 
@@ -23,7 +24,8 @@ def parse_payload(payload):
 async def pre_checkout(q: PreCheckoutQuery):
     uid, stars = parse_payload(q.invoice_payload)
     ok = uid == q.from_user.id and stars in STAR_PACKS and q.currency == "XTR" and q.total_amount == stars
-    await q.answer(ok=ok, error_message=None if ok else "Счёт устарел, открой пополнение заново")
+    msg = None if ok else botlang.t("pay_stale", await botlang.lang_of(q.from_user.id, q.from_user.language_code))
+    await q.answer(ok=ok, error_message=msg)
 
 
 @router.message(F.successful_payment)
@@ -35,4 +37,5 @@ async def paid(message: Message):
         return
     nano = await gram.credit_stars(uid, stars, p.telegram_payment_charge_id)
     if nano:
-        await message.answer(f"⭐ Оплата получена: +{gram.g(nano)} GRAM на игровой баланс MetalWar.")
+        lang = await botlang.lang_of(uid, message.from_user.language_code)
+        await message.answer(botlang.t("pay_ok", lang, gram=gram.g(nano)))

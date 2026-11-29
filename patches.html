@@ -113,6 +113,7 @@ tr.total td:first-child{font:700 13px Rubik,sans-serif}
 .spots + p{margin-top:16px}
 .ups td:nth-child(2){color:var(--ok);font-weight:700;white-space:nowrap}
 .ups td:last-child{color:var(--muted);white-space:nowrap;text-align:right;padding-right:0}
+.ups.wide td:last-child{white-space:normal;font-size:13px}   /* длинное пояснение в последней колонке — переносится */
 /* чертежи классов: плитки в шапке и таблица «где падает» */
 .gem.bp svg{width:54px;height:54px}
 .bps td{vertical-align:middle}
@@ -145,24 +146,18 @@ footer a{color:var(--muted)}
 <main>
   <div class="hero">
     <div class="wrap">
-      <div class="date">Обновление 18 октября 2026</div>
-      <h1>АВТО держится спота</h1>
-      <p class="lead">В Мире АВТО бьёт только монстров в круге вокруг вашей точки, подбирает добычу и возвращается в центр. Сдвинуть круг — отойти джойстиком.</p>
-      <div class="wmap wa-plan"><svg viewBox="0 0 720 280" role="img" aria-label="Схема: вокруг точки, где включили АВТО, на земле круг. Робот бьёт монстров внутри круга, монстров за кругом не трогает, а после боя подбирает добычу и возвращается в центр круга"><defs><pattern id="waG" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#3E6B34"/><path d="M7 11h4M25 29h4M31 8h3M14 33h2" stroke="#4E7E40" stroke-width="2" stroke-linecap="round"/></pattern><radialGradient id="waF"><stop offset="0" stop-color="#CFEFFF" stop-opacity=".18"/><stop offset="1" stop-color="#CFEFFF" stop-opacity=".05"/></radialGradient><marker id="waA" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#CFEFFF"/></marker></defs><rect width="720" height="280" fill="url(#waG)"/><path d="M0 238 C150 226 250 258 400 250 S640 226 720 236" stroke="#A08A5C" stroke-width="30" fill="none" opacity=".55"/><circle cx="40" cy="43" r="22" fill="#1F3A22" opacity=".6"/><circle cx="40" cy="40" r="22" fill="#2E5530"/><circle cx="33.4" cy="33.4" r="9.9" fill="#3A6A3A"/><circle cx="78" cy="73" r="18" fill="#1F3A22" opacity=".6"/><circle cx="78" cy="70" r="18" fill="#2E5530"/><circle cx="72.6" cy="64.6" r="8.1" fill="#3A6A3A"/><circle cx="640" cy="43" r="24" fill="#1F3A22" opacity=".6"/><circle cx="640" cy="40" r="24" fill="#2E5530"/><circle cx="632.8" cy="32.8" r="10.8" fill="#3A6A3A"/><circle cx="690" cy="95" r="18" fill="#1F3A22" opacity=".6"/><circle cx="690" cy="92" r="18" fill="#2E5530"/><circle cx="684.6" cy="86.6" r="8.1" fill="#3A6A3A"/><circle cx="60" cy="153" r="16" fill="#1F3A22" opacity=".6"/><circle cx="60" cy="150" r="16" fill="#2E5530"/><circle cx="55.2" cy="145.2" r="7.2" fill="#3A6A3A"/><circle cx="520" cy="43" r="16" fill="#1F3A22" opacity=".6"/><circle cx="520" cy="40" r="16" fill="#2E5530"/><circle cx="515.2" cy="35.2" r="7.2" fill="#3A6A3A"/><circle cx="690" cy="193" r="20" fill="#1F3A22" opacity=".6"/><circle cx="690" cy="190" r="20" fill="#2E5530"/><circle cx="684.0" cy="184.0" r="9.0" fill="#3A6A3A"/><circle cx="500" cy="265" r="14" fill="#1F3A22" opacity=".6"/><circle cx="500" cy="262" r="14" fill="#2E5530"/><circle cx="495.8" cy="257.8" r="6.3" fill="#3A6A3A"/><ellipse cx="330" cy="140" rx="150" ry="129" fill="url(#waF)"/><ellipse cx="330" cy="140" rx="150" ry="129" fill="none" stroke="#CFEFFF" stroke-width="2.5" stroke-dasharray="16 11" opacity=".85"/><ellipse cx="330" cy="140" rx="8" ry="7" fill="none" stroke="#CFEFFF" stroke-width="2"/><path d="M312 140h7M341 140h7M330 124v6M330 150v6" stroke="#CFEFFF" stroke-width="2" stroke-linecap="round"/><g opacity="1"><ellipse cx="250" cy="96" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="250" cy="86" r="10" fill="#FF6A5A" stroke="#7A1F18" stroke-width="2"/><circle cx="247" cy="84" r="2.2" fill="#FFF3E8"/><circle cx="254" cy="84" r="2.2" fill="#FFF3E8"/><rect x="239" y="66" width="22" height="4" rx="2" fill="#141B22"/><rect x="239" y="66" width="22" height="4" rx="2" fill="#7BC98A"/></g><g opacity="1"><ellipse cx="262" cy="206" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="262" cy="196" r="10" fill="#FF6A5A" stroke="#7A1F18" stroke-width="2"/><circle cx="259" cy="194" r="2.2" fill="#FFF3E8"/><circle cx="266" cy="194" r="2.2" fill="#FFF3E8"/><rect x="251" y="176" width="22" height="4" rx="2" fill="#141B22"/><rect x="251" y="176" width="22" height="4" rx="2" fill="#7BC98A"/></g><g opacity="1"><ellipse cx="392" cy="94" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="392" cy="84" r="10" fill="#FF6A5A" stroke="#7A1F18" stroke-width="2"/><circle cx="389" cy="82" r="2.2" fill="#FFF3E8"/><circle cx="396" cy="82" r="2.2" fill="#FFF3E8"/><rect x="381" y="64" width="22" height="4" rx="2" fill="#141B22"/><rect x="381" y="64" width="18" height="4" rx="2" fill="#7BC98A"/></g><g opacity="1"><ellipse cx="448" cy="178" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="448" cy="168" r="10" fill="#FF6A5A" stroke="#7A1F18" stroke-width="2"/><circle cx="445" cy="166" r="2.2" fill="#FFF3E8"/><circle cx="452" cy="166" r="2.2" fill="#FFF3E8"/><rect x="437" y="148" width="22" height="4" rx="2" fill="#141B22"/><rect x="437" y="148" width="8" height="4" rx="2" fill="#7BC98A"/></g><g opacity=".75"><ellipse cx="560" cy="138" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="560" cy="128" r="10" fill="#7F8C99" stroke="#3E4852" stroke-width="2"/><circle cx="557" cy="126" r="2.2" fill="#FFF3E8"/><circle cx="564" cy="126" r="2.2" fill="#FFF3E8"/></g><g opacity=".75"><ellipse cx="602" cy="210" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="602" cy="200" r="10" fill="#7F8C99" stroke="#3E4852" stroke-width="2"/><circle cx="599" cy="198" r="2.2" fill="#FFF3E8"/><circle cx="606" cy="198" r="2.2" fill="#FFF3E8"/></g><g opacity=".75"><ellipse cx="118" cy="242" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="118" cy="232" r="10" fill="#7F8C99" stroke="#3E4852" stroke-width="2"/><circle cx="115" cy="230" r="2.2" fill="#FFF3E8"/><circle cx="122" cy="230" r="2.2" fill="#FFF3E8"/></g><g opacity=".75"><ellipse cx="140" cy="102" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="140" cy="92" r="10" fill="#7F8C99" stroke="#3E4852" stroke-width="2"/><circle cx="137" cy="90" r="2.2" fill="#FFF3E8"/><circle cx="144" cy="90" r="2.2" fill="#FFF3E8"/></g><path d="M402 178 C392 200 366 196 352 166" fill="none" stroke="#CFEFFF" stroke-width="2.2" stroke-dasharray="5 5" marker-end="url(#waA)"/><g transform="translate(382 196) rotate(45)"><rect x="-5" y="-5" width="10" height="10" fill="#F2C14B" stroke="#7A5410" stroke-width="1.5"/></g><path d="M390 182l2 -5 2 5 5 2 -5 2 -2 5 -2 -5 -5 -2z" fill="#FFF3C6"/><g transform="translate(420 168)"><ellipse cx="0" cy="15" rx="15" ry="5" fill="#000" opacity=".28"/><rect x="-6" y="7" width="5" height="8" fill="#56616D"/><rect x="2" y="7" width="5" height="8" fill="#56616D"/><rect x="-10" y="-6" width="20" height="15" rx="3" fill="#8A96A3" stroke="#3A444F" stroke-width="1.6"/><rect x="-7" y="-16" width="14" height="10" rx="2" fill="#56616D" stroke="#3A444F" stroke-width="1.6"/><rect x="-5" y="-13" width="10" height="3" rx="1" fill="#F2A93B"/><rect x="9" y="-2" width="11" height="4" rx="1.5" fill="#F2A93B" stroke="#7A5410" stroke-width="1"/></g><path d="M436 162l6 -3M437 170l7 1M434 176l5 4" stroke="#FFE08A" stroke-width="2.5" stroke-linecap="round"/></svg></div>
-      <ul class="legend" aria-label="Обозначения на схеме">
-        <li style="--c:#FF6A5A"><i></i>В круге — АВТО бьёт</li>
-        <li style="--c:#7F8C99"><i></i>За кругом — не трогает</li>
-        <li style="--c:#F2C14B"><i></i>Добыча в круге</li>
-        <li style="--c:#CFEFFF"><i></i>Назад в центр</li>
-      </ul>
+      <div class="date">Обновление 29 ноября 2026</div>
+      <h1>Гильдии, баланс PvP и бот</h1>
+      <p class="lead">Гильдии на 30 пилотов с 30 уровнями бонусов для каждого участника, ровный PvP, честный урон по боссам событий, книги на маркете, напоминания о событиях в боте и много исправлений.</p>
       <div class="acts">
-        <a class="btn pri" href="#p-1018-6">Что нового</a>
-        <a class="btn sec" href="#p-1018-5">Чертежи</a>
-        <a class="btn sec" href="#p-1018-4">Наместник</a>
+        <a class="btn pri" href="#p-1129">Что нового</a>
+        <a class="btn sec" href="#p1129-guild">Гильдии</a>
+        <a class="btn sec" href="#p1129-bot">Бот</a>
       </div>
       <nav class="index" aria-label="Все обновления">
         <h2>Все обновления</h2>
         <ol>
+          <li><a href="#p-1129"><time datetime="2026-11-29">29 ноября 2026</time><span>Гильдии, баланс PvP и бот</span></a></li>
           <li><a href="#p-1018-6"><time datetime="2026-10-18">18 октября 2026</time><span>АВТО держится спота</span></a></li>
           <li><a href="#p-1018-5"><time datetime="2026-10-18">18 октября 2026</time><span>Чертежи классов и Монета удачи</span></a></li>
           <li><a href="#p-1018-4"><time datetime="2026-10-18">18 октября 2026</time><span>Железный Наместник</span></a></li>
@@ -175,10 +170,106 @@ footer a{color:var(--muted)}
     </div>
   </div>
 
+  <section class="patch wrap" id="p-1129" data-patch="2026-11-29" data-title="Гильдии, баланс PvP и бот">
+    <time datetime="2026-11-29">29 ноября 2026</time>
+    <h2>Гильдии, баланс PvP и бот</h2>
+    <p>Большое обновление: гильдии с 30 уровнями бонусов, новый баланс классов в PvP, честный урон по боссам событий, книги на маркете, напоминания о событиях в боте и десятки исправлений, из-за которых раньше пропадали вещи, GRAM и награды.</p>
+
+    <h3 id="p1129-guild">Гильдии: 30 мест и 30 уровней</h3>
+    <p>В любой гильдии теперь до 30 пилотов. Уровень гильдии больше не добавляет места&nbsp;— он усиливает каждого участника. Улучшает лидер за лом из казны, максимум&nbsp;— 30 уровень.</p>
+    <table class="ups wide">
+      <thead><tr><th>Уровни</th><th>Каждый уровень</th><th>Итого</th></tr></thead>
+      <tbody>
+        <tr><td>2–10</td><td>+0,2%</td><td>атака, броня и прочность</td></tr>
+        <tr><td>11–20</td><td>+0,3%</td><td>атака, броня и прочность</td></tr>
+        <tr><td>21–30</td><td>+0,5%</td><td>на 30 уровне +9,8%</td></tr>
+      </tbody>
+    </table>
+    <div class="cls">
+      <div style="--c:#5FD4E8"><b>Вехи</b>5 уровень&nbsp;— +3% опыта, 10&nbsp;— +1% крита, 15&nbsp;— +5% лома с врагов, 20&nbsp;— +2% скорости атаки, 25&nbsp;— ещё +3% опыта, 30&nbsp;— ещё +1% крита и +2% скорости атаки.</div>
+      <div style="--c:#F2A93B"><b>Цена</b>С 1 на 2 уровень&nbsp;— 10&nbsp;000 лома, дальше дороже: с 29 на 30&nbsp;— 3&nbsp;063&nbsp;000. Старый бонус «+3% опыта за уровень» заменён таблицей выше.</div>
+    </div>
+    <div class="note"><p>Набранные уровни гильдий сохранены. Если в гильдии уже больше 30 пилотов, никого не исключают, просто новых не примут, пока не освободится место.</p></div>
+
+    <h3>Баланс классов в PvP</h3>
+    <p>Дуэли стали ровнее: в модели боя на 35 уровне у классов разброс −4…+4% (раньше Страж выигрывал с запасом 30%, Ремонтник проигрывал).</p>
+    <table class="ups wide">
+      <thead><tr><th>Класс</th><th>Урон по пилотам</th><th></th></tr></thead>
+      <tbody>
+        <tr><td>Страж</td><td>×0,74 → ×0,6</td><td>щит «Броневой контур» в PvP 25% → 18%</td></tr>
+        <tr><td>Жнец</td><td>×1,1 → ×1,04</td><td></td></tr>
+        <tr><td>Снайпер</td><td>×1,13 → ×1,3</td><td></td></tr>
+        <tr><td>Техномант</td><td>×1,07 → ×1,12</td><td></td></tr>
+        <tr><td>Призрак</td><td>×1,45 → ×1,5</td><td></td></tr>
+        <tr><td>Глифоносец</td><td>×0,8 → ×0,88</td><td></td></tr>
+        <tr><td>Ремонтник</td><td>×0,88 → ×0,94</td><td>самолечение в PvP ×0,4 → ×0,45</td></tr>
+      </tbody>
+    </table>
+    <ul class="changes">
+      <li><span class="tag new">Новое</span><span>Эффекты умений: ударная волна, свечение рывков и лучей, вспышка и искры при попадании. В режиме «Оптимизация» эффекты проще.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Лечение Ремонтника в бою с пилотами теперь засчитывается сервером: вылеченный союзник больше не «погибает» раньше времени.</span></li>
+      <li><span class="tag chg">Изменено</span><span>Сервер проверяет частоту ударов и перезарядки умений по классу: быстрые классы больше не упираются в общий потолок, а изменённый телефон не может бить умениями без перезарядки. Класс посреди боя с пилотом не меняется.</span></li>
+    </ul>
+
+    <h3>События</h3>
+    <ul class="changes">
+      <li><span class="tag chg">Изменено</span><span>Урон по мировому боссу и Багровому Стражу считается честно: засчитывается урон в секунду до максимума, который возможен на вашем уровне. Раньше каждый удар срезался, и сильные пилоты в башне наносили столько же, сколько слабые.</span></li>
+      <li><span class="tag new">Новое</span><span>Сферы с мирового босса можно продавать на маркете, как сферы из обычной добычи.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>При полных сумке и складе добыча босса больше не пропадает: кучка остаётся на полу, появляется подсказка освободить место.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Попытки «Страха», «Сотрудничества», башни и минуты Элитной зоны больше не обнуляются при обновлении сервера. Если забег прервался из-за перезапуска, попытка возвращается.</span></li>
+      <li><span class="tag chg">Изменено</span><span>«Турнир» убран из «Событий». «Битва» и «3×3» по-прежнему в разработке.</span></li>
+    </ul>
+
+    <h3 id="p1129-bot">Бот и вход в игру</h3>
+    <ul class="changes">
+      <li><span class="tag new">Новое</span><span>Бот напоминает о событиях за 30 минут: о мировом боссе (пн, ср, пт, вс в 20:00 МСК) и «Кровавой башне» (каждый день в 20:30 МСК). Отключить&nbsp;— кнопкой под напоминанием.</span></li>
+      <li><span class="tag chg">Изменено</span><span>У бота больше нет команд: только «Играть» и напоминания. Бот пишет на языке, выбранном в игре.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>На iPhone игра при входе могла просить новый позывной и начинать персонажа заново. Теперь прогресс всегда берётся с сервера, а сервер не примет сохранение, которое откатывает персонажа.</span></li>
+    </ul>
+
+    <h3>Снаряжение, добыча и книги</h3>
+    <ul class="changes">
+      <li><span class="tag new">Новое</span><span>Книги умений другого класса можно продать на маркете (раздел «Книги») или разобрать в сумке: 100 лома за книгу и с шансом 20% материал.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Добыча больше не теряется, если сразу после убийства уйти в портал, в ангар или погибнуть.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Руна в вещи больше не пропадает при надевании, снятии и переносе на склад. Потерянные раньше учтённые руны вернутся в сумку при входе.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Двойное нажатие при заточке больше не точит вещь дважды. Если во время заточки закрыть окно, результат применяется к той вещи, которая точилась.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Самоцветы при обрыве связи больше не теряются: сдача сверяется с сервером. Наборы Кодекса берут самую простую подходящую вещь, а не лучшую.</span></li>
+    </ul>
+
+    <h3>Маркет, GRAM и VIP</h3>
+    <ul class="changes">
+      <li><span class="tag fix">Исправлено</span><span>Купленный пак за GRAM больше не теряется при обрыве связи: игра сверяет покупку с сервером и выдаёт пак.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Маркет: купленная или снятая вещь при полной сумке больше не пропадает, при обрыве связи вещь не удваивается и не теряется, двойное нажатие не выставляет соседний предмет.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Награда VIP при потерянном ответе сервера выдаётся при повторном нажатии.</span></li>
+      <li><span class="tag chg">Изменено</span><span>По реферальной ссылке привязывается только новичок: до 3 уровня и без покупок в магазине.</span></li>
+    </ul>
+
+    <h3>Сезон и квесты</h3>
+    <ul class="changes">
+      <li><span class="tag chg">Изменено</span><span>Недельные задания «убить монстров»: 25&nbsp;000 вместо 100&nbsp;000, очки те же.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Очки последних секунд прошлого сезона больше не теряются на стыке сезонов.</span></li>
+      <li><span class="tag chg">Изменено</span><span>Сюжетные квесты сервер засчитывает строго по порядку и сверяет со своими данными: убийства, победы над главарями и пилотами.</span></li>
+    </ul>
+
+    <h3>Интерфейс</h3>
+    <ul class="changes">
+      <li><span class="tag chg">Изменено</span><span>Игра тёмная везде, все окна в одном стиле.</span></li>
+      <li><span class="tag chg">Изменено</span><span>На слабых телефонах графика упрощается быстрее и запоминается на неделю. Режим «30 FPS» больше не снижает качество без причины.</span></li>
+      <li><span class="tag fix">Исправлено</span><span>Обучение полностью переведено на все языки игры. Личное сообщение игроку не в сети теперь сообщает, что не доставлено.</span></li>
+    </ul>
+  </section>
+
   <section class="patch wrap" id="p-1018-6" data-patch="2026-10-18-6" data-title="АВТО держится спота">
     <time datetime="2026-10-18">18 октября 2026</time>
     <h2>АВТО держится спота</h2>
     <p>В Мире АВТО больше не уходит за монстрами по всей карте и не бросает выбранный спот. Он бьёт только тех, кто в круге вокруг вашей точки, а когда бить некого, собирает добычу и возвращается. В других локациях АВТО работает как раньше.</p>
+    <div class="wmap wa-plan"><svg viewBox="0 0 720 280" role="img" aria-label="Схема: вокруг точки, где включили АВТО, на земле круг. Робот бьёт монстров внутри круга, монстров за кругом не трогает, а после боя подбирает добычу и возвращается в центр круга"><defs><pattern id="waG" width="40" height="40" patternUnits="userSpaceOnUse"><rect width="40" height="40" fill="#3E6B34"/><path d="M7 11h4M25 29h4M31 8h3M14 33h2" stroke="#4E7E40" stroke-width="2" stroke-linecap="round"/></pattern><radialGradient id="waF"><stop offset="0" stop-color="#CFEFFF" stop-opacity=".18"/><stop offset="1" stop-color="#CFEFFF" stop-opacity=".05"/></radialGradient><marker id="waA" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#CFEFFF"/></marker></defs><rect width="720" height="280" fill="url(#waG)"/><path d="M0 238 C150 226 250 258 400 250 S640 226 720 236" stroke="#A08A5C" stroke-width="30" fill="none" opacity=".55"/><circle cx="40" cy="43" r="22" fill="#1F3A22" opacity=".6"/><circle cx="40" cy="40" r="22" fill="#2E5530"/><circle cx="33.4" cy="33.4" r="9.9" fill="#3A6A3A"/><circle cx="78" cy="73" r="18" fill="#1F3A22" opacity=".6"/><circle cx="78" cy="70" r="18" fill="#2E5530"/><circle cx="72.6" cy="64.6" r="8.1" fill="#3A6A3A"/><circle cx="640" cy="43" r="24" fill="#1F3A22" opacity=".6"/><circle cx="640" cy="40" r="24" fill="#2E5530"/><circle cx="632.8" cy="32.8" r="10.8" fill="#3A6A3A"/><circle cx="690" cy="95" r="18" fill="#1F3A22" opacity=".6"/><circle cx="690" cy="92" r="18" fill="#2E5530"/><circle cx="684.6" cy="86.6" r="8.1" fill="#3A6A3A"/><circle cx="60" cy="153" r="16" fill="#1F3A22" opacity=".6"/><circle cx="60" cy="150" r="16" fill="#2E5530"/><circle cx="55.2" cy="145.2" r="7.2" fill="#3A6A3A"/><circle cx="520" cy="43" r="16" fill="#1F3A22" opacity=".6"/><circle cx="520" cy="40" r="16" fill="#2E5530"/><circle cx="515.2" cy="35.2" r="7.2" fill="#3A6A3A"/><circle cx="690" cy="193" r="20" fill="#1F3A22" opacity=".6"/><circle cx="690" cy="190" r="20" fill="#2E5530"/><circle cx="684.0" cy="184.0" r="9.0" fill="#3A6A3A"/><circle cx="500" cy="265" r="14" fill="#1F3A22" opacity=".6"/><circle cx="500" cy="262" r="14" fill="#2E5530"/><circle cx="495.8" cy="257.8" r="6.3" fill="#3A6A3A"/><ellipse cx="330" cy="140" rx="150" ry="129" fill="url(#waF)"/><ellipse cx="330" cy="140" rx="150" ry="129" fill="none" stroke="#CFEFFF" stroke-width="2.5" stroke-dasharray="16 11" opacity=".85"/><ellipse cx="330" cy="140" rx="8" ry="7" fill="none" stroke="#CFEFFF" stroke-width="2"/><path d="M312 140h7M341 140h7M330 124v6M330 150v6" stroke="#CFEFFF" stroke-width="2" stroke-linecap="round"/><g opacity="1"><ellipse cx="250" cy="96" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="250" cy="86" r="10" fill="#FF6A5A" stroke="#7A1F18" stroke-width="2"/><circle cx="247" cy="84" r="2.2" fill="#FFF3E8"/><circle cx="254" cy="84" r="2.2" fill="#FFF3E8"/><rect x="239" y="66" width="22" height="4" rx="2" fill="#141B22"/><rect x="239" y="66" width="22" height="4" rx="2" fill="#7BC98A"/></g><g opacity="1"><ellipse cx="262" cy="206" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="262" cy="196" r="10" fill="#FF6A5A" stroke="#7A1F18" stroke-width="2"/><circle cx="259" cy="194" r="2.2" fill="#FFF3E8"/><circle cx="266" cy="194" r="2.2" fill="#FFF3E8"/><rect x="251" y="176" width="22" height="4" rx="2" fill="#141B22"/><rect x="251" y="176" width="22" height="4" rx="2" fill="#7BC98A"/></g><g opacity="1"><ellipse cx="392" cy="94" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="392" cy="84" r="10" fill="#FF6A5A" stroke="#7A1F18" stroke-width="2"/><circle cx="389" cy="82" r="2.2" fill="#FFF3E8"/><circle cx="396" cy="82" r="2.2" fill="#FFF3E8"/><rect x="381" y="64" width="22" height="4" rx="2" fill="#141B22"/><rect x="381" y="64" width="18" height="4" rx="2" fill="#7BC98A"/></g><g opacity="1"><ellipse cx="448" cy="178" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="448" cy="168" r="10" fill="#FF6A5A" stroke="#7A1F18" stroke-width="2"/><circle cx="445" cy="166" r="2.2" fill="#FFF3E8"/><circle cx="452" cy="166" r="2.2" fill="#FFF3E8"/><rect x="437" y="148" width="22" height="4" rx="2" fill="#141B22"/><rect x="437" y="148" width="8" height="4" rx="2" fill="#7BC98A"/></g><g opacity=".75"><ellipse cx="560" cy="138" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="560" cy="128" r="10" fill="#7F8C99" stroke="#3E4852" stroke-width="2"/><circle cx="557" cy="126" r="2.2" fill="#FFF3E8"/><circle cx="564" cy="126" r="2.2" fill="#FFF3E8"/></g><g opacity=".75"><ellipse cx="602" cy="210" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="602" cy="200" r="10" fill="#7F8C99" stroke="#3E4852" stroke-width="2"/><circle cx="599" cy="198" r="2.2" fill="#FFF3E8"/><circle cx="606" cy="198" r="2.2" fill="#FFF3E8"/></g><g opacity=".75"><ellipse cx="118" cy="242" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="118" cy="232" r="10" fill="#7F8C99" stroke="#3E4852" stroke-width="2"/><circle cx="115" cy="230" r="2.2" fill="#FFF3E8"/><circle cx="122" cy="230" r="2.2" fill="#FFF3E8"/></g><g opacity=".75"><ellipse cx="140" cy="102" rx="12" ry="4" fill="#000" opacity=".25"/><circle cx="140" cy="92" r="10" fill="#7F8C99" stroke="#3E4852" stroke-width="2"/><circle cx="137" cy="90" r="2.2" fill="#FFF3E8"/><circle cx="144" cy="90" r="2.2" fill="#FFF3E8"/></g><path d="M402 178 C392 200 366 196 352 166" fill="none" stroke="#CFEFFF" stroke-width="2.2" stroke-dasharray="5 5" marker-end="url(#waA)"/><g transform="translate(382 196) rotate(45)"><rect x="-5" y="-5" width="10" height="10" fill="#F2C14B" stroke="#7A5410" stroke-width="1.5"/></g><path d="M390 182l2 -5 2 5 5 2 -5 2 -2 5 -2 -5 -5 -2z" fill="#FFF3C6"/><g transform="translate(420 168)"><ellipse cx="0" cy="15" rx="15" ry="5" fill="#000" opacity=".28"/><rect x="-6" y="7" width="5" height="8" fill="#56616D"/><rect x="2" y="7" width="5" height="8" fill="#56616D"/><rect x="-10" y="-6" width="20" height="15" rx="3" fill="#8A96A3" stroke="#3A444F" stroke-width="1.6"/><rect x="-7" y="-16" width="14" height="10" rx="2" fill="#56616D" stroke="#3A444F" stroke-width="1.6"/><rect x="-5" y="-13" width="10" height="3" rx="1" fill="#F2A93B"/><rect x="9" y="-2" width="11" height="4" rx="1.5" fill="#F2A93B" stroke="#7A5410" stroke-width="1"/></g><path d="M436 162l6 -3M437 170l7 1M434 176l5 4" stroke="#FFE08A" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+    <ul class="legend" aria-label="Обозначения на схеме">
+      <li style="--c:#FF6A5A"><i></i>В круге — АВТО бьёт</li>
+      <li style="--c:#7F8C99"><i></i>За кругом — не трогает</li>
+      <li style="--c:#F2C14B"><i></i>Добыча в круге</li>
+      <li style="--c:#CFEFFF"><i></i>Назад в центр</li>
+    </ul>
 
     <h3>Круг на земле</h3>
     <div class="cls">

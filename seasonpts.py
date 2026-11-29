@@ -495,14 +495,15 @@ async def finalize(key):
 
 async def _notify_winners(key, winners):
     """Победителям — сообщение от бота в Telegram."""
+    import botlang
     import gram
     bot = gram.BOT.get("bot")
     if not bot:
         return
     for w in winners:
         try:
-            await bot.send_message(int(w["id"]), f"🏆 Сезон {key} завершён! Ты занял {w['place']} место ({w['pts']} очков сезона). "
-                                                 f"Приз: {w['usdt']} USDT в GRAM. После подтверждения админом забери его в игре: Меню → Сезон → Рейтинг.")
+            lang = await botlang.lang_of(int(w["id"]))                   # на языке игрока (botlang.py)
+            await bot.send_message(int(w["id"]), botlang.t("season_win", lang, key=key, place=w["place"], pts=w["pts"], usdt=w["usdt"]))
         except Exception as e:
             log.info("сезон: не удалось уведомить %s: %s", w["id"], e)
         await asyncio.sleep(0.05)

@@ -33,6 +33,7 @@ import pvpguard
 import progress
 import stats
 import special_quests
+import botlang
 import saveguard
 import mobworld
 import seasonpts
@@ -588,6 +589,9 @@ async def api_save(request):
                 await s.commit()
     if nick_changed:
         set_online_nick(user["id"], row.nick)
+    st_ = s_.get("settings")
+    if isinstance(st_, dict):
+        await botlang.remember(user["id"], st_.get("lang"))     # бот пишет игроку на языке игры (только при смене)
     return web.json_response({"ok": True, "fix": fix} if fix else {"ok": True})
 
 

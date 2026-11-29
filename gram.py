@@ -681,9 +681,11 @@ async def api_gram(request):
             if not BOT["bot"]:
                 return web.json_response({"ok": False, "error": "Бот ещё запускается, попробуй через минуту"})
             from aiogram.types import LabeledPrice
+            import botlang
             gram_amount = stars * STAR_USD / GRAM_USD
             link = await BOT["bot"].create_invoice_link(
-                title=f"{gram_amount:.2f} GRAM", description=f"Пополнение игрового баланса MetalWar: {stars} ⭐ → {gram_amount:.4f} GRAM",
+                title=f"{gram_amount:.2f} GRAM",
+                description=botlang.t("invoice_desc", await botlang.lang_of(uid), stars=stars, gram=f"{gram_amount:.4f}"),   # язык игрока
                 payload=f"stars:{uid}:{stars}", currency="XTR", prices=[LabeledPrice(label=f"{gram_amount:.2f} GRAM", amount=stars)])
             return web.json_response({"ok": True, "link": link})
         if op == "ref":
