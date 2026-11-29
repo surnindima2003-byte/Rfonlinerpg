@@ -4554,7 +4554,7 @@ function renderRepBtn(){
 function showReports(list){
   repOpen = list.length; renderRepBtn();
   const items = list.length ? list.map(r => `<div class="rep-it"><small>${escH(r.reason)} · от ${escH(r.by)}${r.n > 1 ? " (" + r.n + " жалобы)" : ""} · ${fmtTime(r.ts)}</small>
-      <b style="margin:0;font-size:14px">${escH(r.nick)}</b><q>«${escH(r.text)}»</q>${r.ok === false ? `<small style="color:#E0694A">⚠ Текст прислал жалобщик, сервер его не подтвердил — проверь сам</small>` : ""}
+      <b style="margin:0;font-size:14px">${escH(r.nick)} <small style="font-weight:400;color:var(--muted)">id ${escH(String(r.uid))}</small></b><q>«${escH(r.text)}»</q>${r.ok === false ? `<small style="color:#E0694A">⚠ Текст прислал жалобщик, сервер его не подтвердил — проверь сам</small>` : ""}
       <div class="ra"><button type="button" data-rm="${r.uid}" data-rn="${escH(r.nick)}" data-ri="${r.id}">🔇 Мут</button><button type="button" class="un" data-rc="${r.id}">Закрыть</button></div></div>`).join("")
     : `<p style="color:var(--muted);margin:0 0 8px">Открытых жалоб нет</p>`;
   popup(`<b>Жалобы игроков</b><div class="rep-list">${items}</div><div class="mg" style="margin-top:8px"><button type="button" class="cx" data-x="1">Закрыть окно</button></div>`, (e, pop) => {
@@ -5810,7 +5810,7 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
   function adminSheet(){
     openSheet("Админ-панель", "Права подтверждены сервером", () => {
       body().innerHTML = `
-        <label class="flabel" for="admTarget">Кому: @ник в Telegram или «me» для себя</label>
+        <label class="flabel" for="admTarget">Кому: @ник, id игрока или «me» для себя</label>
         <input class="field" id="admTarget" value="me" autocapitalize="off" autocomplete="off">
         <div class="flabel">Ресурсы</div>
         <div class="seg">${[["scrap","Лом"],["cores","Ядра"],["exp","Опыт"],["level","Уровни"]].map(([k, n]) => `<button type="button" data-adm="kind" data-v="${k}" aria-pressed="${adm.kind === k}">${n}</button>`).join("")}</div>
@@ -6870,7 +6870,8 @@ function renderTargetFrame(){
   const C = CLASSES[o.cls], F = FACTIONS[o.fac] || FACTIONS.aegis, mate = inParty(o.id);
   $("tfName").textContent = (o.gt ? "[" + o.gt + "] " : "") + (o.nick || "Пилот");
   $("tfName").style.color = mate ? "#7BC98A" : (C ? C.color : F.color);
-  $("tfSub").textContent = (C ? C.name + " · " : "") + "ур. " + (+o.lvl || 1) + (mate ? " · в пати" : "");
+  // админу и модератору — id игрока: по нему админ-панель найдёт и игрока без @ника в Telegram
+  $("tfSub").textContent = (C ? C.name + " · " : "") + "ур. " + (+o.lvl || 1) + (mate ? " · в пати" : "") + (window.NET_ADMIN || window.NET_MOD ? " · id " + o.id : "");
   $("tfIc").innerHTML = mechImg(o.cls, o.fac || "aegis", o.eq || {}, 40);
   const btn = (act, text, dis) => `<button type="button" data-tf="${act}" ${dis ? "disabled" : ""}>${text}</button>`;
   let h = btn("info", "Инфо");
@@ -13939,10 +13940,19 @@ async function openAdminStats(){
     <button class="btn wide" type="button" data-adstats="1">Обновить</button>`;
 }
 $("shBody").addEventListener("click", e => { const b = e.target.closest("button[data-adstats]"); if(b) openAdminStats(); });
+// подтверждение: внутри Telegram — его окном (стандартный confirm() в части клиентов Telegram не показывается
+// и сразу отвечает «нет» — кнопка молча не работала), в браузере — обычным
+function askConfirm(text){
+  const TG = window.Telegram && window.Telegram.WebApp;
+  if(TG && TG.initData && typeof TG.showConfirm === "function"){
+    return new Promise(res => { try{ TG.showConfirm(T(text), ok => res(!!ok)); }catch(e){ res(confirm(T(text))); } });
+  }
+  return Promise.resolve(confirm(T(text)));
+}
 // старые, уже исправленные ошибки иначе висят в списке вечно (новые появятся снова, если не исправлены)
 $("shBody").addEventListener("click", async e => {
   const b = e.target.closest("button[data-aderrclear]"); if(!b) return;
-  if(!confirm("Удалить все записи об ошибках? Если ошибка не исправлена, она появится снова.")) return;
+  if(!(await askConfirm("Удалить все записи об ошибках? Если ошибка не исправлена, она появится снова."))) return;
   b.disabled = true;
   const r = await NET.api("/api/admin/errors/clear", {}).catch(() => null);
   toast(r && r.ok ? "Ошибки очищены: " + r.deleted : "Не получилось"); openAdminStats();
@@ -16029,6 +16039,7 @@ Object.assign(I18N, {"Игрок не в сети: сообщение не до�
 Object.assign(I18N, {"Отличный бой! Вернись в ангар: подъедь к порталу, у которого ты появился.": ["Great fight! Return to the hangar: drive up to the portal where you spawned.", "Чудовий бій! Повернись в ангар: під'їдь до порталу, біля якого ти з'явився.", "¡Gran combate! Vuelve al hangar: acércate al portal donde apareciste.", "Harika savaş! Hangara dön: doğduğun yerdeki geçide git.", "Ótima luta! Volte ao hangar: vá até o portal onde você apareceu."]});
 Object.assign(I18N, {"Вступи в гильдию: общий чат, казна и бонусы уровня гильдии": ["Join a guild: shared chat, treasury and guild level bonuses", "Вступи в гільдію: спільний чат, скарбниця і бонуси рівня гільдії", "Únete a un gremio: chat común, tesoro y bonos de nivel del gremio", "Bir loncaya katıl: ortak sohbet, hazine ve lonca seviyesi bonusları", "Entre numa guilda: chat comum, tesouro e bônus de nível da guilda"]});
 Object.assign(I18N, {"ремкомплекта": ["repair kits", "ремкомплекти", "kits", "tamir kiti", "kits"], "ремкомплектов": ["repair kits", "ремкомплектів", "kits", "tamir kiti", "kits"]});
+Object.assign(I18N, {"Кому: @ник, id игрока или «me» для себя": ["To: @nick, player id or «me» for yourself", "Кому: @нік, id гравця або «me» для себе", "Para: @nick, id del jugador o «me» para ti", "Kime: @nick, oyuncu id'si ya da kendin için «me»", "Para: @nick, id do jogador ou «me» para você"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.

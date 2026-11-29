@@ -619,6 +619,27 @@ def set_saved_nick(row, name, now_ms=None):
     row.updated = now_ms // 1000
 
 
+def admin_target(raw):
+    """Поле «Кому» в админ-панели: «me»/пусто — сам админ; число от 4 цифр (или «id:…») — id игрока в Telegram;
+    иначе — @ник. Ники в Telegram не бывают из одних цифр, так что путаницы нет. Раньше искали только по нику —
+    игроку без ника нельзя было ничего выдать или сменить позывной."""
+    t = str(raw or "").strip().lstrip("@").lower()
+    if t in ("", "me"):
+        return "me", None
+    m = re.fullmatch(r"(?:id[:\s]*)?(\d{4,15})", t)
+    if m:
+        return "id", int(m.group(1))
+    return "user", t
+
+
+async def admin_find(s, raw):
+    """Строка сохранения игрока по полю «Кому» (не «me»): по id или по @нику; None — не заходил в игру."""
+    kind, v = admin_target(raw)
+    if kind == "id":
+        return (await s.execute(select(GameSave).where(GameSave.tg_id == v))).scalar_one_or_none()
+    return (await s.execute(select(GameSave).where(func.lower(GameSave.username) == v).order_by(GameSave.updated.desc()).limit(1))).scalars().first()
+
+
 async def admin_set_name(user, body):
     """Админ меняет позывной игроку: проверка формата и занятости, запись в сохранение, обновление в игре."""
     name = str(body.get("name", "")).strip()
@@ -631,9 +652,9 @@ async def admin_set_name(user, body):
         if target in ("", "me"):
             row = (await s.execute(select(GameSave).where(GameSave.tg_id == user["id"]))).scalar_one_or_none()
         else:
-            row = (await s.execute(select(GameSave).where(func.lower(GameSave.username) == target).order_by(GameSave.updated.desc()).limit(1))).scalars().first()
+            row = await admin_find(s, target)
         if not row:
-            return web.json_response({"ok": False, "error": ("Игрок @" + target if target not in ("", "me") else "Ты") + " ещё не заходил в игру"})
+            return web.json_response({"ok": False, "error": ("Игрок " + target if target not in ("", "me") else "Ты") + " ещё не заходил в игру"})
         taken = (await s.execute(select(GameSave).where(func.lower(GameSave.nick) == name.lower(), GameSave.tg_id != row.tg_id).limit(1))).scalars().first()
         if taken:
             return web.json_response({"ok": False, "error": "Этот позывной уже занят"})
@@ -688,10 +709,10 @@ async def api_admin_grant(request):
         if target in ("", "me"):
             tg_id, target_name = user["id"], user["username"] or user["name"]
         else:
-            row = (await s.execute(select(GameSave).where(func.lower(GameSave.username) == target).order_by(GameSave.updated.desc()).limit(1))).scalars().first()
+            row = await admin_find(s, target)
             if not row:
-                return web.json_response({"ok": False, "error": "Игрок @" + target + " ещё не заходил в игру"})
-            tg_id, target_name = row.tg_id, row.username
+                return web.json_response({"ok": False, "error": "Игрок " + target + " ещё не заходил в игру"})
+            tg_id, target_name = row.tg_id, row.username or row.nick or str(row.tg_id)
         g = Grant(tg_id=tg_id, kind=kind, payload=json.dumps(payload), by_admin=user["username"], created=int(time.time()))
         s.add(g)
         if kind == "item" and payload.get("reg"):

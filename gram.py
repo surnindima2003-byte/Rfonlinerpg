@@ -770,6 +770,10 @@ async def api_gram_admin(request):
             else:
                 raise web.HTTPBadRequest(text="bad action")
             await s.commit()
+            # след в журнале сервера: какой админ и что решил по заявке (деньги — должен быть виден автор)
+            log.warning("Вывод GRAM: заявка %s игрока %s на %s GRAM — %s, админ @%s%s", wd.id, wd.tg_id, g(wd.amount),
+                        "выплачено" if action == "paid" else "отклонено, сумма возвращена", user["username"] or user["id"],
+                        f", tx {wd.tx_hash}" if action == "paid" and wd.tx_hash else "")
             await push_to_player(wd.tg_id, {"t": "gram", "text": text})
             return web.json_response({"ok": True})
         if op == "credit":
@@ -780,7 +784,8 @@ async def api_gram_admin(request):
             if target in ("", "me"):
                 uid = user["id"]
             else:
-                row = (await s.execute(select(GameSave).where(func.lower(GameSave.username) == target).order_by(GameSave.updated.desc()).limit(1))).scalars().first()
+                from webserver import admin_find
+                row = await admin_find(s, target)                    # по @нику или id игрока
                 if not row:
                     return web.json_response({"ok": False, "error": "Игрок не найден"})
                 uid = row.tg_id
