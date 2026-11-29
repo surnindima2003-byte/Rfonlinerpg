@@ -17,7 +17,10 @@
   телефон → сервер   {"t":"mctl", "loc", "i":[номера]}            — «моб гонится за мной», просьба вести
                      {"t":"mpos", "loc", "m":[[номер, x, y, угол, атак], ...]}  — только от владельца
   сервер → все в локации: {"t":"mown", "loc", "i", "uid"}  (uid 0 — владельца нет)
-                          {"t":"mmv", "loc", "m":[[номер, x, y, угол, атак, владелец], ...]}
+  сервер → каждому в локации свой {"t":"mmv", "loc", "m":[[номер, x, y, угол, атак, владелец], ...]}:
+     как снимки игроков — мобы рядом (сетка, всё ближе NEAR гарантированно) каждый шаг, дальние раз в секунду
+     (последние позиции). Раньше каждый шаг все движения уходили всем: при 100 игроках в одной локации
+     ~185 КБ/с на игрока (tools/bench_server.py).
 
 Лут и опыт получает тот, кто нанёс больше всего урона (а не «добивший»), — так нельзя
 украсть чужого моба последним ударом. Его убийство сервер заранее отмечает в mobguard,
@@ -27,8 +30,11 @@ import itertools
 import math
 import time
 
+import json
+
 import metrics
 import mobguard
+from config import NEAR_RADIUS
 
 ARENA = {"arena_fear", "lobby", "tower"}      # на арене волны свои у каждого, в ангаре мобов нет
 RESPAWN, RESPAWN_BOSS = 10, 300
@@ -220,7 +226,12 @@ def on_pos(info, d):
         _moved.setdefault(loc, set()).add(i)
 
 
+NEAR = NEAR_RADIUS if NEAR_RADIUS > 0 else 1300.0
+_far = {}                               # loc -> {номер: (строка JSON, x, y, владелец)} — движения для дальних, раз в секунду
+
+
 def _free(loc, i, hub):
+    _far.get(loc, {}).pop(i, None)                     # иначе дальние позже получили бы его с прежним владельцем
     if _own.get(loc, {}).pop(i, None):
         hub.to_loc(loc, {"t": "mown", "loc": loc, "i": i, "uid": 0})
 
@@ -248,25 +259,75 @@ def _kill(loc, i, m, hub, now):
     hub.to_loc(loc, {**extra, "t": "mdie", "loc": loc, "i": i, "by": winner, "iid": iid})
     _own.get(loc, {}).pop(i, None)
     _moved.get(loc, set()).discard(i)
+    _far.get(loc, {}).pop(i, None)
     metrics.inc("mobs.shared_kill")
     if rule:
         rule[1](loc, i, m["type"], winner, now)
 
 
-def tick(hub):
-    """Раз в тик мира: позиции ведомых мобов, прочность, возрождение, восстановление."""
+CELL = NEAR / 2                         # сетка: клетка в половину ближней зоны, соседство ±2 клетки — всё ближе NEAR
+                                        # гарантированно приходит каждый шаг (как у снимков игроков), лишнего — немного
+
+
+def _cell(x, y):
+    return int(x // CELL), int(y // CELL)
+
+
+def _send_moves(hub, loc, rows, slow):
+    """Каждому в локации — «mmv». Обычный шаг: движения этого шага из соседних клеток сетки (клетка = NEAR/2,
+    5×5 вокруг игрока). Сообщение собирается один раз на клетку, а не на игрока: проверка «моб × игрок» на 100
+    игроках стоила ~11 мс на шаг. Медленный шаг (раз в секунду): всем — все накопленные движения. Свои мобы
+    тоже приходят — телефон владельца их пропускает (uid === NET.id)."""
+    far = _far.setdefault(loc, {})
+    far.update(rows)
+    conns = [c for c in hub.by_loc.get(loc, ()) if not getattr(c, "closing", False)]
+    head = '{"t":"mmv","loc":' + json.dumps(loc) + ',"m":['
+    if slow:
+        if far and conns:
+            text = head + ",".join(r[0] for r in far.values()) + "]}"
+            for c in conns:
+                c.push(text)
+            metrics.inc("mobs.mmv_sent", len(conns))
+        _far.pop(loc, None)
+        return
+    if not rows or not conns:
+        return
+    grid = {}
+    for r in rows.values():
+        grid.setdefault(_cell(r[1], r[2]), []).append(r[0])
+    cache = {}
+    for c in conns:
+        me = c.info
+        cell = _cell(me.get("x", 0) or 0, me.get("y", 0) or 0)
+        text = cache.get(cell)
+        if text is None:
+            cx, cy = cell
+            part = [f for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2) for f in grid.get((cx + dx, cy + dy), ())]
+            text = cache[cell] = (head + ",".join(part) + "]}") if part else ""
+        if text:
+            c.push(text)
+            metrics.inc("mobs.mmv_sent")
+
+
+def tick(hub, slow=True):
+    """Раз в тик мира: позиции ведомых мобов, прочность, возрождение, восстановление.
+    slow — «медленный» шаг (раз в секунду): дальним игрокам уходят накопленные движения мобов."""
     now = time.time()
-    for loc, own in list(_own.items()):
+    for loc in set(_own) | (set(_far) if slow else set()):
+        own = _own.get(loc, {})
+        online = {c.uid for c in hub.by_loc.get(loc, ())}   # раньше any(...) по всем игрокам для каждого моба
         for i, o in list(own.items()):
-            online = any(c.uid == o["uid"] for c in hub.by_loc.get(loc, ()))
-            if now - o["t"] > OWNER_STALE or not online:
+            if now - o["t"] > OWNER_STALE or o["uid"] not in online:
                 _free(loc, i, hub)                             # владелец ушёл, умер или отстал — моб свободен
         moved = _moved.pop(loc, None)
-        if moved:
-            mv = [[i, round(own[i]["x"], 1), round(own[i]["y"], 1), own[i]["a"], own[i]["n"], own[i]["uid"]]
-                  for i in moved if i in own and own[i]["x"] is not None]
-            if mv:
-                hub.to_loc(loc, {"t": "mmv", "loc": loc, "m": mv})
+        rows = {}
+        for i in moved or ():
+            o = own.get(i)
+            if o and o["x"] is not None:
+                row = [i, round(o["x"], 1), round(o["y"], 1), o["a"], o["n"], o["uid"]]
+                rows[i] = (json.dumps(row, separators=(",", ":")), row[1], row[2], o["uid"])
+        if rows or slow:
+            _send_moves(hub, loc, rows, slow)
         if not own:
             _own.pop(loc, None)
     for loc, mobs in list(_mobs.items()):

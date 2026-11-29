@@ -1,10 +1,12 @@
 import asyncio
 import logging
+import os
+import signal
 
 from aiogram import Bot, Dispatcher
 from aiogram.types import MenuButtonWebApp, WebAppInfo
 
-from config import BOT_TOKEN, WEBAPP_URL, PORT, ADMIN_USERNAMES, ADMIN_IDS
+from config import BOT_TOKEN, WEBAPP_URL, PORT, ADMIN_USERNAMES, ADMIN_IDS, ENV_NAME
 from db import init_db
 from webserver import start_web, stop_web
 import start_handlers as start
@@ -12,9 +14,44 @@ import stars_handlers as stars
 import notify
 
 
+def bot_disabled():
+    """Сервер без Telegram-бота: только staging (нагрузочный тест). BOT_TOKEN там — просто ключ подписи входа
+    (Railway генерирует его сам), с боевым ботом ничего не пересекается. На боевом сервере переменная не действует."""
+    if os.getenv("BOT_DISABLED", "") != "1":
+        return False
+    if ENV_NAME != "staging":
+        logging.error("BOT_DISABLED=1 действует только при ENV_NAME=staging — бот запускается как обычно")
+        return False
+    return True
+
+
+async def web_only():
+    """Игра и API без бота: ждём сигнала остановки от Railway и плавно гасим мир."""
+    logging.warning("Бот отключён (BOT_DISABLED=1, staging): работает только игра и API")
+    await start_web(PORT)
+    import backup
+    asyncio.create_task(backup.backup_loop())
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except (NotImplementedError, RuntimeError):
+            pass
+    try:
+        await stop.wait()
+    finally:
+        await stop_web()
+
+
 async def main():
     logging.basicConfig(level=logging.INFO)
     await init_db()
+    if bot_disabled():
+        import gram
+        await gram.migrate_locked_column()
+        await web_only()
+        return
 
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher()

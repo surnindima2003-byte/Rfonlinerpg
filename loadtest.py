@@ -24,6 +24,9 @@ import time
 import urllib.parse
 from collections import defaultdict
 
+import os
+import sys
+
 import aiohttp
 
 UID_BASE = 9_100_000_000_000
@@ -233,8 +236,13 @@ async def loop_lag(stats, stop_at):
 async def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--proto", type=int, default=2, choices=(1, 2), help="протокол мира: 2 — как в игре, 1 — старые полные списки")
-    p.add_argument("--url", required=True, help="адрес staging, например https://metalwar-staging.up.railway.app")
-    p.add_argument("--bot-token", required=True, help="токен ТЕСТОВОГО бота (как BOT_TOKEN на staging)")
+    # в Railway тест запускается отдельным сервисом staging: адрес и подпись — из переменных (LT_URL, BOT_TOKEN)
+    p.add_argument("--url", default=os.getenv("LT_URL", ""), help="адрес staging, например https://metalwar-staging.up.railway.app")
+    p.add_argument("--bot-token", default=os.getenv("BOT_TOKEN", ""), help="BOT_TOKEN staging-сервера (им подписывается вход ботов)")
+    p.add_argument("--steps", default=os.getenv("LT_STEPS", ""),
+                   help="ступени через запятую, например 25,50,100 — прогоны по очереди (вместо --players)")
+    p.add_argument("--worst", action="store_true", default=os.getenv("LT_WORST", "") == "1",
+                   help="после ступеней — ещё худший случай: последняя ступень, все в одной локации")
     p.add_argument("--players", type=int, default=100)
     p.add_argument("--ramp", type=float, default=120, help="секунд на подключение всех ботов")
     p.add_argument("--duration", type=float, default=1500, help="секунд полной нагрузки после набора")
@@ -247,10 +255,50 @@ async def main():
     p.add_argument("--slow-share", type=float, default=0.1, help="доля ботов с плохой сетью")
     p.add_argument("--stuck", type=int, default=1, help="сколько ботов совсем перестают читать")
     p.add_argument("--one-loc", action="store_true", help="худший случай: все в одной локации")
-    p.add_argument("--metrics-token", default="", help="METRICS_TOKEN сервера, чтобы приложить его метрики")
+    p.add_argument("--metrics-token", default=os.getenv("METRICS_TOKEN", ""), help="METRICS_TOKEN сервера, чтобы приложить его метрики")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--out", default="loadtest-report.json")
     args = p.parse_args()
+    if not args.url or not args.bot_token:
+        sys.exit("нужны --url и --bot-token (или переменные LT_URL и BOT_TOKEN)")
+    base = args.url.rstrip("/")
+    if not await only_staging(base, args.bot_token):
+        sys.exit(2)
+    if not args.steps:
+        await run_step(args)
+        return
+    import copy
+    plan = [(int(n), False) for n in args.steps.split(",") if n.strip()]
+    if args.worst and plan:
+        plan.append((plan[-1][0], True))
+    rows = []
+    for n, one in plan:
+        a = copy.copy(args)
+        a.players, a.one_loc, a.out = n, one or args.one_loc, f"loadtest-{n}{'-one' if one else ''}.json"
+        rows.append(await run_step(a))
+        await asyncio.sleep(20)                       # сервер «остывает» между ступенями
+    print("\n=== СВОДКА ===")
+    for r in rows:
+        print(r)
+
+
+async def only_staging(base, bot_token):
+    """Тест — только против staging: сервер сам говорит, какое он окружение (ENV_NAME). Против боевого — отказ."""
+    try:
+        async with aiohttp.ClientSession() as s:
+            async with s.post(base + "/api/state/load", json={"initData": init_data(bot_token, UID_BASE, "lt000")},
+                              timeout=aiohttp.ClientTimeout(total=15)) as r:
+                env = (await r.json(content_type=None)).get("env")
+    except Exception as e:
+        print("Сервер недоступен:", e)
+        return False
+    if env != "staging":
+        print(f"ОТКАЗ: сервер {base} — окружение «{env}», а не staging. Нагрузочный тест только для staging.")
+        return False
+    return True
+
+
+async def run_step(args):
     random.seed(args.seed)
     base = args.url.rstrip("/")
     args.http_url = base
@@ -328,6 +376,12 @@ async def main():
         sl = server.get("latency_ms", {}).get("loop_lag", {})
         print(f"сервер: event loop lag p99={sl.get('p99')} мс, тик мира p99={server.get('latency_ms', {}).get('world.tick', {}).get('p99')} мс")
     print(f"Полный отчёт: {args.out}")
+    lat = report["latency_ms"]
+    sl = (server or {}).get("latency_ms", {})
+    return (f"{args.players:>4} ботов{' одна локация' if args.one_loc else ''}: подключились {c['connected']}/{total}, "
+            f"разрывов {c['unexpected_close']}; " +
+            ", ".join(f"{k} p95/p99 {lat[k]['p95']}/{lat[k]['p99']} мс" for k in ("chat_world", "chat_dm", "pvp_hit", "http_save") if k in lat) +
+            (f"; сервер: lag p99 {sl.get('loop_lag', {}).get('p99')} мс, тик мира p99 {sl.get('world.tick', {}).get('p99')} мс" if server else ""))
 
 
 if __name__ == "__main__":

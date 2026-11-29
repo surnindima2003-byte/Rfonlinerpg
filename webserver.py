@@ -3381,7 +3381,7 @@ async def world_loop():
                 except Exception:
                     log.exception("coop tick")              # ошибка события не должна останавливать общих мобов
                     metrics.inc("coop.tick_error")
-            mobworld.tick(hub)                              # общие мобы: прочность, смерть, возрождение
+            mobworld.tick(hub, slow=tick % WORLD_HZ == 0)   # общие мобы: прочность, смерть, возрождение; дальним — раз в секунду
             try:
                 await coop_pump()                           # этап зачищен, итоги забега — без ожидания секунды
             except Exception:
