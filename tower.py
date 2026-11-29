@@ -27,14 +27,16 @@ def _today():
     return datetime.now(MSK).strftime("%Y-%m-%d")
 
 
-def _open_ts(day_offset=0):
-    d = (datetime.now(MSK) + timedelta(days=day_offset)).replace(hour=OPEN_H, minute=OPEN_M, second=0, microsecond=0)
+def _open_ts(day_offset=0, now=None):
+    base = datetime.fromtimestamp(now, MSK) if now is not None else datetime.now(MSK)
+    d = (base + timedelta(days=day_offset)).replace(hour=OPEN_H, minute=OPEN_M, second=0, microsecond=0)
     return int(d.timestamp())
 
 
-def next_open():
-    t = _open_ts()
-    return t if time.time() < t + REG_SEC else _open_ts(1)
+def next_open(now=None):
+    """Начало ближайшей записи в башню (пока запись идёт — текущей). now — для напоминаний бота и тестов."""
+    t = _open_ts(now=now)
+    return t if (time.time() if now is None else now) < t + REG_SEC else _open_ts(1, now)
 
 
 def view(uid=None):

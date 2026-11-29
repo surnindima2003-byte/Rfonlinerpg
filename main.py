@@ -8,9 +8,8 @@ from config import BOT_TOKEN, WEBAPP_URL, PORT, ADMIN_USERNAMES, ADMIN_IDS
 from db import init_db
 from webserver import start_web, stop_web
 import start_handlers as start
-import profile_handlers as profile
-import explore_handlers as explore
 import stars_handlers as stars
+import notify
 
 
 async def main():
@@ -19,10 +18,10 @@ async def main():
 
     bot = Bot(token=BOT_TOKEN)
     dp = Dispatcher()
-    dp.include_router(start.router)
-    dp.include_router(profile.router)
-    dp.include_router(explore.router)
+    # порядок важен: оплата звёздами и кнопки напоминаний — раньше подсказки «жми Играть» на любой текст
     dp.include_router(stars.router)
+    dp.include_router(notify.router)
+    dp.include_router(start.router)
 
     # страница игры, API и живой мир на том же сервере
     import gram
@@ -45,6 +44,12 @@ async def main():
         )
     else:
         logging.warning("WEBAPP_URL не задан: кнопка «Играть» не появится")
+    # команд у бота нет: убираем меню «/» (в том числе заданное раньше через BotFather)
+    try:
+        await bot.delete_my_commands()
+    except Exception as e:
+        logging.warning("Не удалось убрать команды бота: %s", e)
+    asyncio.create_task(notify.loop(bot))              # напоминания за 30 минут до событий
 
     # Накопившиеся обновления НЕ выбрасываем: среди них могут быть successful_payment — игрок заплатил звёздами,
     # пока бот перезапускался. Раньше такие платежи терялись: звёзды списаны, GRAM не зачислен.

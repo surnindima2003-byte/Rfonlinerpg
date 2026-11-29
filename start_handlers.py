@@ -1,15 +1,19 @@
-from aiogram import Router
-from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+"""Бот — только вход в игру: /start с кнопкой «Играть» (и реферальной ссылкой) и напоминания о событиях
+(notify.py). Других команд нет (профиль и рейд в чате убраны): всё происходит в самой игре."""
+import logging
+
+from aiogram import F, Router
+from aiogram.filters import CommandStart
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, WebAppInfo
 from sqlalchemy import select
 
-from db import SessionLocal
-from db_atomic import insert_ignore
-from models import Player
-from game_data import STARTING_STATS
+from bot_utils import too_fast
 from config import WEBAPP_URL
+from db import SessionLocal
+from models import GameSave
 
 router = Router()
+log = logging.getLogger("bot")
 
 
 def play_keyboard():
@@ -19,48 +23,35 @@ def play_keyboard():
     return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🎮 Играть", web_app=WebAppInfo(url=WEBAPP_URL))]])
 
 
-@router.message(Command("play"))
-async def cmd_play(message: Message):
-    kb = play_keyboard()
-    if kb:
-        await message.answer("Твой робот ждёт в ангаре:", reply_markup=kb)
-    else:
-        await message.answer("Игра пока не подключена: не задан адрес WEBAPP_URL.")
-
-
 @router.message(CommandStart())
 async def cmd_start(message: Message):
     import funnel
-    funnel.mark(message.from_user.id, "bot_start")
+    import notify
+    uid = message.from_user.id
+    funnel.mark(uid, "bot_start")
     # реферальная ссылка: t.me/бот?start=ref_<id пригласившего>
     parts = (message.text or "").split(maxsplit=1)
     if len(parts) == 2 and parts[1].startswith("ref_") and parts[1][4:].isdigit():
         import gram
-        if await gram.bind_referral(message.from_user.id, int(parts[1][4:])):
+        if await gram.bind_referral(uid, int(parts[1][4:])):
             await message.answer("🤝 Ты пришёл по приглашению друга. Удачной охоты, пилот!")
-    async with SessionLocal() as session:
-        result = await session.execute(select(Player).where(Player.tg_id == message.from_user.id))
-        player = result.scalar_one_or_none()
-
-        if player:
-            await message.answer(
-                f"С возвращением, пилот {player.name}! Жми «Играть», чтобы открыть ангар.",
-                reply_markup=play_keyboard(),
-            )
-            return
-
-    async with SessionLocal() as session:
-        # «вставить, если нет»: двойное нажатие /start не даёт ошибку уникальности
-        await session.execute(insert_ignore(Player.__table__, tg_id=message.from_user.id,
-                                            name=(message.from_user.first_name or "Пилот")[:64],
-                                            current_zone="scrapfields", **STARTING_STATS))
-        await session.commit()
+    try:
+        await notify.set_flag(uid, blocked=False)      # снова написал боту — напоминания ему снова доходят
+    except Exception:
+        log.exception("bot_notify: не удалось снять отметку блокировки")
+    async with SessionLocal() as s:
+        nick = (await s.execute(select(GameSave.nick).where(GameSave.tg_id == uid))).scalar()
+    hello = f"С возвращением, {nick}!" if nick else "Добро пожаловать в MetalWar — мир боевых роботов!"
     await message.answer(
-        "Добро пожаловать в MetalWar — мир боевых роботов.\n\n"
-        "Робот собран и ждёт в ангаре. Жми «Играть», чтобы открыть игру и управлять роботом.\n\n"
-        "Команды:\n"
-        "/play — открыть игру\n"
-        "/profile — статус робота\n"
-        "/explore — быстрый рейд в чате",
+        f"{hello}\n\nЖми «Играть» — робот ждёт в ангаре.\n"
+        "За 30 минут до мирового босса и «Кровавой башни» пришлю напоминание.",
         reply_markup=play_keyboard(),
     )
+
+
+@router.message(F.chat.type == "private", F.text)
+async def any_text(message: Message):
+    """Команд нет: на любое сообщение — подсказка с кнопкой (не чаще раза в 30 секунд)."""
+    if too_fast("hint", message.from_user.id, 30):
+        return
+    await message.answer("Игра открывается кнопкой «Играть» 👇", reply_markup=play_keyboard())

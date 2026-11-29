@@ -267,6 +267,22 @@ def jumps(old, new, dt, granted, slack=None, skip_ench=False, caps_out=None):
     return out
 
 
+def downgrade(old_data, new_data):
+    """Сохранение заменило бы прокачанного персонажа новым: уровень ниже, чем на сервере, или пропал выбранный
+    позывной. Уровень в игре не падает никогда, так что это всегда ошибка телефона (устаревшая копия, пустое
+    хранилище на iPhone) — такое сохранение не принимаем, телефон в ответ берёт версию сервера."""
+    if not isinstance(old_data, dict) or not isinstance(new_data, dict):
+        return False
+    old_s, new_s = old_data.get("S"), new_data.get("S")
+    if not isinstance(old_s, dict) or not isinstance(new_s, dict):
+        return False
+    try:
+        old_lvl, new_lvl = int(old_s.get("level", 1) or 1), int(new_s.get("level", 1) or 1)
+    except (TypeError, ValueError):
+        return False
+    return new_lvl < old_lvl or (old_s.get("nameChosen") is True and not new_s.get("nameChosen"))
+
+
 def note_purchase(uid, pack=None):
     """Покупка пака: в ближайших сохранениях законен прирост ровно того, что в паке."""
     note_grant(uid, PACK_GRANTS.get(pack, {}))

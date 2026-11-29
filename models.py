@@ -71,6 +71,16 @@ class Doc(Base):
     updated: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
+class BotNotify(Base):
+    """Напоминания бота о событиях (notify.py): выключил ли их игрок, заблокировал ли бота. Переживает вайп."""
+    __tablename__ = "bot_notify"
+
+    tg_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    off: Mapped[bool] = mapped_column(Boolean, default=False)
+    blocked: Mapped[bool] = mapped_column(Boolean, default=False)
+    updated: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
 class Meta(Base):
     """Служебные значения, например номер «эпохи» базы после сброса."""
     __tablename__ = "meta"

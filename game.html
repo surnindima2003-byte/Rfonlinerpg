@@ -2373,7 +2373,13 @@ S.ptsUp = S.ptsUp || 0; S.ptsSk = 0;   // умения теперь качают
 S.settings = {sound:true, vol:0.6, vibro:true, lang:"ru", fsAuto:true, ...(S.settings || {})};
 S.log = S.log || [];
 function logBattle(type, name){ S.log.unshift({type, name, loc:typeof locKey !== "undefined" ? locKey : "", ts:Date.now()}); S.log.length = Math.min(S.log.length, 40); }
-const save = () => { try{ localStorage.setItem("mw-save-v2", JSON.stringify(S)); }catch(e){} };
+// Игра перезапускается, чтобы взять прогресс с сервера (или после сброса). Пока страница уходит, её копия персонажа
+// устарела: обработчики закрытия (pagehide, visibilitychange) не должны ни сохранять её на телефон, ни отправлять
+// на сервер. Раньше на iPhone (Telegram отдаёт игре пустое хранилище) при таком перезапуске пустой персонаж
+// записывался поверх прогресса — и игра каждый раз просила придумать позывной.
+let MW_LEAVING = false;
+function reloadClean(){ MW_LEAVING = true; location.reload(); }
+const save = () => { if(MW_LEAVING) return; try{ localStorage.setItem("mw-save-v2", JSON.stringify(S)); }catch(e){} };
 
 // итоговые характеристики с учётом экипировки
 // ---- зелья усиления: действие хранится как время окончания (переживает перезапуск игры) ----
@@ -5546,7 +5552,7 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
     if(typeof save === "function") try{ save(); }catch(_){}
     openSheet("Игра открыта в другом окне", "Здесь связь с миром отключена", () => {
       $("shBody").innerHTML = `<div class="empty">Игра запущена ещё в одном окне или на другом устройстве, и сервер передал связь ему. Прогресс сохранён. Можно продолжить здесь — тогда отключится другое окно.</div><button class="btn wide" type="button" id="repHere">Играть здесь</button>`;
-      const b = $("repHere"); if(b) b.onclick = () => { sessionStorage.removeItem("mw-synced"); location.reload(); };
+      const b = $("repHere"); if(b) b.onclick = () => { sessionStorage.removeItem("mw-synced"); reloadClean(); };
     });
   }
   // сервер обнулил прогресс (вайп), а эта вкладка открыта со старой эпохой: раньше она молча повторяла
@@ -5556,9 +5562,9 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
     if(staleShown) return; staleShown = true; serverEpoch = null;      // больше ничего не отправляем
     openSheet("Сервер обновился", "Прогресс игроков сброшен", () => {
       $("shBody").innerHTML = `<div class="empty">На сервере начался новый этап игры, и прогресс всех игроков обнулён. Игра перезапустится через несколько секунд.</div><button class="btn wide" type="button" id="staleGo">Перезапустить сейчас</button>`;
-      const b = $("staleGo"); if(b) b.onclick = () => location.reload();
+      const b = $("staleGo"); if(b) b.onclick = () => reloadClean();
     });
-    setTimeout(() => location.reload(), 5000);
+    setTimeout(() => reloadClean(), 5000);
   }
   // keepalive — запрос, который браузер доведёт до сервера, даже если игру закрыли (лимит ~64 КБ на тело)
   const api = NET.api = (path, body, closing) => { const js = JSON.stringify({initData, ...(body || {})});
@@ -5573,7 +5579,7 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
   async function push(force){
     // До ответа сервера эпоха неизвестна: отправка здесь могла бы вернуть
     // старый локальный инвентарь сразу после полного сброса.
-    if(!serverEpoch) return;
+    if(!serverEpoch || MW_LEAVING) return;
     if(!force && Date.now() < rejUntil) return;          // сервер недавно отказал — повторим через минуту, не каждые 10 с
     const js = JSON.stringify(snapshot());
     if(!force && js === lastPushed) return;
@@ -5616,7 +5622,7 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
       // такие сохранения он не примет — берём его версию. Отказ из-за крафта, ответ на который уже
       // пришёл (счётчик вырос, пока сохранение шло), не в счёт: следующее сохранение пройдёт.
       if(r && !r.ok && String(r.error || "").includes("stale save") && sentCraft >= (+S.craftN || 0)){
-        sessionStorage.removeItem("mw-synced"); location.reload(); return;
+        sessionStorage.removeItem("mw-synced"); reloadClean(); return;
       }
     }catch(e){ lastPushed = ""; }
   }
@@ -5678,25 +5684,29 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
   function onLoaded(r){
     const run = document.querySelector("#splash .sp-run");
     if(run && loadTry) run.textContent = "ЗАПУСК…";
-   serverEpoch = r.epoch;
+    // эпоху запоминаем только когда остаёмся на этой странице (ниже): до перезапуска ничего не отправляем
     // база на сервере была сброшена: очищаем прогресс на телефоне и начинаем заново
     if(r.epoch && localStorage.getItem("mw-epoch") !== r.epoch){
       ["mw-save-v2", "mw-wallet", "mw-localdb", "mw-demo"].forEach(k => localStorage.removeItem(k));
       localStorage.setItem("mw-epoch", r.epoch); sessionStorage.removeItem("mw-synced");
-      location.reload(); return;
+      reloadClean(); return;
     }
     NET.admin = window.NET_ADMIN = !!r.admin; NET.id = r.tg.id; NET.env = r.env; NET._ready();
     if(typeof showEnvBadge === "function") showEnvBadge(r.env);
     const srv = r.save;
-    // на сервере прогресс новее (например, с другого телефона) — берём его
-    // или на сервере был крафт, которого нет на телефоне: его сохранения сервер всё равно не примет
-    if(srv && srv.S && ((srv.ts || 0) > (S._ts || 0) || (+srv.S.craftN || 0) > (+S.craftN || 0)) && !sessionStorage.getItem("mw-synced")){
+    // на сервере прогресс новее (например, с другого телефона) — берём его;
+    // или на сервере был крафт, которого нет на телефоне (его сохранения сервер всё равно не примет);
+    // или на сервере уровень выше либо уже выбран позывной (такое сохранение сервер тоже не примет: saveguard.downgrade)
+    if(srv && srv.S && ((srv.ts || 0) > (S._ts || 0) || (+srv.S.craftN || 0) > (+S.craftN || 0) || (+srv.S.level || 1) > (+S.level || 1)
+       || (srv.S.nameChosen && !S.nameChosen))
+       && !sessionStorage.getItem("mw-synced")){
       try{
         localStorage.setItem("mw-save-v2", JSON.stringify({...srv.S, _ts:srv.ts}));
         if(srv.W) localStorage.setItem("mw-wallet", JSON.stringify(srv.W));
-        sessionStorage.setItem("mw-synced", "1"); location.reload(); return;
+        sessionStorage.setItem("mw-synced", "1"); reloadClean(); return;
       }catch(e){}
     }
+    serverEpoch = r.epoch; NET.loaded = true;
     if(!srv) push(true);
     (r.grants || []).forEach(applyGrant);
     if(NET.admin){ $("adminBtn").hidden = false; }
@@ -6538,11 +6548,15 @@ $("shBody").addEventListener("click", async e => {
   if(!S.cls) setTimeout(openClassSheet, 350);
 });
 
-// первый вход: сначала имя, потом класс
-setTimeout(() => {
-  if($("scrGame").hidden || $("sheet").classList.contains("open")) return;
-  if(!S.nameChosen) openNameSheet(); else if(!S.cls) openClassSheet();
-}, 1300);
+// первый вход: сначала имя, потом класс. В Telegram — только после ответа сервера: прогресс может прийти
+// оттуда (хранилище телефона пустое), и спрашивать позывной у существующего пилота нельзя
+(function firstRun(n){
+  setTimeout(() => {
+    if(NET.on && !NET.loaded && !MW_LEAVING && n < 60) return firstRun(n + 1);
+    if(MW_LEAVING || $("scrGame").hidden || $("sheet").classList.contains("open")) return;
+    if(!S.nameChosen) openNameSheet(); else if(!S.cls) openClassSheet();
+  }, n ? 700 : 1300);
+})(0);
 // ===================== ПЕРСОНАЖ: УЛУЧШЕНИЯ И НАВЫКИ =====================
 let cTab = "gear", skTab = "active";
 function charTabsHtml(){

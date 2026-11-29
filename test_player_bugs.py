@@ -74,7 +74,7 @@ class StaleEpoch(unittest.TestCase):
         self.assertIn("staleEpoch()", push)
         fn = GAME[GAME.index("function staleEpoch()"):GAME.index("const api = NET.api")]
         self.assertIn("serverEpoch = null", fn)          # сохранения больше не уходят
-        self.assertIn("location.reload()", fn)           # загрузка увидит новую эпоху и начнёт заново
+        self.assertIn("reloadClean()", fn)              # загрузка увидит новую эпоху (перезапуск без сохранения старого)
 
 
 class CloseReason(unittest.TestCase):

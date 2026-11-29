@@ -82,7 +82,7 @@ log = logging.getLogger("web")
 # Эти таблицы вайп НЕ трогает: деньги игроков (GRAM, звёзды, выводы, рефералы) и служебная статистика.
 # Всё остальное — игровой прогресс (сохранения, вещи, рейтинг, маркет) — обнуляется.
 KEEP_ON_WIPE = {"meta", "gram_wallets", "gram_tx", "gram_withdrawals", "referrals", "ref_earn", "star_payments", "season_prizes",
-                "client_errors", "funnel_events", "first_seen"}
+                "client_errors", "funnel_events", "first_seen", "bot_notify"}
 
 
 def wipe_allowed(current, wanted, wipe_token, confirm):
@@ -482,6 +482,12 @@ async def api_save(request):
                     old = json.loads(row.data)
                 except ValueError:
                     old = None
+            # пустой или устаревший персонаж с телефона поверх прокачанного (см. saveguard.downgrade) — не принимаем
+            if saveguard.downgrade(old, data):
+                metrics.inc("save.downgrade")
+                log.warning("Сохранение uid=%s: уровень %s → %s или пропал позывной — не принято, телефон возьмёт версию сервера",
+                            user["id"], (old.get("S") or {}).get("level"), s_.get("level"))
+                return web.json_response({"ok": False, "error": "stale save"}, status=409)
             # Счётчик крафтов: сервер увеличивает его при каждом крафте и пишет в сохранение.
             # Сохранение со счётчиком меньше серверного собрано на телефоне ДО ответа на крафт —
             # в нём ещё нет списанных ресурсов. Принять его значит отдать вещь бесплатно.
