@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import sqlite3
+import time
 
 from sqlalchemy import select, inspect as sa_inspect
 
@@ -31,7 +32,7 @@ def dump_all(prefix="full", tables=None):
     гильдии и вещи было не восстановить. Формат: первая строка {"table": имя}, дальше строки таблицы.
     Пишется потоково, чтобы не держать все сохранения в памяти. Возвращает путь к файлу."""
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    stamp = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M%S")
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M%S")
     path = os.path.join(BACKUP_DIR, f"{prefix}-{stamp}.jsonl.gz")
     tmp = path + ".part"
     names = set(tables) if tables else None
@@ -49,7 +50,7 @@ def dump_all(prefix="full", tables=None):
 
 def make_backup():
     os.makedirs(BACKUP_DIR, exist_ok=True)
-    stamp = datetime.datetime.utcnow().strftime("%Y%m%d-%H%M")
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d-%H%M")
     made = []
     if not IS_PG:
         src_path = SQLITE_URL.replace("sqlite:///", "", 1)
@@ -109,18 +110,18 @@ def last_backup_age(now=None):
     if not names:
         return None
     newest = max(os.path.getmtime(os.path.join(BACKUP_DIR, n)) for n in names)
-    return (now or datetime.datetime.utcnow().timestamp()) - newest
+    return (now or time.time()) - newest
 
 
 def prune(now=None):
     """Старые копии — прочь: по сроку (полные KEEP_FULL_DAYS, остальные KEEP_DAYS) и полные — не больше
     KEEP_FULL_MAX штук (самые новые остаются). Копии перед вайпом (wipe-*) — только по сроку."""
-    now = now or datetime.datetime.utcnow()
+    now = now or datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
     files = [(n, os.path.join(BACKUP_DIR, n)) for n in os.listdir(BACKUP_DIR)]
     files = [(n, p) for n, p in files if os.path.isfile(p) and not n.endswith(".part")]
     for n, p in files:
         days = KEEP_FULL_DAYS if n.startswith(("full-", "wipe-")) else KEEP_DAYS
-        if datetime.datetime.utcfromtimestamp(os.path.getmtime(p)) < now - datetime.timedelta(days=days):
+        if datetime.datetime.fromtimestamp(os.path.getmtime(p), datetime.timezone.utc).replace(tzinfo=None) < now - datetime.timedelta(days=days):
             os.remove(p)
     full = sorted((p for n, p in files if n.startswith("full-") and os.path.exists(p)), key=os.path.getmtime)
     for p in full[:-KEEP_FULL_MAX]:
