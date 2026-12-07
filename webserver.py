@@ -17,7 +17,7 @@ import secrets
 
 from config import BOT_TOKEN, ADMIN_USERNAMES, MOD_USERNAMES, ADMIN_IDS, MOD_IDS, INITDATA_MAX_AGE, DATA_EPOCH, ENV_NAME
 from config import (WORLD_HZ, VIEW_RADIUS, VIEW_HYST, NEAR_RADIUS, WS_MAX_PER_UID, WS_IN_RATE, WS_IN_BURST, WS_AUTH_TIMEOUT,
-                    METRICS_TOKEN, LOADTEST, LOADTEST_UID_BASE)
+                    METRICS_TOKEN, LOADTEST, LOADTEST_UID_BASE, HTTP_RATE, HTTP_BURST)
 from db import SessionLocal, engine, db_ping, dispose as db_dispose
 import metrics
 import realtime
@@ -243,6 +243,10 @@ async def read_auth(request):
     user = auth(body.get("initData", ""))
     if not user:
         raise web.HTTPUnauthorized(text="session expired" if auth_expired(body.get("initData", "")) else "bad initData")
+    if not http_allowed(user["id"]):
+        # раньше у HTTP API лимита не было (только у WebSocket): скрипт мог крутить /api/db list или маркет в цикле
+        metrics.inc("http.rate_limited")
+        raise web.HTTPTooManyRequests(text="too many requests")
     return body, user
 
 
@@ -2516,6 +2520,25 @@ class Bucket:
             self.tokens -= n
             return True
         return False
+
+
+http_limits = {}             # tg_id -> Bucket для HTTP API (read_auth)
+
+
+def http_allowed(uid):
+    """Лимит запросов HTTP API на игрока. Ведро на игрока, а не на соединение: новые вкладки его не сбрасывают."""
+    if HTTP_RATE <= 0:
+        return True
+    b = http_limits.get(uid)
+    if b is None:
+        if len(http_limits) > 20000:
+            # полные (давно простаивающие) вёдра ничего не помнят — их можно выбросить, словарь не растёт без конца
+            idle = HTTP_BURST / HTTP_RATE
+            now = time.monotonic()
+            for k in [k for k, v in http_limits.items() if now - v.t > idle]:
+                del http_limits[k]
+        b = http_limits[uid] = Bucket(HTTP_RATE, HTTP_BURST)
+    return b.take()
 
 
 chat_limits = {}             # (uid, канал) -> Bucket; живёт по uid, а не по вкладке: новая вкладка лимит не сбрасывает

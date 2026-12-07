@@ -90,6 +90,10 @@ WS_MAX_PER_UID = env_int("WS_MAX_PER_UID", 3)
 # Входящие сообщения с одного сокета: в среднем в секунду и допустимый всплеск
 WS_IN_RATE = env_float("WS_IN_RATE", 60)
 WS_IN_BURST = env_float("WS_IN_BURST", 120)
+# HTTP API (/api/...) от одного игрока: запросов в секунду в среднем и допустимый всплеск. HTTP_RATE=0 — без лимита.
+# Игра шлёт несколько запросов в секунду только при входе; лимит нужен против скриптов, которые дёргают API в цикле
+HTTP_RATE = env_float("HTTP_RATE", 10)
+HTTP_BURST = env_float("HTTP_BURST", 60)
 # Сколько секунд ждём авторизацию после открытия сокета
 WS_AUTH_TIMEOUT = env_float("WS_AUTH_TIMEOUT", 5)
 # Токен для /metrics. Пустой — эндпоинт выключен.
