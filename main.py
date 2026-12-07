@@ -3,6 +3,8 @@ import logging
 import os
 import signal
 
+import logsetup
+
 from aiogram import Bot, Dispatcher
 from aiogram.types import MenuButtonWebApp, WebAppInfo
 
@@ -45,7 +47,7 @@ async def web_only():
 
 
 async def main():
-    logging.basicConfig(level=logging.INFO)
+    logsetup.setup()                       # INFO — в stdout, предупреждения и ошибки — в stderr (см. logsetup.py)
     await init_db()
     if bot_disabled():
         import gram
