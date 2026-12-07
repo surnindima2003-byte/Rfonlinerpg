@@ -34,6 +34,7 @@ class LedgerOn(unittest.TestCase):
     def setUp(self):
         self.mode = ledger.MODE
         ledger.MODE = "on"
+        ledger._acc.pop(7, None)      # другие тесты могли оставить приход за игроком 7
 
     def tearDown(self):
         ledger.MODE = self.mode

@@ -173,14 +173,14 @@ def pos_parse():
     return (time.perf_counter() - t0) * 1000 / 10000
 
 
-async def main():
+async def main(counts=(25, 50, 100)):
     per_pos = pos_parse()
     print(f"Разбор одного сообщения позиции: {per_pos * 1000:.1f} мкс")
     print()
     head = f"{'игроков':>8} {'расклад':>14} {'мир, мс/шаг p50/p99':>22} {'мобы p99':>9} {'очереди p99':>12} {'сохр. мс p50':>13}" \
            f" {'трафик КБ/с':>12} {'CPU ядра':>9}"
     print(head)
-    for n in (25, 50, 100):
+    for n in counts:
         sv = saves(n)
         for one in (False, True):
             r = await world(n, one)
@@ -197,4 +197,6 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    import sys
+    # python tools/bench_server.py 25 50 100 150 200 — свои ступени (по умолчанию 25/50/100)
+    asyncio.run(main(tuple(int(a) for a in sys.argv[1:]) or (25, 50, 100)))
