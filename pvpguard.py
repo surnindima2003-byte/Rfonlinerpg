@@ -17,9 +17,17 @@
 Режимы (переменные окружения):
   PVP_GUARD  = on | shadow | off   (по умолчанию on)
   MOVE_GUARD = on | shadow | off   (по умолчанию shadow: сначала смотрим /metrics, потом включаем)
-В режиме shadow нарушения только считаются в метриках (pvpguard.*, moveguard.*).
+  LOC_GUARD  = on | shadow | off   (по умолчанию shadow) — вход в локацию и переподключение, см. ниже
+В режиме shadow нарушения только считаются в метриках (pvpguard.*, moveguard.*, locguard.*).
+
+Вход в локацию. Раньше смена локации сбрасывала проверку скорости и сервер принимал любые координаты:
+«ушёл» в другую локацию, «вернулся» с нужными координатами — телепорт. Теперь в новую локацию честно попадают
+только у её точки входа (ENTRY — зеркало buildLoc в game.html, сверяет test_loc_guard.py).
+Переподключение. Раньше первое сообщение после входа принималось как есть: переподключился — оказался где угодно.
+Теперь сервер помнит последнюю точку игрока RESUME_SEC секунд после отключения и продолжает проверку скорости с неё.
 """
 import guildlevels
+import logging
 import math
 import os
 import time
@@ -31,6 +39,8 @@ from config import env_float      # пустая переменная в Railway
 
 PVP_MODE = os.getenv("PVP_GUARD", "on").strip().lower()
 MOVE_MODE = os.getenv("MOVE_GUARD", "shadow").strip().lower()
+LOC_MODE = os.getenv("LOC_GUARD", "shadow").strip().lower()
+log = logging.getLogger("moveguard")
 
 COMBAT_SEC = 10.0          # столько секунд после удара игрок считается в бою
 HP_FACTOR = 0.55           # доля урона по прочности, которую сервер засчитывает (клиент режет урон пассивками до 45%)
@@ -44,6 +54,96 @@ def def_mult(df, lvl):
     return k / (k + max(0.0, float(df or 0)))
 MOVE_RATE = env_float("MOVE_RATE", 460)     # пикселей в секунду (быстрейший класс с бонусами ~300)
 MOVE_BURST = env_float("MOVE_BURST", 650)   # запас на рывок (1150 px/с × 0,15 с) и телепорт 360
+
+# Точки входа локаций — куда ставит робота buildLoc в game.html (сверяет test_loc_guard.py).
+# Робота может немного сдвинуть от камня (pushOut), а напарника в «Сотрудничестве» — на 70 px: отсюда ENTRY_R.
+ENTRY = {
+    "lobby": [(800, 930)],                                                    # ангар (город)
+    "scrapfields": [(1100, 1980)], "reactor_ruins": [(1100, 1980)], "iron_canyon": [(1100, 1980)],   # поля
+    "sector1": [(210, 1510)], "sector2": [(210, 1510)],                       # подземелья: начало коридора (DG.corrY)
+    "farm1": [(900, 960)], "season1": [(900, 960)],                           # крест: CROSS.C, CROSS.C + 60
+    "arena_fear": [(650, 470)],                                               # «Страх»: FEAR.spawn
+    "tower": [(140, 450)],                                                    # Кровавая башня
+    "wboss": [(900, 1440)],                                                   # логово мирового босса: WBL.spawn
+    "world": [(360, 1400)],                                                   # Мир: WORLD.spawn
+}
+ENTRY_PREFIX = {"elite": [(1300, 1150)], "coop": [(400, 2125)]}               # экземпляры: ELITE.spawn, CPL.spawn
+ENTRY_R = env_float("LOC_ENTRY_R", 300)
+RESUME_SEC = env_float("LOC_RESUME_SEC", 120)
+RESUME_SLACK = 3 * MOVE_RATE      # место выхода телефон запоминает раз в 3 с (rememberSpot): после сбоя — до 3 с пути
+_last = {}                        # tg_id -> (loc, x, y, время отключения)
+
+
+def entries(loc):
+    """Точки входа локации или None, если локация неизвестна (тогда вход не проверяем)."""
+    if loc in ENTRY:
+        return ENTRY[loc]
+    for pre, pts in ENTRY_PREFIX.items():
+        if isinstance(loc, str) and loc.startswith(pre) and loc[len(pre):].isdigit():
+            return pts
+    return None
+
+
+def nearest_entry(loc, x, y):
+    pts = entries(loc)
+    if not pts:
+        return None
+    return min(pts, key=lambda q: math.hypot(q[0] - x, q[1] - y))
+
+
+def entry_ok(loc, x, y):
+    q = nearest_entry(loc, x, y)
+    return q is None or math.hypot(q[0] - x, q[1] - y) <= ENTRY_R
+
+
+def remember(info):
+    """Отключение: запомнить последнюю точку (на RESUME_SEC секунд) — переподключение продолжит проверку с неё."""
+    if LOC_MODE == "off" or info.get("admin") or not info.get("mv"):
+        return
+    now = _now()
+    if len(_last) > 20000:
+        for k in [k for k, v in _last.items() if now - v[3] > RESUME_SEC]:
+            del _last[k]
+    _last[info["id"]] = (info.get("loc"), info.get("x", 0), info.get("y", 0), now)
+
+
+def resume(info):
+    """Подключение: если игрок отключился недавно, в режиме on продолжаем с его последней точки.
+    В режиме shadow только запоминаем её, чтобы сравнить с первым сообщением (метрика locguard.resume_far)."""
+    if LOC_MODE == "off" or info.get("admin"):
+        return False
+    r = _last.pop(info["id"], None)
+    now = _now()
+    if not r or now - r[3] > RESUME_SEC or r[0] is None:
+        return False
+    if LOC_MODE == "on":
+        info["loc"], info["x"], info["y"] = r[0], r[1], r[2]
+        info["mv"] = {"tok": MOVE_BURST + RESUME_SLACK, "t": now}
+    else:
+        info["resume_chk"] = r
+    return True
+
+
+def _entry_check(info, nx, ny, nloc, first):
+    """Новая локация (или первое сообщение после входа): True — точку принимаем."""
+    if LOC_MODE == "off":
+        return True
+    if first:
+        r = info.pop("resume_chk", None)              # только shadow: как далеко от места отключения появился игрок
+        if r and r[0] == nloc and math.hypot(nx - r[1], ny - r[2]) > MOVE_BURST + RESUME_SLACK:
+            metrics.inc("locguard.resume_far")
+            log.warning("Переподключение далеко от места выхода: uid=%s %s (%.0f, %.0f) → (%.0f, %.0f)",
+                        info.get("id"), nloc, r[1], r[2], nx, ny)
+        return True                                   # первое сообщение без запомненной точки — как раньше
+    if entry_ok(nloc, nx, ny):
+        return True
+    metrics.inc("locguard.bad_entry")
+    log.warning("Вход в локацию не у точки входа: uid=%s %s → %s (%.0f, %.0f)", info.get("id"), info.get("loc"), nloc, nx, ny)
+    if LOC_MODE != "on":
+        return True
+    q = nearest_entry(nloc, nx, ny)
+    info["x"], info["y"] = float(q[0]), float(q[1])  # сервер ставит робота к входу и шлёт телефону поправку
+    return False
 
 # Частота обычных ударов по пилотам. Наибольшая честная скорость атаки класса (ударов в секунду) со всем, что ускоряет,
 # и самым сильным баффом скорости умения 10 уровня — считает tools/stat_caps.js (aps), сверяет test_pvp_caps.py.
@@ -335,7 +435,7 @@ def check_move(info, nx, ny, nloc, ndead):
     # Честному клиенту это не мешает: погибший робот стоит на месте, а возрождается уже в ангаре (смена локации).
     if not mv or nloc != info.get("loc"):
         info["mv"] = {"tok": MOVE_BURST, "t": now}
-        return True
+        return _entry_check(info, nx, ny, nloc, first=not mv)
     mv["tok"] = min(MOVE_BURST, mv["tok"] + (now - mv["t"]) * MOVE_RATE)
     mv["t"] = now
     dist = math.hypot(nx - info.get("x", nx), ny - info.get("y", ny))
