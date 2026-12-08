@@ -22,6 +22,7 @@ Telegram WebApp MMORPG: Python-сервер (aiohttp + aiogram + SQLAlchemy, Pos
 pip install -r requirements.txt
 python -m pytest -q                       # все тесты (корень + tests/); должны проходить и при TZ=UTC
 python tools/bench_server.py 25 50 100    # замер мира без сети и базы (aiohttp не нужен)
+python tools/ui_crawl.py game.html 1920x1080 390x844 > ui-crawl.json   # обход всех вкладок и кнопок (Playwright)
 ```
 
 Нагрузочный прогон с ботами — только на staging, по `load-runbook.md`. Никогда не на боевом сервере.
