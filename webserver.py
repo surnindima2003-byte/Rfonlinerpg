@@ -29,6 +29,7 @@ import gram
 import items
 import pvp
 import pvpguard
+import pveguard
 import progress
 import stats
 import special_quests
@@ -2469,6 +2470,7 @@ def clean_pos(d, info):
         info["mhp"] = max(1, min(100000, int(d.get("mhp", 1))))
         info["cp"] = max(0, min(1000000, int(d.get("cp", 0))))
         info["mcp"] = max(1, min(1000000, int(d.get("mcp", 1))))
+        pveguard.on_report(info)                       # прочность или CP уменьшились — урон от мобов доходит
         info["bm"] = max(0, min(10_000_000, int(d.get("bm", 0))))
         info["df"] = int(d["df"]) if isinstance(d.get("df"), (int, float)) else None
         info["sth"] = 1 if d.get("sth") and info.get("cls") == "ghost" else 0          # Призрак в тени (видят и другие)
@@ -3120,6 +3122,7 @@ async def ws_handler(request):
         if info:
             last_seen[info["id"]] = time.time()
             pvpguard.remember(info)
+            pveguard.forget(info["id"])
         if info and not online(info["id"]):
             progress.forget(info["id"])
             try:
