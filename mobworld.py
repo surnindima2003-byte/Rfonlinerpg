@@ -34,6 +34,7 @@ import json
 
 import metrics
 import mobguard
+import pveguard
 from config import NEAR_RADIUS
 
 ARENA = {"arena_fear", "lobby", "tower"}      # на арене волны свои у каждого, в ангаре мобов нет
@@ -211,7 +212,7 @@ def on_pos(info, d):
     loc = d.get("loc")
     if loc != info.get("loc") or not isinstance(d.get("m"), list):
         return
-    now, own = time.time(), _own.get(loc, {})
+    now, own, swings = time.time(), _own.get(loc, {}), 0
     for row in d["m"][:60]:
         try:
             i, x, y, a, n = int(row[0]), float(row[1]), float(row[2]), float(row[3]), int(row[4])
@@ -222,8 +223,12 @@ def on_pos(info, d):
         o = own.get(i)
         if not o or o["uid"] != info["id"]:
             continue                                          # чужого моба двигать нельзя
-        o.update(t=now, x=max(0.0, min(8000.0, x)), y=max(0.0, min(8000.0, y)), a=round(a, 2), n=n)
+        if o.get("seen") and n > o.get("n", 0):
+            swings += n - o.get("n", 0)                       # замахи моба на владельца с прошлого mpos (pveguard)
+        o.update(t=now, x=max(0.0, min(8000.0, x)), y=max(0.0, min(8000.0, y)), a=round(a, 2), n=n, seen=True)
         _moved.setdefault(loc, set()).add(i)
+    if swings:
+        pveguard.on_swings(info, swings)
 
 
 NEAR = NEAR_RADIUS if NEAR_RADIUS > 0 else 1300.0
