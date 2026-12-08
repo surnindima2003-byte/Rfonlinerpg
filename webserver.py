@@ -1167,6 +1167,22 @@ async def guild_recount(s, gid):
         row.data = json.dumps(g, ensure_ascii=False)
 
 
+# Чужие гильдии (решение владельца, 09.12): игрок, который не состоит в гильдии, видит только то, что нужно, чтобы
+# найти её и вступить: название, тег, эмблему, описание, приём (открыт / по заявке), мин. уровень, уровень гильдии
+# и число участников. Участники, заявки, журнал, лидер, казна — только своим. Свою заявку и свою запись участника
+# игрок видит всегда (по ним телефон узнаёт, что заявку приняли).
+GUILD_PUBLIC = ("name", "tag", "emblem", "desc", "open", "minLvl", "level", "count")
+
+
+def guild_public(data):
+    return {k: data[k] for k in GUILD_PUBLIC if k in data}
+
+
+async def is_member(s, gid, uid):
+    row, _ = await doc_get(s, f"guilds/{gid}/members/{uid}")
+    return row is not None
+
+
 def doc_view(path, data):
     return {"id": path.rsplit("/", 1)[1], "data": data}
 
@@ -1180,14 +1196,27 @@ async def api_db(request):
             path = str(body.get("path", ""))
             if not parse_path(path):
                 raise web.HTTPBadRequest(text="bad path")
+            gid, sub, did = parse_path(path)
             _, data = await doc_get(s, path)
+            if data is not None and not (sub in ("members", "requests") and did == uid) and not await is_member(s, gid, uid):
+                if sub is not None:                              # участники, заявки, журнал чужой гильдии
+                    metrics.inc("guild.private_read")
+                    return web.json_response({"ok": True, "exists": False, "data": None})
+                data = guild_public(data)
             return web.json_response({"ok": True, "exists": data is not None, "data": data})
         if op == "list":
             col = str(body.get("col", ""))
             if not parse_col(col):
                 raise web.HTTPBadRequest(text="bad col")
             q = body.get("q") if isinstance(body.get("q"), dict) else {}
+            if col != "guilds" and not await is_member(s, col.split("/")[1], uid):
+                metrics.inc("guild.private_read")
+                return web.json_response({"ok": True, "docs": []})   # участники, заявки, журнал — только своим
             rows = (await s.execute(select(Doc).where(Doc.col == col))).scalars().all()
+            mine = set()
+            if col == "guilds":                                  # в своей гильдии — всё, в остальных — открытые поля
+                mine = {r.path.split("/")[1] for r in (await s.execute(
+                    select(Doc).where(Doc.path.like(f"guilds/%/members/{uid}")))).scalars().all()}
             docs = []
             for r in rows:
                 try:
@@ -1195,6 +1224,8 @@ async def api_db(request):
                 except ValueError:
                     continue
                 if isinstance(d_, dict):
+                    if col == "guilds" and r.path.split("/")[1] not in mine:
+                        d_ = guild_public(d_)
                     docs.append(doc_view(r.path, d_))
             # кривой запрос (не тройки, не число, разные типы при сортировке) раньше давал ошибку 500
             where = q.get("where") if isinstance(q.get("where"), list) else []
