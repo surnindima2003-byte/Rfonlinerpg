@@ -3,7 +3,7 @@
 <html lang="ru" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>MetalWar</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -32,7 +32,7 @@
   color-scheme: dark;
 }
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
-html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%}
+html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%;touch-action:pan-x pan-y}
 /* полноэкранный режим Telegram: сверху поверх игры лежат кнопки Telegram (закрыть/меню), их высоту SDK отдаёт в --tg-content-safe-area-inset-top */
 :root.tgfs{padding-top:calc(max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px))}
 .tgfs .news-ov{padding-top:calc(max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px))}
@@ -1819,6 +1819,28 @@ textarea.field{min-height:70px;resize:vertical}
   <iframe id="newsFr" title="Обновления"></iframe>
 </div>
 <script>
+// ---- масштаб страницы на телефоне: случайный щипок или двойное касание увеличивали игру, а уменьшить обратно было нельзя ----
+// meta viewport запрещает масштаб (Android), touch-action на html — щипок и двойное касание, gesture* — iOS (там user-scalable=no
+// не действует). Если страница всё же оказалась увеличенной — возвращаем масштаб 1, переписав meta viewport.
+(function(){
+  const VP = "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover";
+  const stop = e => { if(e.cancelable) e.preventDefault(); };
+  document.addEventListener("gesturestart", stop, {passive:false});
+  document.addEventListener("gesturechange", stop, {passive:false});
+  document.addEventListener("touchmove", e => { if(e.touches && e.touches.length > 1 && typeof e.scale === "number" && e.scale !== 1) stop(e); }, {passive:false});
+  const vv = window.visualViewport;
+  if(!vv) return;
+  let busy = false;
+  const unzoom = () => {
+    const vp = document.querySelector('meta[name="viewport"]');
+    if(busy || !vp || vv.scale <= 1.01) return;
+    busy = true;
+    vp.setAttribute("content", VP + ", minimum-scale=1");
+    setTimeout(() => { vp.setAttribute("content", VP); busy = false; }, 250);
+  };
+  vv.addEventListener("resize", unzoom);
+  unzoom();
+})();
 // ---- сбор ошибок: всё, что сломалось у игрока, уходит на сервер (админ видит в «Статистике») ----
 const ERR_Q = [];
 (function(){
