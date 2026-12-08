@@ -3043,6 +3043,21 @@ function releaseKeys(){ for(const k in keys) keys[k] = false; firing = false; }
 window.addEventListener("blur", releaseKeys);
 window.addEventListener("pagehide", releaseKeys);
 document.addEventListener("visibilitychange", () => { if(document.hidden) releaseKeys(); });
+// Esc на компьютере — «назад», как кнопка «Назад» Telegram на телефоне. Раньше Esc закрывал только окно новостей:
+// меню, окна и стикеры приходилось закрывать мышью. Закрывается самое верхнее: редактор раскладки → окно → меню игры →
+// стикеры → чат; если ничего не открыто — снимается цель, а с других вкладок — возврат в игру.
+window.addEventListener("keydown", e => {
+  if(e.key !== "Escape" || e.defaultPrevented) return;
+  const t = e.target, typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+  if(typing && !(t.closest && t.closest("#chatPanel"))){ t.blur(); return; }          // сначала выйти из поля ввода
+  if(window.layEditing){ closeLayoutEditor(false); return; }
+  if($("sheet").classList.contains("open")){ if(!window.sheetLock) closeSheet(); return; }
+  if(!$("gmList").hidden){ $("gmList").hidden = true; $("gmToggle").setAttribute("aria-expanded", "false"); return; }
+  if(!$("emoPanel").hidden){ $("emoPanel").hidden = true; return; }
+  if(!$("chatPanel").hidden){ closeChat(); return; }
+  if(tgt){ clearTarget(); return; }
+  if($("scrGame").hidden) showTab("game");
+});
 
 function dash(){ if(!p || p.dead || p.dashCd > 0) return; p.dashCd = 5; p.dashT = 0.18; p.dx = Math.cos(p.ang); p.dy = Math.sin(p.ang); p.inv = 0.3; }
 function useKit(){
