@@ -82,7 +82,7 @@ def main(argv=None):
         names = sorted(os.listdir(BACKUP_DIR)) if os.path.isdir(BACKUP_DIR) else []
         for n in names:
             p = os.path.join(BACKUP_DIR, n)
-            print(f"{n:45} {os.path.getsize(p) / 1e6:8.1f} МБ  {datetime.datetime.utcfromtimestamp(os.path.getmtime(p)):%d.%m %H:%M} UTC")
+            print(f"{n:45} {os.path.getsize(p) / 1e6:8.1f} МБ  {datetime.datetime.fromtimestamp(os.path.getmtime(p), datetime.timezone.utc):%d.%m %H:%M} UTC")
         if not names:
             print("Копий нет в", BACKUP_DIR)
         return 0

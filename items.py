@@ -11,7 +11,7 @@ import secrets
 import time
 
 from aiohttp import web
-from sqlalchemy import select, func, update, case
+from sqlalchemy import select, update, case
 
 from db import SessionLocal
 from models import ItemInst, SphereBal, GameSave, LootDay, CraftDay
@@ -371,7 +371,7 @@ def uniq_spend(S, item_id, bp=False):
             _take_any(S, k, n)
 
 
-from mobguard import BASE_MOBS, LOC_MIN, DUNGEON_RANGE, WORLD_LOC, mob_level      # таблицы мобов — в mobguard (без базы)
+from mobguard import LOC_MIN, WORLD_LOC, mob_level      # таблицы мобов — в mobguard (без базы)
 SEASON_DROP = {"season1": 1.5}                  # сезонная зона: +50% к ценному дропу
 # «Мир»: опыт за монстров ×3 (WORLD.XP в игре) — и убившему, и союзникам по пати (их доля считается с этого опыта).
 # Снаряжение с монстров выше 50 ур. — как с 50-го (gearLv в игре): старшее поколение вещей — 45 ур., и без этого

@@ -27,7 +27,7 @@ import time
 from collections import deque
 
 import metrics
-from config import env_int, env_float      # пустая переменная в Railway не роняет сервер
+from config import env_float      # пустая переменная в Railway не роняет сервер
 
 PVP_MODE = os.getenv("PVP_GUARD", "on").strip().lower()
 MOVE_MODE = os.getenv("MOVE_GUARD", "shadow").strip().lower()
