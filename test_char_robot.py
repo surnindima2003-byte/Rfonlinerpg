@@ -15,7 +15,7 @@ class CharRobot(unittest.TestCase):
         self.assertIn("width:auto", rule)
         self.assertIn("height:auto", rule)
         self.assertIn("aspect-ratio:360/440", rule)
-        self.assertNotIn("width:100%", rule)
+        self.assertNotRegex(rule, r"(^|;)width:100%")                    # max-width:100% — можно
 
     def test_canvas_size_matches_aspect(self):
         for m in re.finditer(r'id="charCv" width="(\d+)" height="(\d+)"', HTML):
