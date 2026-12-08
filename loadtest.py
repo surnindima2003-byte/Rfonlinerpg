@@ -58,7 +58,7 @@ class Stats:
         self.sent[key] = time.perf_counter()
 
     def got(self, kind, key, record=True):
-        t = self.sent.get(key)
+        t = self.sent.pop(key, None)              # каждое событие — один раз: повтор ключа не даёт ложной «задержки»
         if t is not None and record:
             self.lat[kind].append((time.perf_counter() - t) * 1000)
 
@@ -143,8 +143,13 @@ class Bot:
                 next_hit = now + 0.66
                 seq += 1
                 dmg = 1 + seq % 150                     # не выше серверного предела урона для 20 ур.
-                self.stats.mark(("pvp", self.uid, self.fighter_of, dmg))
-                await self.ws.send_str(json.dumps({"t": "pvp", "to": self.fighter_of, "dmg": dmg}))
+                # удар узнаём по номеру hid (сервер пересылает его жертве). Раньше ключом был урон: значения повторяются,
+                # а часть ударов сервер законно отбрасывает (жертва «мертва») — и полученный удар сопоставлялся с давним
+                # отправленным с тем же уроном: p95 «7 секунд», которых не было
+                hid = f"{self.uid}:{seq}"
+                self.stats.mark(("pvp", hid))
+                self.stats.counts["pvp_sent"] += 1
+                await self.ws.send_str(json.dumps({"t": "pvp", "to": self.fighter_of, "dmg": dmg, "hid": hid}))
             if now >= next_chat:                                  # мировой чат: суммарно chat_rate в секунду
                 next_chat = now + a.players / a.chat_rate * random.uniform(0.7, 1.3)
                 seq += 1
@@ -185,7 +190,8 @@ class Bot:
                 elif m.get("ch") == "dm" and m.get("uid") != str(self.uid):
                     self.stats.got("chat_dm", ("dm", text), record)
             elif t == "pvp_hit":
-                self.stats.got("pvp_hit", ("pvp", d.get("from"), self.uid, d.get("dmg")), record)
+                self.stats.got("pvp_hit", ("pvp", d.get("hid")), record)
+                self.stats.counts["pvp_got"] += 1
                 self.hits_taken += 1
                 if self.hits_taken % 30 == 0:                     # иногда «умираем» — проверяем запись итога боя в базу
                     await self.ws.send_str(json.dumps({"t": "pvp_dead", "by": d.get("from")}))
