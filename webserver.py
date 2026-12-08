@@ -3090,6 +3090,7 @@ async def ws_handler(request):
                     metrics.inc("ws.auth_db_error")
                 if ws.closed:
                     break
+                pvpguard.resume(info)                           # переподключился недавно — проверка скорости с последней точки
                 conn = hub.add(ws, info)
                 clients[ws] = info
                 conn.push(realtime.encode({"t": "hello", "id": user["id"], "admin": user["admin"], "mod": user.get("mod", False), "mw": 2,
@@ -3118,6 +3119,7 @@ async def ws_handler(request):
         metrics.inc("ws.closed")
         if info:
             last_seen[info["id"]] = time.time()
+            pvpguard.remember(info)
         if info and not online(info["id"]):
             progress.forget(info["id"])
             try:
