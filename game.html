@@ -33,6 +33,10 @@
 }
 :root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 html{scroll-padding-top:env(safe-area-inset-top,0px);height:100%;touch-action:pan-x pan-y}
+:root{--uiz:1}
+/* крупный интерфейс на больших мониторах (2K, 4K): страница верстается как экран ~1920×1080 и растягивается — см. UIZ */
+html.uiz{overflow:hidden}
+html.uiz body{transform:scale(var(--uiz));transform-origin:0 0;width:calc(100% / var(--uiz));height:calc(100% / var(--uiz))}
 /* полноэкранный режим Telegram: сверху поверх игры лежат кнопки Telegram (закрыть/меню), их высоту SDK отдаёт в --tg-content-safe-area-inset-top */
 :root.tgfs{padding-top:calc(max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px))}
 .tgfs .news-ov{padding-top:calc(max(env(safe-area-inset-top,0px),var(--tg-safe-area-inset-top,0px)) + var(--tg-content-safe-area-inset-top,0px))}
@@ -45,7 +49,7 @@ body{margin:0;height:100%;background:var(--bg);color:var(--text);font:400 15px/1
 :root.wide .app{max-width:none}
 :root.wide .hud{right:auto;width:min(560px,calc(100% - 116px))}
 :root.wide .chatpanel{right:auto;width:min(600px,100%);border-right:1px solid #2A3846}
-:root.wide .nav{justify-content:center;gap:clamp(8px,4vw,56px)}
+:root.wide .nav{justify-content:center;gap:clamp(8px,calc(4vw / var(--uiz)),56px)}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .screen{flex:1;min-height:0;position:relative}
@@ -303,7 +307,7 @@ body.dbg-ok .h2-av{pointer-events:auto;cursor:pointer}
 .qs-ok{margin-top:8px;color:#7BC98A;font-size:13px;font-weight:600}
 .qs-card.sp.done{opacity:.75}
 .upseg{margin:8px 12px 0}
-.wb-bar{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--hb, 120px) + 8px);width:min(300px,70vw);z-index:6;text-align:center;pointer-events:none}
+.wb-bar{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--hb, 120px) + 8px);width:min(300px,calc(70vw / var(--uiz)));z-index:6;text-align:center;pointer-events:none}
 .wb-bar[hidden]{display:none}.wb-bar b{font:12px 'Russo One',sans-serif;color:#FF8A7A;text-shadow:0 1px 2px #000}
 .wb-hp{position:relative;height:16px;border-radius:8px;background:rgba(40,10,10,.85);border:1px solid #7A2A22;overflow:hidden;margin-top:2px}
 .wb-hp i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#B8261C,#FF5A3A)}.wb-hp span{position:relative;font:10px/16px 'Russo One',sans-serif;color:#fff;text-shadow:0 1px 2px #000}
@@ -585,7 +589,7 @@ button.li{width:100%;font:inherit;color:inherit}
 .msg .lv{font-size:11px;color:#93A0AC}
 .msg .mute-b{margin-left:auto;background:none;border:1px solid rgba(224,70,58,.45);color:#E08A7A;border-radius:6px;font-size:11px;padding:0 6px;line-height:18px}
 .mute-pop{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:rgba(0,0,0,.45)}
-.mute-pop>div{background:var(--panel,#141B22);border:1px solid var(--line,#2A3642);border-radius:14px;padding:14px;width:min(300px,86vw);box-shadow:0 10px 30px rgba(0,0,0,.5)}
+.mute-pop>div{background:var(--panel,#141B22);border:1px solid var(--line,#2A3642);border-radius:14px;padding:14px;width:min(300px,calc(86vw / var(--uiz)));box-shadow:0 10px 30px rgba(0,0,0,.5)}
 .mute-pop b{display:block;font-size:15px;margin-bottom:10px}
 .mute-pop .mg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .mute-pop button{border:1px solid #6A3A3A;background:rgba(120,24,24,.35);color:#fff;border-radius:9px;padding:9px 0;font-size:13px}
@@ -594,7 +598,7 @@ button.li{width:100%;font:inherit;color:inherit}
 .cp-rep{margin-left:auto;margin-right:8px;border:1px solid #6A3A3A;background:rgba(120,24,24,.3);color:#F2B8AE;border-radius:8px;font-size:12px;padding:3px 8px}
 .cp-rep[hidden]{display:none}
 .cp-rep i{font-style:normal;margin-left:4px;background:#E0463A;color:#fff;border-radius:7px;padding:0 5px;font-size:10px}
-.rep-list{max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:8px}
+.rep-list{max-height:calc(60vh / var(--uiz));overflow-y:auto;display:flex;flex-direction:column;gap:8px}
 .rep-it{border:1px solid var(--line,#2A3642);border-radius:10px;padding:8px 10px;font-size:13px}
 .rep-it small{display:block;color:var(--muted);font-size:11px;margin-bottom:3px}
 .rep-it q{display:block;margin:4px 0 8px;quotes:none;color:var(--text)}
@@ -1136,7 +1140,7 @@ button.li{width:100%;font:inherit;color:inherit}
 .tutring[hidden]{display:none}
 .tutring::after{content:"👆";position:absolute;left:50%;top:100%;margin:4px 0 0 -14px;font-size:26px;line-height:1;filter:drop-shadow(0 2px 3px rgba(0,0,0,.6));animation:tutTap .9s ease-in-out infinite}
 .tutring.up::after{content:"👇";top:auto;bottom:100%;margin:0 0 4px -14px}
-.tutbanner{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%);z-index:58;text-align:center;pointer-events:none;opacity:0;padding:12px 30px;background:linear-gradient(90deg,transparent,rgba(12,17,23,.92) 20%,rgba(12,17,23,.92) 80%,transparent);border-top:1px solid rgba(242,193,75,.6);border-bottom:1px solid rgba(242,193,75,.6);min-width:min(320px,90vw)}
+.tutbanner{position:fixed;left:50%;top:26%;transform:translate(-50%,-50%);z-index:58;text-align:center;pointer-events:none;opacity:0;padding:12px 30px;background:linear-gradient(90deg,transparent,rgba(12,17,23,.92) 20%,rgba(12,17,23,.92) 80%,transparent);border-top:1px solid rgba(242,193,75,.6);border-bottom:1px solid rgba(242,193,75,.6);min-width:min(320px,calc(90vw / var(--uiz)))}
 .tutbanner[hidden]{display:none}
 .tutbanner.show{animation:tutBanner 2.3s ease forwards}
 .tutbanner small{display:block;font:11px 'Russo One',sans-serif;color:#8A96A3;letter-spacing:3px;text-transform:uppercase}
@@ -1503,11 +1507,11 @@ body.cp-run .tframe{top:calc(var(--hb, 120px) + 40px)}
 #splash{position:fixed;inset:0;z-index:100;background:#07090D;display:flex;flex-direction:column;align-items:center;transition:opacity .6s}
 #splash.out{opacity:0;pointer-events:none}
 #splash canvas{position:absolute;inset:0;width:100%;height:100%}
-.sp-logo{position:relative;margin-top:14vh;text-align:center}
-.sp-title{font:clamp(40px,13vw,64px) 'Russo One',sans-serif;letter-spacing:4px;background:linear-gradient(180deg,#FFF1C8 0%,#F2C14B 40%,#B06A1E 70%,#6E3A12 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(242,169,59,.45)) drop-shadow(0 3px 0 #2A1406)}
+.sp-logo{position:relative;margin-top:calc(14vh / var(--uiz));text-align:center}
+.sp-title{font:clamp(40px,calc(13vw / var(--uiz)),64px) 'Russo One',sans-serif;letter-spacing:4px;background:linear-gradient(180deg,#FFF1C8 0%,#F2C14B 40%,#B06A1E 70%,#6E3A12 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px rgba(242,169,59,.45)) drop-shadow(0 3px 0 #2A1406)}
 .sp-sub{display:flex;align-items:center;justify-content:center;gap:10px;color:#C9A36A;font:13px 'Russo One',sans-serif;letter-spacing:8px;margin-top:4px}
 .sp-sub i{width:36px;height:1px;background:linear-gradient(90deg,transparent,#C9A36A,transparent)}
-.sp-bottom{position:absolute;left:0;right:0;bottom:7vh;text-align:center}
+.sp-bottom{position:absolute;left:0;right:0;bottom:calc(7vh / var(--uiz));text-align:center}
 .sp-cls{font:24px 'Russo One',sans-serif;text-shadow:0 0 14px currentColor;margin-bottom:10px}
 .sp-bar{width:62%;max-width:320px;height:8px;margin:0 auto;border-radius:5px;background:rgba(255,255,255,.08);border:1px solid rgba(242,169,59,.35);overflow:hidden}
 .sp-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#B06A1E,#F2C14B,#FFF1C8);box-shadow:0 0 12px #F2C14B}
@@ -1819,6 +1823,43 @@ textarea.field{min-height:70px;resize:vertical}
   <iframe id="newsFr" title="Обновления"></iframe>
 </div>
 <script>
+// ---- крупный интерфейс на больших мониторах (2K, 4K) ----
+// Раньше на 2560×1440 и 3840×2160 кнопки, окна и мир оставались размером как на 1080p: текст ~10 px, карта в рамке.
+// Теперь на компьютере страница верстается как экран ~1920×1080 и растягивается (html.uiz, transform: scale).
+// Чтобы не пересчитывать весь код игры, для JS координаты переводятся в эти «логические» пиксели:
+// getBoundingClientRect, clientX/Y и innerWidth/Height делятся на масштаб, а devicePixelRatio умножается —
+// холсты рисуются в полном разрешении экрана и не мылятся. На телефонах и экранах до ~2300×1300 масштаб 1 — всё как раньше.
+const UIZ = (function(){
+  const st = {z:1}, root = document.documentElement;
+  const realW = () => root.clientWidth || 1, realH = () => root.clientHeight || 1;
+  const dprD = Object.getOwnPropertyDescriptor(window, "devicePixelRatio") || Object.getOwnPropertyDescriptor(Window.prototype, "devicePixelRatio");
+  const realDpr = () => (dprD && dprD.get ? dprD.get.call(window) : 1) || 1;
+  const div = v => st.z === 1 ? v : v/st.z;
+  try{
+    const gb = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function(){ const r = gb.call(this); return st.z === 1 ? r : new DOMRect(r.x/st.z, r.y/st.z, r.width/st.z, r.height/st.z); };
+    for(const C of [MouseEvent, window.Touch]) if(C) for(const k of ["clientX", "clientY", "pageX", "pageY"]){
+      const d = Object.getOwnPropertyDescriptor(C.prototype, k);
+      if(d && d.get) Object.defineProperty(C.prototype, k, {get(){ return div(d.get.call(this)); }, configurable:true});
+    }
+    Object.defineProperty(window, "innerWidth", {get: () => div(realW()), configurable:true});
+    Object.defineProperty(window, "innerHeight", {get: () => div(realH()), configurable:true});
+    Object.defineProperty(window, "devicePixelRatio", {get: () => realDpr()*st.z, configurable:true});
+  }catch(_){}
+  st.calc = () => {
+    let z = 1;
+    const off = typeof S !== "undefined" && S.settings && S.settings.bigUi === false;
+    if(root.classList.contains("wide") && !off){
+      z = Math.min(realW()/1920, realH()/1080);
+      z = z < 1.2 ? 1 : Math.min(2.5, Math.floor(z*20)/20);       // шаг 0,05: без «дрожания» при подгонке окна
+    }
+    if(z === st.z) return;
+    st.z = z; root.style.setProperty("--uiz", z); root.classList.toggle("uiz", z !== 1);
+    setTimeout(() => { try{ window.dispatchEvent(new Event("resize")); }catch(_){} }, 30);   // холст и окна — под новый размер
+  };
+  window.addEventListener("resize", () => st.calc());
+  return st;
+})();
 // ---- масштаб страницы на телефоне: случайный щипок или двойное касание увеличивали игру, а уменьшить обратно было нельзя ----
 // meta viewport запрещает масштаб (Android), touch-action на html — щипок и двойное касание, gesture* — iOS (там user-scalable=no
 // не действует). Если страница всё же оказалась увеличенной — возвращаем масштаб 1, переписав meta viewport.
@@ -5499,6 +5540,7 @@ var FS = (() => {
                      : !!(window.matchMedia && matchMedia("(hover: hover) and (pointer: fine)").matches);
   const api = {tg, desktop, can: tgOk || docOk, manualExit: false};
   if(desktop) document.documentElement.classList.add("wide");   // на компьютере — на всю ширину, а не телефонной полосой
+  UIZ.calc();                                                   // и крупнее на больших мониторах
   api.on = () => tgOk ? !!TG.isFullscreen : !!document.fullscreenElement;
   api.set = v => {
     try{
