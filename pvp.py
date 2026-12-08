@@ -130,7 +130,10 @@ async def on_death(victim, killer):
     _pair_t[(killer["id"], victim["id"])] = now
     gain = 0
     async with SessionLocal() as s:
-        k, v = await stat_of(s, killer["id"]), await stat_of(s, victim["id"])
+        rows = {}
+        for uid in sorted({killer["id"], victim["id"]}):        # и создание строк — в том же порядке (см. ниже)
+            rows[uid] = await stat_of(s, uid)
+        k, v = rows[killer["id"]], rows[victim["id"]]
         karma_add = 0
         if guilty:
             if fresh and rating_allowed(killer["id"], victim["id"], k.rating, v.rating, now):
@@ -139,15 +142,23 @@ async def on_death(victim, killer):
             karma_add = 2 if victim.get("lvl", 1) <= killer.get("lvl", 1) - 10 else 1
         # счётчики меняются атомарно в базе: раньше «прочитал → прибавил → записал» терял обновления, когда
         # две смерти с участием одного игрока засчитывались одновременно (убийства, рейтинг, карма)
-        res = await s.execute(update(PvpStat).where(PvpStat.tg_id == killer["id"])
-                              .values(kills=PvpStat.kills + 1, rating=PvpStat.rating + gain,
-                                      pk=PvpStat.pk + (0 if guilty else 1), karma=PvpStat.karma + karma_add)
-                              .returning(PvpStat.karma).execution_options(synchronize_session=False))
-        row = res.first()
-        await s.execute(update(PvpStat).where(PvpStat.tg_id == victim["id"])
-                        .values(deaths=PvpStat.deaths + 1,
-                                rating=case((PvpStat.rating > gain, PvpStat.rating - gain), else_=0))
-                        .execution_options(synchronize_session=False))
+        upd_killer = (update(PvpStat).where(PvpStat.tg_id == killer["id"])
+                      .values(kills=PvpStat.kills + 1, rating=PvpStat.rating + gain,
+                              pk=PvpStat.pk + (0 if guilty else 1), karma=PvpStat.karma + karma_add)
+                      .returning(PvpStat.karma).execution_options(synchronize_session=False))
+        upd_victim = (update(PvpStat).where(PvpStat.tg_id == victim["id"])
+                      .values(deaths=PvpStat.deaths + 1,
+                              rating=case((PvpStat.rating > gain, PvpStat.rating - gain), else_=0))
+                      .execution_options(synchronize_session=False))
+        # строки — всегда по возрастанию tg_id: раньше «убийца, потом жертва», и если двое убили друг друга
+        # одновременно, две транзакции брали те же строки в обратном порядке — PostgreSQL ловил взаимную
+        # блокировку (deadlock) и отменял одну: смерть и рейтинг терялись (нагрузочный тест на staging, 08.12)
+        row = None
+        for uid in sorted({killer["id"], victim["id"]}):
+            if uid == killer["id"]:
+                row = (await s.execute(upd_killer)).first()
+            if uid == victim["id"] and victim["id"] != killer["id"]:
+                await s.execute(upd_victim)
         await s.commit()
         killer["kr"] = row[0] if row else (k.karma or 0) + karma_add
     return ({"t": "pvp_kill", "nick": victim["nick"], "pk": not guilty, "karma": killer["kr"], "rating": gain},
