@@ -6484,9 +6484,9 @@ async function loadTop(kind){
   const gs = (await GDB.collection("guilds").get()).docs.map(d => ({id:d.id, ...d.data()}));
   const players = new Map(), guilds = [];
   for(const g of gs){
-    const ms = (await GDB.collection("guilds/" + g.id + "/members").get()).docs.map(d => d.data());
+    const ms = (await GDB.collection("guilds/" + g.id + "/members").get()).docs.map(d => d.data());   // чужие участники скрыты сервером — пусто
     for(const m of ms){ if(m.uid === gUid) m.bm = myBM; players.set(m.uid, {id:m.uid, nick:m.nick, lvl:m.lvl, cls:m.cls || (m.uid === gUid ? S.cls : ""), bm:+m.bm || 0, tag:g.tag}); }
-    guilds.push({id:g.id, name:g.name, tag:g.tag, emblem:g.emblem, level:g.level, count:ms.length, bm:ms.reduce((a, m) => a + (+m.bm || 0), 0)});
+    guilds.push({id:g.id, name:g.name, tag:g.tag, emblem:g.emblem, level:g.level, count:ms.length || +g.count || 0, bm:ms.reduce((a, m) => a + (+m.bm || 0), 0)});
   }
   if(!players.has(gUid)) players.set(gUid, {id:gUid, nick:S.name, lvl:S.level, cls:S.cls, bm:myBM, tag:""});
   const me = players.get(gUid); me.cls = S.cls; me.nick = S.name; me.lvl = S.level;
