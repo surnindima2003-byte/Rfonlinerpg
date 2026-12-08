@@ -476,7 +476,8 @@ body.dbg-ok .h2-av{pointer-events:auto;cursor:pointer}
 .cslot svg{width:36px;height:36px}
 .cslot .empty-ic{width:36px;height:36px;border:2px dashed #34414E;border-radius:8px}
 .cslot.sel{box-shadow:0 0 0 3px var(--faction)}
-.crobot{width:100%;max-height:260px;display:block}
+/* робот на стенде: пропорции холста 360×440 сохраняются (раньше width:100% при max-height растягивал его вширь на компьютере) */
+.crobot{width:auto;height:auto;max-width:100%;max-height:260px;aspect-ratio:360/440;display:block;margin:0 auto}
 @keyframes cbob{50%{transform:translateY(-6px)}}
 /* ---- «Стенд»: снаряжение как схема подключения к роботу + отсек поддержки (дрон, артефакт) ---- */
 .rig{position:relative;border-radius:18px;border:1px solid #263544;overflow:hidden;color:#E4DED1;
@@ -539,7 +540,7 @@ body.dbg-ok .h2-av{pointer-events:auto;cursor:pointer}
 @keyframes wflap{50%{transform:scaleX(1.08) translateY(-2px)}}
 .bslot .sway{animation:csway 2.2s ease-in-out infinite;transform-origin:50% 0}
 @keyframes csway{25%{transform:skewX(4deg)}75%{transform:skewX(-4deg)}}
-.cplat{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:44%;height:18px;border-radius:50%;background:repeating-linear-gradient(-45deg,#F2A93B 0 8px,#1B232C 8px 16px);opacity:.5}
+.cplat{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(44%,96px);height:18px;border-radius:50%;background:repeating-linear-gradient(-45deg,#F2A93B 0 8px,#1B232C 8px 16px);opacity:.5}
 .cstats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .cstats div{background:var(--panel-2);border-radius:10px;padding:8px 4px;text-align:center;font-size:11px;color:var(--muted)}
 .cstats b{display:block;font:17px 'Russo One',sans-serif;color:var(--text)}
