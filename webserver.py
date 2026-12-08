@@ -21,11 +21,10 @@ from config import (WORLD_HZ, VIEW_RADIUS, VIEW_HYST, NEAR_RADIUS, WS_MAX_PER_UI
 from db import SessionLocal, engine, db_ping, dispose as db_dispose
 import metrics
 import realtime
-from models import Base, GameSave, Grant, Doc, Meta, MarketLot, MarketHist, Player, FirstSeen
+from models import Base, GameSave, Grant, Doc, Meta, MarketLot, MarketHist, FirstSeen
 import funnel
 import mobguard
 from db_atomic import insert_ignore
-from game_data import STARTING_STATS
 import gram
 import items
 import pvp
