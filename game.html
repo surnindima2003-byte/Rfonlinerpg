@@ -2873,8 +2873,9 @@ function makeEnemy(type, spawn, rng){
 }
 
 function travel(key){
-  $("fade").classList.add("on"); firing = false; if(key !== locKey || key !== "lobby") Sfx.play("portal");
+  $("fade").classList.add("on"); releaseKeys(); if(key !== locKey || key !== "lobby") Sfx.play("portal");
   setTimeout(() => {
+    releaseKeys();                                     // отпущенное во время затемнения могло не дойти (фокус на окне портала)
     const s = buildLoc(key);
     p = {x:s.x, y:s.y, r:20, ang:-Math.PI/2, aim:-Math.PI/2, fireCd:0, dashCd:0, kitCd:0, dashT:0, dx:0, dy:0, inv:0.8, dead:false, deadT:0, flash:0, moving:false, target:null};
     // первый вход в игру: робот встаёт там, где пилот вышел (не дальше краёв карты и не внутри камня)
@@ -2993,6 +2994,13 @@ window.addEventListener("keydown", e => {
   if(e.code === "KeyQ") $("skAuto").click();
 });
 window.addEventListener("keyup", e => { keys[e.code] = false; if(e.code === "Space") firing = false; });
+// Клавиши «залипали»: окно теряло фокус (полный экран, всплывающее окно Telegram, Alt+Tab, переход между локациями) —
+// keyup не приходил, и робот на компьютере сам ехал вверх или вниз. Сбрасываем нажатия при потере фокуса и при каждом
+// переходе между локациями. Если клавиша всё ещё зажата, автоповтор keydown сразу вернёт её.
+function releaseKeys(){ for(const k in keys) keys[k] = false; firing = false; }
+window.addEventListener("blur", releaseKeys);
+window.addEventListener("pagehide", releaseKeys);
+document.addEventListener("visibilitychange", () => { if(document.hidden) releaseKeys(); });
 
 function dash(){ if(!p || p.dead || p.dashCd > 0) return; p.dashCd = 5; p.dashT = 0.18; p.dx = Math.cos(p.ang); p.dy = Math.sin(p.ang); p.inv = 0.3; }
 function useKit(){
