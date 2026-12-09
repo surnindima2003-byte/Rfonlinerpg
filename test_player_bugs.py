@@ -383,7 +383,7 @@ class NoAfkUnderUi(unittest.TestCase):
     def test_loop_always_updates_world(self):
         a = GAME.index("function loop(ts){")
         fn = GAME[a:GAME.index("\n}\n", a)]
-        self.assertIn("if(p) update(dt);", fn)
+        self.assertIn("if(p){ for(let left = full; left > 1e-6; left -= 0.05) update(Math.min(0.05, left)); }", fn)
         self.assertNotIn("if(!paused) update(dt);", fn)
 
     def test_manual_control_blocked_under_ui(self):

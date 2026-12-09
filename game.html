@@ -3945,22 +3945,26 @@ function loop(ts){
   if(S.settings && S.settings.fps60 === false && ts - last < 31){ requestAnimationFrame(loop); return; }
   // метка кадра бывает меньше прошлой (первый кадр, возврат из фона): отрицательный шаг «отматывал» эффекты,
   // и у тающих кругов радиус уходил в минус (на iPhone это ошибка IndexSizeError)
-  const raw = ts - last, dt = Math.max(0, Math.min(0.05, raw/1000)); last = ts;
+  // Шаг логики — не больше 0,05 с (столкновения не «проскакивают» стены), но при FPS ниже 20 шагов за кадр
+  // несколько: раньше на слабом ПК (12 FPS) робот, перезарядки и регенерация шли в 1,5–2 раза медленнее
+  // настоящего времени. Больше 0,2 с за кадр не догоняем (возврат из фона, подвисание). update() — доли
+  // миллисекунды, тяжёлое здесь — рисование, его по-прежнему один раз за кадр.
+  const raw = ts - last, full = Math.max(0, Math.min(0.2, raw/1000)), dt = Math.min(0.05, full); last = ts;
   gfxWatch(raw);
   // мир не встаёт на паузу: пока открыто окно (сумка, магазин…) или другая вкладка, мобы бьют, прочность и CP
   // восстанавливаются, АВТО воюет. Раньше update() здесь не вызывался — игрок «уходил в АФК».
   // Под окном и на других вкладках не принимается только ручное управление роботом (см. ctl в update).
   const t0 = DBG.on ? performance.now() : 0;
-  if(p) update(dt);
+  if(p){ for(let left = full; left > 1e-6; left -= 0.05) update(Math.min(0.05, left)); }
   if(running && vw > 0){
     const t1 = DBG.on ? performance.now() : 0;
     drawDt = dt; draw(ts/1000); hud();
     if(DBG.on) dbgFrame(raw, t1 - t0, performance.now() - t1);
   } else if(typeof CB !== "undefined" && CB.fx.length){
     // экран боя скрыт и не рисуется: вспышки умений АВТО гасим здесь, иначе они копились бы до возврата
-    for(const f of CB.fx) f.life -= dt; CB.fx = CB.fx.filter(f => f.life > 0);
+    for(const f of CB.fx) f.life -= full; CB.fx = CB.fx.filter(f => f.life > 0);
   }
-  saveTimer += dt; if(saveTimer > 3){ saveTimer = 0; save(); }
+  saveTimer += full; if(saveTimer > 3){ saveTimer = 0; save(); }
   requestAnimationFrame(loop);
 }
 // ===================== ПАНЕЛЬ ОТЛАДКИ (админы и модераторы) =====================
