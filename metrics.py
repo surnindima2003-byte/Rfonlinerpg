@@ -4,8 +4,15 @@
 Отдаются в JSON через /metrics (см. webserver.py), доступ по METRICS_TOKEN.
 """
 import asyncio
+import logging
+import os
+import sys
+import threading
 import time
+import traceback
 from collections import defaultdict, deque
+
+log = logging.getLogger("metrics")
 
 SAMPLES = 2048              # сколько последних замеров держим на каждую метрику
 
@@ -95,11 +102,60 @@ def brief(online=0):
     return out
 
 
+# Сторож event loop. Нагрузочный тест 09.12 (staging, 100 ботов): раз за прогон всё — удары, чат, мобы — замирало
+# на 2–3 с разом, а по средним метрикам не видно, что держит цикл. Если цикл не просыпается дольше
+# LOOP_WATCHDOG_MS, отдельный поток пишет в лог стек того, что сейчас выполняет поток цикла (и верхние строки
+# других потоков: поток базы с тяжёлой работой держит GIL). Только имена файлов и строки кода — без данных.
+WATCHDOG_MS = int(os.getenv("LOOP_WATCHDOG_MS", "1000") or 0)
+WATCHDOG_LOG_EVERY = 10.0           # не чаще раза в 10 с — зависания подряд не забивают журнал
+_beat = [time.monotonic()]
+
+
+def _stall_report(loop_tid, gap):
+    frames = sys._current_frames()
+    main = frames.get(loop_tid)
+    lines = traceback.format_stack(main)[-14:] if main else ["(стек цикла недоступен)\n"]
+    others = []
+    for tid, fr in frames.items():
+        if tid in (loop_tid, threading.get_ident()):
+            continue
+        top = traceback.extract_stack(fr)[-1:]
+        if top and not top[0].filename.endswith(("threading.py", "thread.py", "queue.py", "selectors.py")):
+            others.append(f"{top[0].filename.rsplit('/', 1)[-1]}:{top[0].lineno} {top[0].name}")
+    return (f"event loop не отвечает {gap:.1f} с. Цикл сейчас здесь:\n" + "".join(lines)
+            + (f"Другие потоки заняты: {others}" if others else "Другие потоки свободны"))
+
+
+def _watchdog(loop_tid):
+    last_log, in_stall = 0.0, False
+    while True:
+        time.sleep(0.1)
+        gap = time.monotonic() - _beat[0]
+        if gap * 1000 < WATCHDOG_MS:
+            in_stall = False
+            continue
+        if in_stall:
+            continue
+        in_stall = True
+        inc("loop.stall")
+        now = time.monotonic()
+        if now - last_log >= WATCHDOG_LOG_EVERY:
+            last_log = now
+            try:
+                log.warning(_stall_report(loop_tid, gap))
+            except Exception:
+                pass
+
+
 async def loop_lag_monitor(interval=0.1):
     """Каждые 100 мс проверяем, насколько позже запланированного проснулся цикл: это и есть лаг event loop."""
     loop = asyncio.get_running_loop()
+    if WATCHDOG_MS > 0:
+        threading.Thread(target=_watchdog, args=(threading.get_ident(),), name="loop-watchdog", daemon=True).start()
     while True:
         t0 = loop.time()
+        _beat[0] = time.monotonic()
         await asyncio.sleep(interval)
+        _beat[0] = time.monotonic()
         lag = (loop.time() - t0 - interval) * 1000
         observe("loop_lag", max(0.0, lag))

@@ -902,7 +902,10 @@ async def run_step(args):
         print(f"ВНИМАНИЕ: сам генератор лагает (p99 {lag['p99']} мс) — запусти его на машине помощнее или уменьши число ботов")
     if server:
         sl = server.get("latency_ms", {}).get("loop_lag", {})
-        print(f"сервер: event loop lag p99={sl.get('p99')} мс, тик мира p99={server.get('latency_ms', {}).get('world.tick', {}).get('p99')} мс")
+        wt = server.get('latency_ms', {}).get('world.tick', {})
+        print(f"сервер: event loop lag p99={sl.get('p99')} max за всё время={sl.get('max_all')} мс, "
+              f"тик мира p99={wt.get('p99')} max={wt.get('max_all')} мс, зависаний цикла ≥1 с: "
+              f"{server.get('counters', {}).get('loop.stall', 0)} (стек — в логе сервера)")
     print(f"Полный отчёт: {args.out}")
     lat = report["latency_ms"]
     sl = (server or {}).get("latency_ms", {})
