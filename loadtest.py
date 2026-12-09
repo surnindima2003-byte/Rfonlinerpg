@@ -91,13 +91,26 @@ class Bot:
         self.alive = False
 
     async def run(self, stop_at):
+        """Как настоящая игра: после обрыва — переподключение через 1–5 с («зависший» бот не возвращается).
+        На staging 09.12 прокси Railway разом закрыл по ~30 соединений несколько раз за час; боты без
+        переподключения «вымирали», и прогон на 100 игроков к концу шёл с одним ботом."""
+        first = True
+        while time.time() < stop_at - 3:
+            dropped = await self.session(stop_at, first)
+            first = False
+            if not dropped or self.stuck or not self.args.reconnect:
+                return
+            await asyncio.sleep(random.uniform(1, 5))
+
+    async def session(self, stop_at, first=True):
+        """Одно соединение. True — оборвалось раньше времени."""
         a = self.args
         try:
             self.ws = await self.http.ws_connect(a.ws_url, heartbeat=25, max_msg_size=0, timeout=10)
         except Exception as e:
-            self.stats.counts["connect_fail"] += 1
+            self.stats.counts["connect_fail" if first else "reconnect_fail"] += 1
             print(f"[{self.nick}] не подключился: {e}")
-            return
+            return not first                      # повторное подключение не удалось — попробуем ещё
         # proto 2 — как у настоящей игры (дельты по полям); --proto 1 — старые полные списки, для сравнения
         await self.ws.send_str(json.dumps({"t": "auth", "initData": init_data(a.bot_token, self.uid, self.nick), "proto": a.proto}))
         msg = await self.ws.receive(timeout=10)
@@ -105,8 +118,8 @@ class Bot:
             self.stats.counts["auth_fail"] += 1
             print(f"[{self.nick}] нет hello: {msg.type} {str(msg.data)[:80]}")
             await self.ws.close()
-            return
-        self.stats.counts["connected"] += 1
+            return not first
+        self.stats.counts["connected" if first else "reconnected"] += 1
         self.alive = True
         tasks = [asyncio.create_task(self.sender(stop_at))]
         if not self.stuck:
@@ -118,10 +131,12 @@ class Bot:
             for t in tasks:
                 t.cancel()
             code = self.ws.close_code
-            if self.ws.closed and time.time() < stop_at - 1:
+            dropped = self.ws.closed and time.time() < stop_at - 1
+            if dropped:
                 self.stats.close_codes[code] += 1
                 self.stats.counts["unexpected_close"] += 1
             await self.ws.close()
+        return dropped
 
     async def sender(self, stop_at):
         a = self.args
@@ -262,6 +277,8 @@ async def main():
     p.add_argument("--stuck", type=int, default=1, help="сколько ботов совсем перестают читать")
     p.add_argument("--one-loc", action="store_true", help="худший случай: все в одной локации")
     p.add_argument("--metrics-token", default=os.getenv("METRICS_TOKEN", ""), help="METRICS_TOKEN сервера, чтобы приложить его метрики")
+    p.add_argument("--no-reconnect", dest="reconnect", action="store_false",
+                   help="не переподключаться после обрыва (по умолчанию боты переподключаются, как игра)")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--out", default="loadtest-report.json")
     args = p.parse_args()
@@ -374,7 +391,8 @@ async def run_step(args):
     c = stats.counts
     total = args.players
     print(f"подключились {c['connected']}/{total}, неожиданных разрывов {c['unexpected_close']} "
-          f"(ожидаемо: {args.stuck} «зависших»), коды: {dict(stats.close_codes)}")
+          f"(ожидаемо: {args.stuck} «зависших»), коды: {dict(stats.close_codes)}; "
+          f"переподключились {c['reconnected']}, не смогли {c['reconnect_fail']}")
     lag = report["latency_ms"].get("tester_loop_lag", {})
     if lag.get("p99", 0) > 50:
         print(f"ВНИМАНИЕ: сам генератор лагает (p99 {lag['p99']} мс) — запусти его на машине помощнее или уменьши число ботов")
