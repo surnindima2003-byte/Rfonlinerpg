@@ -3139,10 +3139,11 @@ async def ws_handler(request):
                 continue
             try:
                 await handle_ws_message(d, t, info, conn)
-            except Exception:
+            except Exception as e:
                 # раньше любая ошибка в обработчике одного сообщения закрывала всё соединение игрока
-                log.exception("ws: ошибка обработки t=%s uid=%s", t, info["id"])
                 metrics.inc("ws.msg_error")
+                if ws_error_once(t, e):
+                    log.exception("ws: ошибка обработки t=%s uid=%s", t, info["id"])
             if t in WS_TYPES:
                 metrics.observe("ws.h." + t, (time.perf_counter() - t0) * 1000)
     except Exception:
@@ -3164,6 +3165,22 @@ async def ws_handler(request):
             except Exception:
                 log.exception("party_leave")
     return ws
+
+
+# Одинаковая ошибка (тип сообщения + тип исключения) пишется с трассой раз в минуту: кривое сообщение, которое
+# скрипт шлёт в цикле, иначе забивало бы журнал трассами со скоростью лимита WebSocket. Счётчик — в метриках.
+_ws_err_seen = {}
+
+
+def ws_error_once(t, e, now=None):
+    now = time.monotonic() if now is None else now
+    key = (str(t)[:16], type(e).__name__)
+    if now - _ws_err_seen.get(key, -1e9) < 60:
+        return False
+    if len(_ws_err_seen) > 500:
+        _ws_err_seen.clear()
+    _ws_err_seen[key] = now
+    return True
 
 
 async def handle_ws_message(d, t, info, conn):
