@@ -85,6 +85,8 @@ class Stats:
         self.sent = {}                    # ключ события -> время отправки
         self.counts = defaultdict(int)
         self.close_codes = defaultdict(int)
+        self.at = defaultdict(list)       # когда получен каждый замер (time.time()) — разбивка хвостов по минутам
+        self.quiet = []                   # окна сценариев, где всплеск ожидаем (массовый обрыв): [(начало, конец)]
 
     def mark(self, key):
         self.sent[key] = time.perf_counter()
@@ -93,6 +95,18 @@ class Stats:
         t = self.sent.pop(key, None)              # каждое событие — один раз: повтор ключа не даёт ложной «задержки»
         if t is not None and record:
             self.lat[kind].append((time.perf_counter() - t) * 1000)
+            self.at[kind].append(time.time())
+
+    def calm(self, kind):
+        """Замеры вне окон сценариев (массовый обрыв + минута после него)."""
+        return [v for v, t in zip(self.lat.get(kind, ()), self.at.get(kind, ())) if not any(a <= t <= b for a, b in self.quiet)]
+
+    def minutes(self, kind, t0):
+        """{минута от старта: (n, p99, max)} — где и когда хвост."""
+        out = defaultdict(list)
+        for v, t in zip(self.lat.get(kind, ()), self.at.get(kind, ())):
+            out[int((t - t0) // 60)].append(v)
+        return {m: (len(v), self.pct(v, 99), round(max(v), 1)) for m, v in sorted(out.items())}
 
     @staticmethod
     def pct(vals, p):
@@ -640,6 +654,7 @@ async def mass_drop(bots, stats, at):
     live = [b for b in bots if b.alive and not b.stuck]
     marks = {b: b.hellos for b in live}
     stats.counts["mass_dropped"] = len(live)
+    stats.quiet.append((time.time(), time.time() + 60))
     print(f"Массовый обрыв: {len(live)} ботов разом рвут соединение")
     t0 = time.perf_counter()
     for b in live:
@@ -822,7 +837,8 @@ async def run_step(args):
                 print("Метрики сервера недоступны:", e)
 
     report = {"args": {k: v for k, v in vars(args).items() if k != "bot_token"}, "latency_ms": stats.report(),
-              "counts": dict(stats.counts), "close_codes": {str(k): v for k, v in stats.close_codes.items()}, "server": server}
+              "counts": dict(stats.counts), "close_codes": {str(k): v for k, v in stats.close_codes.items()}, "server": server,
+              "minutes": {k: stats.minutes(k, t_start) for k in ("chat_world", "chat_dm", "pvp_hit", "kill_loot", "skill_fx")}}
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=2)
 
@@ -835,6 +851,12 @@ async def run_step(args):
             continue
         ok = r["p95"] <= p95 and r["p99"] <= p99
         print(f"{k}: n={r['n']} p50={r['p50']} p95={r['p95']} p99={r['p99']} мс  {'OK' if ok else 'НЕ ВЫПОЛНЕНО'} (цель p95≤{p95}, p99≤{p99})")
+        if stats.quiet:
+            v = stats.calm(k)
+            print(f"   без минуты массового обрыва: n={len(v)} p95={stats.pct(v, 95)} p99={stats.pct(v, 99)} мс")
+        bad = {m: x for m, x in stats.minutes(k, t_start).items() if x[1] is not None and x[1] > p99}
+        if bad:
+            print(f"   минуты с p99 выше цели (минута: n, p99, max): {bad}")
     c = stats.counts
     total = args.players
     print(f"подключились {c['connected']}/{total}, неожиданных разрывов {c['unexpected_close']} "
@@ -859,11 +881,23 @@ async def run_step(args):
           f"вернулись после ухода/обрыва {c['reconnected']}"
           + (f"; массовый обрыв: вернулись {c['mass_back']}/{c['mass_dropped']}" if c["mass_dropped"] else ""))
     if server:
+        sl_all = server.get("latency_ms", {})
+        hs = sorted(((k, v) for k, v in sl_all.items() if k.startswith("ws.h.") and v.get("slow_all")),
+                    key=lambda kv: -kv[1]["slow_all"])
+        print("сервер, обработка сообщений ≥100 мс (тип: сколько из всех, max):",
+              {k[5:]: f"{v['slow_all']}/{v['n_all']}, max {v['max_all']}" for k, v in hs[:10]} or "нет")
+        print("сервер, база (p99 / max за всё время, мс):",
+              {k: f"{v['p99']}/{v.get('max_all', v['max'])}" for k, v in sl_all.items() if k.startswith("sql")})
         cnt = server.get("counters", {})
         keys = [k for k in cnt if k.startswith(("mobguard.reject", "pveguard", "moveguard", "locguard", "boss.dmg_cut", "mobs.budget_cut",
                                                  "mobs.bad_type", "kill.", "pvp.skill", "sfx.drop", "ws.overflow", "ws.send_timeout", "http.limit"))]
         print("счётчики защиты и сбоев сервера:", {k: cnt[k] for k in sorted(keys)} or "нет")
     lag = report["latency_ms"].get("tester_loop_lag", {})
+    print(f"генератор (сам тест): лаг цикла p99={lag.get('p99')} max={lag.get('max')} мс; принято сообщений {c['msgs_in']}, "
+          f"{c['bytes_in'] / 1e6:.1f} МБ — если лаг большой, хвосты задержек может давать сам тест")
+    if server:
+        qw = server.get("latency_ms", {}).get("ws.queue_wait", {})
+        print(f"сервер, ожидание в очереди отправки: p99={qw.get('p99')} max за всё время={qw.get('max_all')} мс")
     if lag.get("p99", 0) > 50:
         print(f"ВНИМАНИЕ: сам генератор лагает (p99 {lag['p99']} мс) — запусти его на машине помощнее или уменьши число ботов")
     if server:

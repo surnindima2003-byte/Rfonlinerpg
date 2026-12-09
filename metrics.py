@@ -12,6 +12,12 @@ SAMPLES = 2048              # сколько последних замеров �
 counters = defaultdict(int)             # имя -> число
 gauges = {}                             # имя -> значение (последнее)
 _samples = defaultdict(lambda: deque(maxlen=SAMPLES))   # имя -> deque миллисекунд
+# за всё время работы, а не по последним SAMPLES замерам: редкие долгие обработки (хвост p99) иначе вытесняются
+# из окна за минуту-две и в отчёте нагрузочного теста их уже не видно
+SLOW_MS = 100
+_total = defaultdict(int)               # имя -> сколько замеров всего
+_peak = defaultdict(float)              # имя -> самый долгий
+_slow = defaultdict(int)                # имя -> сколько замеров не короче SLOW_MS
 started = time.time()
 
 
@@ -25,6 +31,11 @@ def gauge(name, value):
 
 def observe(name, ms):
     _samples[name].append(ms)
+    _total[name] += 1
+    if ms > _peak[name]:
+        _peak[name] = ms
+    if ms >= SLOW_MS:
+        _slow[name] += 1
 
 
 class timer:
@@ -55,7 +66,8 @@ def summary():
     for name, dq in list(_samples.items()):
         vals = sorted(dq)
         lat[name] = {"n": len(vals), "p50": _pct(vals, 50), "p95": _pct(vals, 95), "p99": _pct(vals, 99),
-                     "max": round(vals[-1], 2) if vals else 0.0}
+                     "max": round(vals[-1], 2) if vals else 0.0,
+                     "n_all": _total[name], "max_all": round(_peak[name], 2), "slow_all": _slow[name]}
     return {"uptime_s": int(time.time() - started), "counters": dict(counters), "gauges": dict(gauges), "latency_ms": lat}
 
 

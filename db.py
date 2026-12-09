@@ -2,6 +2,7 @@ import asyncio
 import contextvars
 import logging
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 from sqlalchemy import Boolean, create_engine, event, inspect, literal, select, text
@@ -138,8 +139,10 @@ class AsyncLikeSession:
         if task is None or _slot_owner.get() is task:
             self._used = True
             return
+        t0 = time.perf_counter()
         try:
             await asyncio.wait_for(_sem().acquire(), SLOT_WAIT)
+            metrics.observe("sql.slot_wait", (time.perf_counter() - t0) * 1000)
         except asyncio.TimeoutError:
             metrics.inc("sql.slot_timeout")
             raise sa_exc.TimeoutError(f"очередь сессий базы: нет места за {SLOT_WAIT:g} с") from None
