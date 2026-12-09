@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import math
+import os
 import time
 from collections import deque
 from html import unescape as html_unescape
@@ -3666,6 +3667,9 @@ async def start_web(port: int):
     await items.migrate_market_registry()
     STATE["tasks"]["deposit"] = asyncio.create_task(gram.deposit_watcher())
     STATE["ready"] = True
+    metrics.gc_watch()
+    if os.getenv("GC_FREEZE", "1") != "0":
+        metrics.gc_freeze()                                 # запуск окончен — его объекты сборщик больше не обходит
     if LOADTEST:
         log.warning("РЕЖИМ НАГРУЗОЧНОГО ТЕСТА включён (staging, LOADTEST=1)")
     log.info("Игра доступна на порту %s (мир %s Гц, радиус видимости %s, ближняя зона %s)", port, WORLD_HZ,

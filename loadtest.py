@@ -911,7 +911,11 @@ async def run_step(args):
         wt = server.get('latency_ms', {}).get('world.tick', {})
         print(f"сервер: event loop lag p99={sl.get('p99')} max за всё время={sl.get('max_all')} мс, "
               f"тик мира p99={wt.get('p99')} max={wt.get('max_all')} мс, зависаний цикла ≥1 с: "
-              f"{server.get('counters', {}).get('loop.stall', 0)} (стек — в логе сервера)")
+              f"{server.get('counters', {}).get('loop.stall', 0)} (с работой процессора {server.get('counters', {}).get('loop.stall_cpu', 0)}, "
+              f"без {server.get('counters', {}).get('loop.stall_nocpu', 0)}; стек — в логе сервера)")
+        gcs = {k: f"n={v.get('n_all')} p99={v.get('p99')} max={v.get('max_all')}" for k, v in server.get("latency_ms", {}).items()
+               if k.startswith("gc.gen")}
+        print("сервер, сборка мусора (мс):", gcs or "нет данных", "; заморожено объектов:", server.get("gauges", {}).get("gc.frozen"))
     print(f"Полный отчёт: {args.out}")
     lat = report["latency_ms"]
     sl = (server or {}).get("latency_ms", {})

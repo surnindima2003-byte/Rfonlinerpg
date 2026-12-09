@@ -4,6 +4,7 @@
 Отдаются в JSON через /metrics (см. webserver.py), доступ по METRICS_TOKEN.
 """
 import asyncio
+import gc
 import logging
 import os
 import sys
@@ -108,7 +109,33 @@ def brief(online=0):
 # других потоков: поток базы с тяжёлой работой держит GIL). Только имена файлов и строки кода — без данных.
 WATCHDOG_MS = int(os.getenv("LOOP_WATCHDOG_MS", "1000") or 0)
 WATCHDOG_LOG_EVERY = 10.0           # не чаще раза в 10 с — зависания подряд не забивают журнал
-_beat = [time.monotonic()]
+_beat = [time.monotonic(), time.process_time()]
+_gc = {"start": 0.0, "gen": -1, "last": None}     # сборка мусора: идёт сейчас / последняя (поколение, мс, когда)
+
+
+def _gc_cb(phase, info):
+    """Каждая сборка мусора — в метрики gc.genN (мс): полная сборка (gen2) на большой куче останавливает всё."""
+    if phase == "start":
+        _gc["start"], _gc["gen"] = time.perf_counter(), info.get("generation", -1)
+    elif _gc["start"]:
+        ms = (time.perf_counter() - _gc["start"]) * 1000
+        _gc["start"] = 0.0
+        observe(f"gc.gen{_gc['gen']}", ms)
+        _gc["last"] = (_gc["gen"], round(ms, 1), time.monotonic())
+
+
+def gc_watch():
+    if _gc_cb not in gc.callbacks:
+        gc.callbacks.append(_gc_cb)
+
+
+def gc_freeze():
+    """После старта: всё, что создано при запуске (таблицы игры, страница, модели), — в «вечное» поколение.
+    Сборщик мусора больше не обходит эти объекты при каждой полной сборке — она короче. Обычная мера для
+    серверов на Python (gc.freeze, 3.7+); объекты при этом не теряются и память не растёт."""
+    gc.collect()
+    gc.freeze()
+    gauge("gc.frozen", gc.get_freeze_count())
 
 
 def _stall_report(loop_tid, gap):
@@ -131,11 +158,16 @@ def _stall_report(loop_tid, gap):
             + (f"Другие потоки заняты ({len(others)}): {others}" if others else "Другие потоки свободны"))
 
 
-def _watchdog(loop_tid):
+_wd = {"tid": None, "thread": None}     # один сторож на процесс; tid — поток текущего event loop
+
+
+def _watchdog():
     last_log, in_stall = 0.0, False
     while True:
         time.sleep(0.1)
-        gap = time.monotonic() - _beat[0]
+        loop_tid = _wd["tid"]
+        beat, cpu0 = _beat[0], _beat[1]
+        gap = time.monotonic() - beat
         if gap * 1000 < WATCHDOG_MS:
             in_stall = False
             continue
@@ -144,10 +176,17 @@ def _watchdog(loop_tid):
         in_stall = True
         inc("loop.stall")
         now = time.monotonic()
+        # процессорное время процесса за зависание: росло почти как настенное — процесс работал (сборка мусора,
+        # тяжёлый код); почти не росло — процессу не давали процессор (ВМ хостинга, лимит CPU)
+        cpu = time.process_time() - cpu0
+        last = _gc["last"]
+        gc_now = f"идёт сборка мусора gen{_gc['gen']}" if _gc["start"] else (
+            f"последняя сборка мусора gen{last[0]} {last[1]} мс, {now - last[2]:.1f} с назад" if last else "сборок мусора не было")
+        inc("loop.stall_cpu" if cpu >= 0.5 * gap else "loop.stall_nocpu")
         if now - last_log >= WATCHDOG_LOG_EVERY:
             last_log = now
             try:
-                log.warning(_stall_report(loop_tid, gap))
+                log.warning(_stall_report(loop_tid, gap) + f"\nПроцессор за зависание: {cpu:.2f} с из {gap:.1f} с; {gc_now}")
             except Exception:
                 pass
 
@@ -155,12 +194,14 @@ def _watchdog(loop_tid):
 async def loop_lag_monitor(interval=0.1):
     """Каждые 100 мс проверяем, насколько позже запланированного проснулся цикл: это и есть лаг event loop."""
     loop = asyncio.get_running_loop()
-    if WATCHDOG_MS > 0:
-        threading.Thread(target=_watchdog, args=(threading.get_ident(),), name="loop-watchdog", daemon=True).start()
+    _wd["tid"] = threading.get_ident()
+    if WATCHDOG_MS > 0 and not (_wd["thread"] and _wd["thread"].is_alive()):
+        _wd["thread"] = threading.Thread(target=_watchdog, name="loop-watchdog", daemon=True)
+        _wd["thread"].start()
     while True:
         t0 = loop.time()
-        _beat[0] = time.monotonic()
+        _beat[0], _beat[1] = time.monotonic(), time.process_time()
         await asyncio.sleep(interval)
-        _beat[0] = time.monotonic()
+        _beat[0], _beat[1] = time.monotonic(), time.process_time()
         lag = (loop.time() - t0 - interval) * 1000
         observe("loop_lag", max(0.0, lag))

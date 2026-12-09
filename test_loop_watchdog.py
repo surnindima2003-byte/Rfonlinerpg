@@ -43,6 +43,53 @@ class Watchdog(unittest.TestCase):
         self.assertIn("event loop не отвечает", text)
         self.assertIn("tight_sync_work_blocking_loop", text)       # видно, кто держит цикл
         self.assertEqual(metrics.counters["loop.stall"], before + 1)  # одно зависание — один счёт
+        self.assertIn("Процессор за зависание", text)
+
+    def run_stall(self, work):
+        old_ms, old_every = metrics.WATCHDOG_MS, metrics.WATCHDOG_LOG_EVERY
+        metrics.WATCHDOG_MS, metrics.WATCHDOG_LOG_EVERY = 500, 0.0
+        c0, n0 = metrics.counters["loop.stall_cpu"], metrics.counters["loop.stall_nocpu"]
+
+        async def main():
+            mon = asyncio.create_task(metrics.loop_lag_monitor())
+            await asyncio.sleep(0.3)
+            work()
+            await asyncio.sleep(0.3)
+            mon.cancel()
+        try:
+            with self.assertLogs("metrics", level=logging.WARNING):
+                asyncio.run(main())
+        finally:
+            metrics.WATCHDOG_MS, metrics.WATCHDOG_LOG_EVERY = old_ms, old_every
+        return metrics.counters["loop.stall_cpu"] - c0, metrics.counters["loop.stall_nocpu"] - n0
+
+    def test_cpu_vs_no_cpu(self):
+        """Процесс работал (тяжёлый код, сборка мусора) — или ему не давали процессор (как sleep)."""
+        def burn():
+            t = time.perf_counter()
+            while time.perf_counter() - t < 1.2:
+                sum(range(1000))
+        self.assertEqual(self.run_stall(burn), (1, 0))
+        self.assertEqual(self.run_stall(lambda: time.sleep(1.2)), (0, 1))
+
+
+class GcMetrics(unittest.TestCase):
+    def test_collections_measured_and_freeze(self):
+        import gc
+        metrics.gc_watch()
+        metrics.gc_watch()                                           # повторный вызов не дублирует
+        self.assertEqual(gc.callbacks.count(metrics._gc_cb), 1)
+        n0 = metrics._total["gc.gen2"]
+        gc.collect(2)
+        self.assertEqual(metrics._total["gc.gen2"], n0 + 1)
+        metrics.gc_freeze()
+        self.assertGreater(metrics.gauges["gc.frozen"], 0)
+        gc.unfreeze()
+        gc.callbacks.remove(metrics._gc_cb)
+
+    def test_freeze_after_ready(self):
+        web = WEB[WEB.index('    STATE["ready"] = True'):]
+        self.assertLess(web.index("metrics.gc_watch()"), web.index("metrics.gc_freeze()"))
 
 
 class GilAndThreads(unittest.TestCase):
