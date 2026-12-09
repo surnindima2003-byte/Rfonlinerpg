@@ -120,7 +120,7 @@ class GuildDonate(unittest.TestCase):
 class ClientErrors(unittest.TestCase):
     def test_dt_never_negative(self):
         game = (ROOT / "game.html").read_text(encoding="utf-8")
-        self.assertIn("dt = Math.max(0, Math.min(0.05, raw/1000))", game)
+        self.assertIn("full = Math.max(0, Math.min(0.2, raw/1000)), dt = Math.min(0.05, full)", game)
         self.assertIn("data-aderrclear", game)
         self.assertIn('e.message === "Script error." && !e.filename', game)
 
