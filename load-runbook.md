@@ -16,6 +16,7 @@
 | `WS_SEND_TIMEOUT` | 10 | секунд на одну отправку, дальше клиент считается зависшим |
 | `DB_POOL_SIZE` / `DB_MAX_OVERFLOW` | 10 / 10 | пул PostgreSQL (и число потоков базы) |
 | `DB_STATEMENT_TIMEOUT_MS` | 5000 | зависший SQL-запрос обрывается |
+| `DB_SLOT_WAIT` | 10 | секунд сессия ждёт места в очереди (мест — половина пула без двух); дольше — ошибка базы (`sql.slot_timeout` в `/metrics`), а не вечное ожидание. Вложенные сессии той же задачи идут без очереди |
 | `LOADTEST` | пусто | `1` только на staging: боты получают PvP-уровень |
 
 Healthcheck в Railway: путь `/ready` (503, пока сервер стартует или база недоступна). `/health` и `/live` — просто «жив».
@@ -23,9 +24,31 @@ Healthcheck в Railway: путь `/ready` (503, пока сервер старт
 ## Прогон
 
 1. Staging-сервис с PostgreSQL, `ENV_NAME=staging`, `LOADTEST=1`, `METRICS_TOKEN=...`, свой тестовый бот.
-2. Короткая проверка: `python tools/loadtest.py --url https://<staging> --bot-token <токен staging-бота> --players 25 --ramp 10 --duration 60 --metrics-token <...>`
+2. Короткая проверка: `python loadtest.py --url https://<staging> --bot-token <токен staging-бота> --players 25 --ramp 10 --duration 60 --metrics-token <...>`
 3. Ступени 25 / 50 / 100, затем `--one-loc` (худший случай). Отчёты `loadtest-report.json` сохранять рядом с PR.
 4. Цели — в `docs/server-load-plan.md` (SLO). Тест печатает OK / НЕ ВЫПОЛНЕНО.
+
+### Роли ботов и сценарии
+
+Пары (`--pairs`) дерутся в PvP: обычные удары и умения (`skill`, не чаще перезарядки) с эффектами `sfx`.
+Из остальных доля `--pve-share` (0,5) фармит общих мобов в поле: удар `mhit` → моб гонится и бьёт (`mctl`/`mpos`),
+победитель шлёт заявку `mk` → лут `kres`; при малой прочности бот пьёт зелье, погибший лежит 5 с, возрождается
+в ангаре и идёт обратно; квесты сдаются через `/api/quests/claim`. Прочие гуляют по локациям 1 уровня, пишут в чат,
+открывают инвентарь (`/api/items/state`).
+
+| Флаг (переменная) | Что делает |
+| --- | --- |
+| `--wboss N` (`LT_WBOSS`) | N ботов бьют мирового босса; босса вызывает админ staging `LT_ADMIN_UID` (555000999, должен быть в `ADMIN_IDS`) |
+| `--wboss-kill-at T` (`LT_WBOSS_KILL_AT`) | на T-й секунде админ добивает босса — боты бегут подбирать добычу (`wbpick`) |
+| `--skill-burst N` (`LT_SKILL_BURST`) | раз в N с все боты разом применяют умение |
+| `--churn-min M` (`LT_CHURN_MIN`) | каждый бот в среднем раз в M минут сам выходит и через 2–8 с возвращается |
+| `--mass-drop-at T` (`LT_MASS_DROP_AT`) | на T-й секунде все боты разом рвут соединение и переподключаются (`mass_all_back` — за сколько вернулись все) |
+
+Пример (шаг 5 плана, 100 ботов, 30 мин): `--players 100 --ramp 120 --duration 1800 --wboss 20 --wboss-kill-at 1500
+--skill-burst 60 --churn-min 15 --mass-drop-at 900`. Задержки `mob_hit` (удар → новая прочность моба), `kill_loot`
+(заявка → лут), `skill_fx`, `wb_update`, `back_online` печатаются без оценки OK: целей для них в SLO нет.
+`mob_hit` не меньше половины шага мира (при `WORLD_HZ=5` ~100 мс), `wb_update` — до 0,5 с: состояние босса
+рассылается не чаще двух раз в секунду (worldboss.tick).
 
 ## Замер без staging: `tools/bench_server.py`
 

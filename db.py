@@ -1,4 +1,5 @@
 import asyncio
+import contextvars
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
@@ -57,8 +58,37 @@ _Session = sessionmaker(engine, expire_on_commit=False)
 
 # Отдельные потоки для базы: запрос ждёт ответа PostgreSQL в потоке, а event loop
 # в это время продолжает обслуживать чат, удары и heartbeat всех игроков.
-_db_pool = ThreadPoolExecutor(max_workers=POOL_SIZE + MAX_OVERFLOW, thread_name_prefix="db")
+#
+# Очередь сессий (нагрузочный тест 09.12, 100 ботов на staging: через 10 минут сервер «умер» навсегда).
+# Раньше потоков было ровно столько, сколько соединений, а соединение сессия брала прямо в потоке. При убийстве
+# моба process_kills держит сессию и открывает вложенную (очки сезона, билет): 20 фармящих игроков — 40 соединений
+# на пул в 20. Пул кончался, все потоки стояли по 3 с в ожидании соединения, а сессии, которые держали соединения,
+# не могли даже закоммитить и закрыться — их шаги стояли в той же очереди потоков за новыми запросами. Очередь
+# росла быстрее, чем рассасывалась (локально: 1570 запросов, ~40 минут без нагрузки), 20 соединений висели
+# «idle in transaction», новые игроки не входили.
+# Теперь сессия верхнего уровня до первого запроса занимает место в asyncio (не в потоке): мест — половина пула,
+# вложенные сессии той же задачи идут без очереди и берут вторую половину. Потоки больше не ждут соединений,
+# держатель соединения всегда может закоммитить и закрыться. Не дождалась места за DB_SLOT_WAIT — ошибка базы
+# (как при недоступной базе), а не вечное ожидание.
+TOTAL_CONN = POOL_SIZE + MAX_OVERFLOW
+SESSION_SLOTS = max(1, TOTAL_CONN // 2 - 1)       # и ещё пара соединений — проверке /ready, бэкапам, ролям
+SLOT_WAIT = env_float("DB_SLOT_WAIT", 10)
+_db_pool = ThreadPoolExecutor(max_workers=TOTAL_CONN + 4, thread_name_prefix="db")
 _inflight = 0
+_slots = None
+_slot_owner = contextvars.ContextVar("db_slot_owner", default=None)     # задача, чья сессия держит место
+
+
+def _sem():
+    global _slots
+    if _slots is None:
+        _slots = asyncio.Semaphore(SESSION_SLOTS)
+    return _slots
+
+
+def _done(fut):
+    if not fut.cancelled():
+        fut.exception()                       # ошибку закрытия уже записал run_db (sql.errors); не «потерянная»
 
 
 async def run_db(fn, *args, label="sql"):
@@ -93,28 +123,64 @@ class AsyncLikeSession:
 
     def __init__(self):
         self._s = _Session()
+        self._used = False            # уже ходила в базу (есть соединение)
+        self._slot = None             # место в очереди сессий (только у сессии верхнего уровня)
 
     async def __aenter__(self):
         return self
 
+    async def _ready(self):
+        """Перед первым запросом: место в очереди сессий (см. SESSION_SLOTS). Вложенная сессия той же задачи —
+        без очереди: её внешняя уже держит место, и ждать его она не должна (иначе ждала бы саму себя)."""
+        if self._used:
+            return
+        task = asyncio.current_task()
+        if task is None or _slot_owner.get() is task:
+            self._used = True
+            return
+        try:
+            await asyncio.wait_for(_sem().acquire(), SLOT_WAIT)
+        except asyncio.TimeoutError:
+            metrics.inc("sql.slot_timeout")
+            raise sa_exc.TimeoutError(f"очередь сессий базы: нет места за {SLOT_WAIT:g} с") from None
+        self._used = True
+        self._slot = _slot_owner.set(task)
+
     async def __aexit__(self, exc_type, *exc):
         s = self._s
+        if not self._used:
+            s.close()                 # в базу не ходила — соединения нет, закрывать в потоке нечего
+            return
 
         def finish():
             if exc_type:
                 s.rollback()          # при ошибке ничего не записываем наполовину
             s.close()
-        await run_db(finish, label="sql.close")
+        # закрытие доводим до конца, даже если задачу отменили (игрок отключился посреди запроса): иначе
+        # соединение так и осталось бы «idle in transaction», а место в очереди — занятым
+        fut = asyncio.ensure_future(run_db(finish, label="sql.close"))
+        fut.add_done_callback(_done)
+        if self._slot is not None:
+            try:
+                _slot_owner.reset(self._slot)
+            except ValueError:
+                _slot_owner.set(None)  # сессии закрылись не в порядке открытия — место всё равно отдаём ниже
+            self._slot = None
+            fut.add_done_callback(lambda _f: _sem().release())
+        await asyncio.shield(fut)
 
     async def execute(self, stmt, *args, **kw):
+        await self._ready()
         s = self._s
         return await run_db(lambda: _buffered(s.execute(stmt, *args, **kw)), label="sql")
 
     async def scalar(self, stmt, *args, **kw):
+        await self._ready()
         s = self._s
         return await run_db(lambda: s.scalar(stmt, *args, **kw), label="sql")
 
     async def get(self, entity, ident):
+        await self._ready()
         s = self._s
         return await run_db(lambda: s.get(entity, ident), label="sql")
 
@@ -125,16 +191,22 @@ class AsyncLikeSession:
         self._s.add_all(objs)
 
     async def delete(self, obj):
+        await self._ready()
         s = self._s
         await run_db(lambda: s.delete(obj), label="sql")
 
     async def flush(self):
+        await self._ready()
         await run_db(self._s.flush, label="sql")
 
     async def commit(self):
+        await self._ready()
         await run_db(self._s.commit, label="sql.commit")
 
     async def rollback(self):
+        if not self._used:
+            self._s.rollback()        # соединения нет — откатывать в базе нечего
+            return
         await run_db(self._s.rollback, label="sql")
 
 

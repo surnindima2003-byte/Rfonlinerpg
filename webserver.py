@@ -3188,7 +3188,11 @@ async def handle_ws_message(d, t, info, conn):
     if t == "pos":
         old_loc = info["loc"]
         new_loc = d.get("loc")
-        if new_loc in LOCS and new_loc != old_loc and in_pvp_combat(info) and not death_confirmed(info):
+        # переподключился посреди боя и вернулся в локацию, где отключился, — это не бегство. Раньше сервер начинал
+        # новое соединение с ангара и считал возвращение «уходом из боя»: игрока с мигнувшей сетью выкидывало в ангар
+        # (нагрузочный тест 09.12, массовое переподключение). В LOC_GUARD=on локацию восстанавливает pvpguard.resume.
+        back_in = (info.get("resume_chk") or (None,))[0] == new_loc
+        if new_loc in LOCS and new_loc != old_loc and in_pvp_combat(info) and not death_confirmed(info) and not back_in:
             # раньше в бою можно было просто прислать loc «lobby» и оказаться в безопасной зоне
             d = {**d, "loc": old_loc, "x": info["x"], "y": info["y"]}
             metrics.inc("pvp.flee_blocked")
