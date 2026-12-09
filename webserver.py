@@ -427,8 +427,10 @@ async def ready(request):
 
 
 async def metrics_page(request):
-    """Метрики в JSON. Доступ: заголовок X-Metrics-Token или ?token=. Без METRICS_TOKEN эндпоинта нет."""
-    token = request.headers.get("X-Metrics-Token") or request.query.get("token", "")
+    """Метрики в JSON. Доступ: заголовок X-Metrics-Token. Без METRICS_TOKEN эндпоинта нет.
+    Раньше токен принимался и в адресе (?token=), а журнал доступа aiohttp и HTTP-логи Railway пишут адрес целиком —
+    токен оседал бы в логах. Теперь только заголовок (loadtest.py его и шлёт)."""
+    token = request.headers.get("X-Metrics-Token", "")
     if not METRICS_TOKEN or not secrets.compare_digest(token, METRICS_TOKEN):
         raise web.HTTPNotFound()
     hub.gauges()
