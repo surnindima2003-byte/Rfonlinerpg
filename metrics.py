@@ -119,11 +119,16 @@ def _stall_report(loop_tid, gap):
     for tid, fr in frames.items():
         if tid in (loop_tid, threading.get_ident()):
             continue
-        top = traceback.extract_stack(fr)[-1:]
+        st = traceback.extract_stack(fr)
+        top = st[-1:]
         if top and not top[0].filename.endswith(("threading.py", "thread.py", "queue.py", "selectors.py")):
-            others.append(f"{top[0].filename.rsplit('/', 1)[-1]}:{top[0].lineno} {top[0].name}")
+            # верхняя строка и ближайший вызов из кода игры (не из библиотек): какой запрос грузит поток
+            app = [f for f in st if "site-packages" not in f.filename and "/lib/python" not in f.filename
+                   and not f.filename.endswith(("db.py", "metrics.py"))]
+            where = f" ← {app[-1].filename.rsplit('/', 1)[-1]}:{app[-1].lineno} {app[-1].name}" if app else ""
+            others.append(f"{top[0].filename.rsplit('/', 1)[-1]}:{top[0].lineno} {top[0].name}{where}")
     return (f"event loop не отвечает {gap:.1f} с. Цикл сейчас здесь:\n" + "".join(lines)
-            + (f"Другие потоки заняты: {others}" if others else "Другие потоки свободны"))
+            + (f"Другие потоки заняты ({len(others)}): {others}" if others else "Другие потоки свободны"))
 
 
 def _watchdog(loop_tid):

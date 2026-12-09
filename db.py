@@ -74,7 +74,13 @@ _Session = sessionmaker(engine, expire_on_commit=False)
 TOTAL_CONN = POOL_SIZE + MAX_OVERFLOW
 SESSION_SLOTS = max(1, TOTAL_CONN // 2 - 1)       # и ещё пара соединений — проверке /ready, бэкапам, ролям
 SLOT_WAIT = env_float("DB_SLOT_WAIT", 10)
-_db_pool = ThreadPoolExecutor(max_workers=TOTAL_CONN + 4, thread_name_prefix="db")
+# Потоков меньше, чем соединений (staging 09.12, сторож event loop): 24 потока разом разбирали ответы удалённого
+# PostgreSQL — компилятор SQLAlchemy, декодирование строк — и держали GIL; event loop, уже проснувшийся в poll,
+# ждал своей очереди к GIL до 2,3 с, и всё — удары, чат, мобы — замирало. Ждать соединения поток больше не может
+# (сессий не больше, чем соединений: SESSION_SLOTS + вложенные), поэтому 8 потоков хватает: запросы, ждущие
+# поток, стоят в очереди исполнителя, а не держат GIL.
+DB_THREADS = max(2, env_int("DB_THREADS", 8))
+_db_pool = ThreadPoolExecutor(max_workers=DB_THREADS, thread_name_prefix="db")
 _inflight = 0
 _slots = None
 _slot_owner = contextvars.ContextVar("db_slot_owner", default=None)     # задача, чья сессия держит место

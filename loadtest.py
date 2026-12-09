@@ -366,6 +366,12 @@ class Bot:
     def life(self, now):
         """Смерть и возрождение, как в игре: погибший лежит ~5 с, возрождается в ангаре с полной прочностью
         и через 3–6 с идёт обратно в свою локацию."""
+        if self.role == "pvp":
+            # сервер не пустил в PvP-локацию (loc_fix: «в бою не покинуть» — вторая вкладка того же игрока
+            # ещё в бою) — через 10 с снова к своей паре, как игрок, который заходит заново
+            if self.loc != self.home and now >= self.back_at:
+                self.go(self.home)
+            return
         if self.role not in ("pve", "boss"):
             return
         if not self.dead and self.hp <= 0:

@@ -45,6 +45,19 @@ class Watchdog(unittest.TestCase):
         self.assertEqual(metrics.counters["loop.stall"], before + 1)  # одно зависание — один счёт
 
 
+class GilAndThreads(unittest.TestCase):
+    def test_switch_interval_set_before_loop(self):
+        main = (ROOT / "main.py").read_text(encoding="utf-8")
+        tail = main[main.index('if __name__ == "__main__":'):]
+        self.assertIn("sys.setswitchinterval(", tail)
+        self.assertLess(tail.index("sys.setswitchinterval("), tail.index("asyncio.run(main())"))
+
+    def test_db_threads_not_tied_to_pool(self):
+        src = (ROOT / "db.py").read_text(encoding="utf-8")
+        self.assertIn('DB_THREADS = max(2, env_int("DB_THREADS", 8))', src)
+        self.assertIn("ThreadPoolExecutor(max_workers=DB_THREADS", src)
+
+
 class PvpDeathInBackground(unittest.TestCase):
     def test_not_awaited_in_player_loop(self):
         fn = WEB[WEB.index("async def handle_pvp_dead"):WEB.index("async def record_pvp_death")]
