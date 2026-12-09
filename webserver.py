@@ -11,6 +11,7 @@ from pathlib import Path
 from aiohttp import web, WSMsgType
 from aiogram.utils.web_app import safe_parse_webapp_init_data
 from sqlalchemy import select, func, update
+from sqlalchemy import exc as sa_exc
 
 import re
 import secrets
@@ -3518,10 +3519,42 @@ async def cleanup_loop():
             log.exception("cleanup")
 
 
+# ---------- база недоступна ----------
+# Раньше при недоступной базе каждый запрос падал с 500 и полным traceback в журнал: за минуту простоя Postgres —
+# тысячи одинаковых трасс, за которыми не видно остального. Теперь ответ 503 «попробуй позже» (телефон считает
+# 5xx потерянным ответом и повторяет: сохранения и покупки — по номеру pid, без двойного списания),
+# в журнал — одна строка в минуту со счётчиком, в метрики — http.db_down.
+DB_DOWN = (sa_exc.OperationalError, sa_exc.InterfaceError, sa_exc.TimeoutError, ConnectionError)
+DB_DOWN_TEXT = "Сервер базы временно недоступен, попробуй через минуту"
+_db_down = {"t": -1e9, "n": 0}
+
+
+def db_down_note(e):
+    """Счётчик и редкая строка в журнал. Текст ошибки — только первая строка: адреса базы с паролем в нём нет."""
+    metrics.inc("http.db_down")
+    _db_down["n"] += 1
+    now = time.monotonic()
+    if now - _db_down["t"] >= 60:
+        first = (str(e).strip().splitlines() or [""])[0][:200]
+        log.error("База недоступна: %s: %s (запросов с этой ошибкой за минуту: %d)", type(e).__name__, first, _db_down["n"])
+        _db_down["t"], _db_down["n"] = now, 0
+
+
+@web.middleware
+async def db_down_mw(request, handler):
+    try:
+        return await handler(request)
+    except DB_DOWN as e:
+        if request.headers.get("Upgrade", "").lower() == "websocket":
+            raise                                     # у WebSocket ответ уже начат — его закрывает ws_handler
+        db_down_note(e)
+        return web.Response(text=DB_DOWN_TEXT, status=503, headers={"Retry-After": "5"})
+
+
 async def start_web(port: int):
     ensure_epoch()
     await game_bodies()                  # сжимаем страницу до старта: первый игрок не ждёт
-    app = web.Application(client_max_size=512 * 1024)
+    app = web.Application(client_max_size=512 * 1024, middlewares=[db_down_mw])
     app.router.add_get("/", game_page)
     app.router.add_get("/g/{name}", game_part)
     app.router.add_get("/guide.html", guide_page)
