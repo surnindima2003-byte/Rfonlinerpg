@@ -9,7 +9,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.types import MenuButtonWebApp, WebAppInfo
 
 from config import BOT_TOKEN, WEBAPP_URL, PORT, ADMIN_USERNAMES, ADMIN_IDS, ENV_NAME
-from db import init_db
+from db import init_db_wait
 from webserver import start_web, stop_web
 import start_handlers as start
 import stars_handlers as stars
@@ -48,7 +48,7 @@ async def web_only():
 
 async def main():
     logsetup.setup()                       # INFO — в stdout, предупреждения и ошибки — в stderr (см. logsetup.py)
-    await init_db()
+    await init_db_wait()                   # база могла ещё не подняться (общий перезапуск) — ждём, а не падаем
     if bot_disabled():
         import gram
         await gram.migrate_locked_column()
