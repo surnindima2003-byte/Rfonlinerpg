@@ -63,7 +63,26 @@ class Slots(unittest.TestCase):
     def test_sizes(self):
         self.assertEqual(self.db.TOTAL_CONN, 2)
         self.assertEqual(self.db.SESSION_SLOTS, 1)
-        self.assertGreater(self.db._db_pool._max_workers, self.db.TOTAL_CONN)   # потоки не равны соединениям
+        self.assertEqual(self.db._db_pool._max_workers, self.db.DB_THREADS)    # потоков — DB_THREADS (8), не по числу соединений
+
+    def test_few_threads_many_connections(self):
+        """Потоков меньше, чем сессий в работе: очередь исполнителя, а не ожидание соединения в потоке."""
+        db, text = self.db, self.text
+        db._db_pool._max_workers = 2
+
+        async def one(i):
+            async with db.SessionLocal() as s:
+                await s.execute(text("SELECT 1"))
+                async with db.SessionLocal() as inner:
+                    await inner.execute(text("SELECT 2"))
+                await s.commit()
+            return i
+
+        async def main():
+            return await asyncio.wait_for(asyncio.gather(*(one(i) for i in range(100))), 30)
+
+        self.assertEqual(len(asyncio.run(main())), 100)
+        self.assertEqual(self.checked_out(), 0)
 
     def test_many_sessions_with_nested_finish(self):
         """300 «убийств» разом, у каждого вложенная сессия — как process_kills → seasonpts/has_ticket."""

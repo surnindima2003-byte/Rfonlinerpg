@@ -180,6 +180,17 @@ class Life(unittest.TestCase):
         self.assertEqual(b.stats.counts["potions"], 1)
         self.assertEqual(b.hp, b.mhp)
 
+    def test_pvp_bot_returns_after_loc_fix(self):
+        b = lt.Bot(1, args(), lt.Stats(), None, [])
+        b.role, b.loc, b.home, b.fighter_of = "pvp", lt.PVP_LOC, lt.PVP_LOC, 2
+        b.ws = FakeWS()
+        run(b.on_world("loc_fix", {"t": "loc_fix", "loc": "lobby", "x": 500, "y": 640, "text": "В бою"}, True))
+        self.assertEqual(b.loc, "lobby")
+        b.life(__import__("time").time() + 1)
+        self.assertEqual(b.loc, "lobby")                                      # не сразу — через 10 с
+        b.life(b.back_at + 0.1)
+        self.assertEqual(b.loc, lt.PVP_LOC)
+
     def test_pvp_bots_do_not_die_by_mobs(self):
         b = bot("idle")
         b.hp = 0

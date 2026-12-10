@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import math
+import os
 import time
 from collections import deque
 from html import unescape as html_unescape
@@ -2992,10 +2993,27 @@ async def handle_pvp_dead(d, info):
         metrics.inc("pvp.death_rejected")
         return
     pvpguard.clear(info["id"])
-    to_killer, to_victim = await pvp.on_death(info, killer)
+    metrics.inc("pvp.death")
+    # итог боя (рейтинг, карма) пишется в базу в фоне. Раньше цикл сообщений погибшего ждал эту запись
+    # (на staging под нагрузкой — до 0,8 с): все его следующие сообщения стояли, удары и чат приходили с опозданием.
+    # Смерть уже засчитана выше (claim_death) — повтор итога не запишет.
+    t = asyncio.create_task(record_pvp_death(info, killer))
+    _bg_tasks.add(t)
+    t.add_done_callback(_bg_tasks.discard)
+
+
+_bg_tasks = set()                   # фоновые записи держим по ссылке: иначе сборщик мусора может снять задачу
+
+
+async def record_pvp_death(info, killer):
+    try:
+        to_killer, to_victim = await pvp.on_death(info, killer)
+    except Exception:
+        log.exception("итог PvP: не удалось записать смерть uid=%s от uid=%s", info.get("id"), killer.get("id"))
+        metrics.inc("pvp.death_error")
+        return
     hub.to_uid(killer["id"], to_killer)
     hub.to_uid(info["id"], to_victim)
-    metrics.inc("pvp.death")
 
 
 KILLS_BACKLOG = 30          # пачек убийств в очереди одного игрока — больше уже не нормальная игра
@@ -3649,6 +3667,9 @@ async def start_web(port: int):
     await items.migrate_market_registry()
     STATE["tasks"]["deposit"] = asyncio.create_task(gram.deposit_watcher())
     STATE["ready"] = True
+    metrics.gc_watch()
+    if os.getenv("GC_FREEZE", "1") != "0":
+        metrics.gc_freeze()                                 # запуск окончен — его объекты сборщик больше не обходит
     if LOADTEST:
         log.warning("РЕЖИМ НАГРУЗОЧНОГО ТЕСТА включён (staging, LOADTEST=1)")
     log.info("Игра доступна на порту %s (мир %s Гц, радиус видимости %s, ближняя зона %s)", port, WORLD_HZ,

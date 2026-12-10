@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import signal
+import sys
 
 import logsetup
 
@@ -103,4 +104,9 @@ async def main():
 
 
 if __name__ == "__main__":
+    # интервал переключения GIL: по умолчанию 5 мс, и проснувшийся event loop ждёт, пока потоки базы по очереди
+    # отработают свои 5 мс. 2 мс — цикл получает GIL быстрее (сторож event loop, staging 09.12). 0 — не трогать
+    _gil_ms = float(os.getenv("GIL_SWITCH_MS", "2") or 0)
+    if _gil_ms > 0:
+        sys.setswitchinterval(_gil_ms / 1000)
     asyncio.run(main())
