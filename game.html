@@ -1488,6 +1488,7 @@ body.cp-run .tframe{top:calc(var(--hb, 120px) + 40px)}
 /* ---- вкладка «Звук и управление» ---- */
 .sset h3{font:15px 'Russo One',sans-serif;margin:4px 0 8px}
 .onoff{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:6px}
+.onoff.gq-seg{grid-template-columns:repeat(auto-fit,minmax(78px,1fr))}
 .onoff button{display:flex;align-items:center;gap:8px;justify-content:center;border:2px solid var(--line);background:var(--panel-2);border-radius:14px;padding:12px 8px;font:14px 'Russo One',sans-serif;color:var(--muted)}
 .onoff button[aria-pressed="true"]{border-color:#8BD04E;color:#8BD04E;background:rgba(139,208,78,.08)}
 .onoff button span{font-size:20px}
@@ -1517,7 +1518,19 @@ body.cp-run .tframe{top:calc(var(--hb, 120px) + 40px)}
 .sp-bar{width:62%;max-width:320px;height:8px;margin:0 auto;border-radius:5px;background:rgba(255,255,255,.08);border:1px solid rgba(242,169,59,.35);overflow:hidden}
 .sp-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#B06A1E,#F2C14B,#FFF1C8);box-shadow:0 0 12px #F2C14B}
 .sp-pct{color:#E4DED1;font:14px 'Russo One',sans-serif;margin-top:8px}
-.sp-run{color:#6F7C88;font-size:11px;letter-spacing:4px;margin-top:6px}
+.sp-run{color:#93A0AC;font-size:11px;letter-spacing:3px;margin-top:6px;min-height:14px;text-transform:uppercase}
+.sp-bar{position:relative}
+.sp-bar i{transition:width .25s linear}
+.sp-bar::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.35),transparent);width:40%;animation:spShine 1.6s linear infinite}
+@keyframes spShine{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+.sp-tip{max-width:min(560px,calc(86vw / var(--uiz)));margin:14px auto 0;min-height:34px;color:#C9D1D8;font-size:13px;line-height:1.35;opacity:.92;transition:opacity .4s}
+.sp-tip b{color:#F2A93B;font-weight:600;margin-right:6px;letter-spacing:1px}
+.sp-tip.fade{opacity:0}
+.sp-err{display:none;margin:10px auto 0;max-width:min(520px,calc(86vw / var(--uiz)));color:#FF9A8A;font-size:13px}
+.sp-err.on{display:block}
+.sp-err button{margin-top:8px;padding:8px 18px;border-radius:10px;border:1px solid rgba(242,169,59,.6);background:rgba(242,169,59,.14);color:#F2C14B;font:14px 'Russo One',sans-serif;cursor:pointer}
+.sp-err button:hover{background:rgba(242,169,59,.26)}
+.sp-ver{position:absolute;right:14px;bottom:10px;color:#4F5B66;font-size:11px;letter-spacing:1px}
 
 /* ---- книги умений ---- */
 .bookcard{display:flex;gap:12px;align-items:center;background:radial-gradient(80% 120% at 0% 0%,rgba(242,169,59,.14),transparent 60%),var(--panel)}
@@ -1824,6 +1837,18 @@ textarea.field{min-height:70px;resize:vertical}
   <iframe id="newsFr" title="Обновления"></iframe>
 </div>
 <script>
+// ---- этапы загрузки (экран загрузки ниже по коду читает их каждый кадр) ----
+// Прогресс настоящий, без таймера: 0–60% — скачивание кода (загрузчик bootpage.py считает байты), 60–70% — запуск,
+// 70–85% — профиль с сервера, 85–100% — подключение к миру (WebSocket и приветствие сервера).
+var SPL = {k:(+window.MW_BOOT_PCT || 60)/100, stage:"engine", err:"", retry:null, t0:Date.now(), worldT:0};
+function splStage(st){
+  const K = {engine:0.7, profile:0.72, profile_ok:0.85, world:0.88, world_open:0.93, ready:1}[st];
+  if(K === undefined) return;
+  SPL.stage = st; SPL.k = Math.max(SPL.k, K); SPL.err = ""; SPL.retry = null;
+  if(st === "profile_ok" || st === "world") SPL.worldT = SPL.worldT || Date.now();
+}
+function splFail(text, retry){ SPL.err = text; SPL.retry = retry || null; }
+
 // ---- крупный интерфейс на больших мониторах (2K, 4K) ----
 // Раньше на 2560×1440 и 3840×2160 кнопки, окна и мир оставались размером как на 1080p: текст ~10 px, карта в рамке.
 // Теперь на компьютере страница верстается как экран ~1920×1080 и растягивается (html.uiz, transform: scale).
@@ -2857,7 +2882,9 @@ function walkTrack(o, x, y, dt){
 
 function resize(){
   // оптимизация: холст в 1×; GFX.cap — потолок, который сам снижается, если телефон не успевает рисовать
-  dpr = S.settings && S.settings.lowfx ? 1 : Math.min(2, GFX.cap, window.devicePixelRatio || 1);
+  // качество графики (gq): низкое — 1×, среднее — не выше 1,5×, высокое — до 2× с автоснижением, ультра — как у экрана (до 2×)
+  const q = typeof gq === "function" ? gq() : 2, dev = window.devicePixelRatio || 1;
+  dpr = q === 0 ? 1 : q === 1 ? Math.min(1.5, GFX.cap, dev) : q === 3 ? Math.min(2, dev) : Math.min(2, GFX.cap, dev);
   GFX.vig = null;
   vw = gameEl.clientWidth; vh = gameEl.clientHeight;
   cv.width = Math.max(1, vw*dpr); cv.height = Math.max(1, vh*dpr);
@@ -3738,7 +3765,7 @@ function drawEnemy(e, t){
     ctx.fillStyle = "#1B232C"; rr(2, -10, 16, 20, 4); ctx.fill(); ctx.fillStyle = k.color; rr(8, -6, 7, 12, 2); ctx.fill();
   }
   }
-  if(e.flash > 0){ ctx.globalAlpha = .6; ctx.fillStyle = "#fff"; circle(0, 0, rv/(k.boss ? BOSS_SCALE : 1)); ctx.fill(); ctx.globalAlpha = 1; }
+  if(e.flash > 0 && typeof drawEnemyPx !== "function"){ ctx.globalAlpha = .6; ctx.fillStyle = "#fff"; circle(0, 0, rv/(k.boss ? BOSS_SCALE : 1)); ctx.fill(); ctx.globalAlpha = 1; }
   ctx.restore();
   if(e.stun > 0){ ctx.save(); ctx.strokeStyle = "#5FD4E8"; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.lineDashOffset = -t*20; circle(e.x, e.y, rv + 6); ctx.stroke(); ctx.restore();
     for(let i = 0; i < 3; i++){ const a = t*4 + i*2.1; ctx.fillStyle = "#FFE08A"; circle(e.x + Math.cos(a)*(rv*0.7), e.y - rv - 6 + Math.sin(a)*4, 2.5); ctx.fill(); } }
@@ -3847,12 +3874,15 @@ function draw(t){
   const cx = Math.round(CAM.x*dpr)/dpr, cy = Math.round(CAM.y*dpr)/dpr;
   window.camX = cx; window.camY = cy;
   ctx.fillStyle = "#0F151B"; ctx.fillRect(0, 0, vw, vh);
-  ctx.save(); ctx.translate(-cx, -cy);
+  FX2.clk = t; FX2.lastDt = drawDt;
+  const [shx, shy] = FX2.shake(drawDt);                                        // тряска камеры (визуал боя 2.0)
+  ctx.save(); ctx.translate(-cx + Math.round(shx*dpr)/dpr, -cy + Math.round(shy*dpr)/dpr);
   if(locKey === "lobby") drawLobby(cx, cy, t); else if(LOCS[locKey].dungeon) drawDungeon(cx, cy, t); else drawField(cx, cy);
   drawRocks(cx, cy);
   for(const n of npcs) drawNpc(n, t);
   for(const s of sparks){ ctx.fillStyle = "#FFB347"; ctx.globalAlpha = s.life*2; ctx.fillRect(s.x, s.y, 3, 3); } ctx.globalAlpha = 1;
   drawDrops();
+  FX2.under(t, drawDt, cx, cy);                                                // гарь, ударные волны, оседающие корпуса, обломки
   for(const e of enemies) if(!e.dead && e.x > cx - 80 && e.x < cx + vw + 80 && e.y > cy - 100 && e.y < cy + vh + 80) drawEnemy(e, t);
   drawClassFx(drawDt);
   if(typeof drawPvpUnder === "function") drawPvpUnder(t);
@@ -3870,9 +3900,8 @@ function draw(t){
     ctx.globalAlpha = b.life/0.12; ctx.strokeStyle = c; ctx.lineWidth = plasma ? 6 : 4; ctx.shadowColor = c; ctx.shadowBlur = 12;
     ctx.beginPath(); ctx.moveTo(b.x1, b.y1); ctx.lineTo(b.x2, b.y2); ctx.stroke(); ctx.shadowBlur = 0; ctx.globalAlpha = 1;
   }
-  ctx.textAlign = "center"; ctx.font = "15px 'Russo One', sans-serif";
-  for(const tx of texts){ const s = T(tx.t); ctx.globalAlpha = Math.min(1, tx.life*2); ctx.fillStyle = "#000"; ctx.fillText(s, tx.x+1, tx.y+1); ctx.fillStyle = tx.c; ctx.fillText(s, tx.x, tx.y); }
-  ctx.globalAlpha = 1;
+  FX2.over(t, cx, cy);                                                         // искры, дым, вспышки, луч телепорта
+  FX2.texts();                                                                 // числа урона «выпрыгивают», крит крупнее
   if(typeof tutWorld === "function") tutWorld(t);
   ctx.restore();
   if(!(S.settings && S.settings.lowfx)){
@@ -3886,6 +3915,7 @@ function draw(t){
     }
     ctx.imageSmoothingEnabled = true; ctx.drawImage(GFX.vig, 0, 0, vw, vh);
   }
+  FX2.screen(drawDt);                                                          // красный край экрана при уроне и малой прочности
   drawMinimap();
 }
 
@@ -3930,9 +3960,9 @@ function hud(){
 // В режиме «30 FPS» кадр и должен длиться ~33 мс — там медленный кадр от 45 мс (раньше каждый кадр считался
 // медленным, и игра без нужды снижала разрешение). Редкий длинный кадр (сборка мусора, вкладка) пропускаем.
 function gfxWatch(ms){
-  if(!running || paused || document.hidden || (dpr <= 1 && !GFX.fx)) { GFX.frames = GFX.slow = 0; GFX.ms = 0; return; }
+  if(!running || paused || document.hidden || (dpr <= 1 && !GFX.fx) || (typeof gq === "function" && gq() === 3)) { GFX.frames = GFX.slow = 0; GFX.ms = 0; return; }
   if(ms > 250) return;
-  const lim = S.settings && S.settings.fps60 === false ? 45 : 24;
+  const lim = (typeof fpsCap === "function" ? fpsCap() === 30 : S.settings && S.settings.fps60 === false) ? 45 : 24;
   GFX.frames++; GFX.ms += ms; if(ms > lim) GFX.slow++;
   if(GFX.ms < 3000) return;
   if(GFX.slow > GFX.frames*0.6){
@@ -3942,7 +3972,8 @@ function gfxWatch(ms){
   GFX.frames = GFX.slow = 0; GFX.ms = 0;
 }
 function loop(ts){
-  if(S.settings && S.settings.fps60 === false && ts - last < 31){ requestAnimationFrame(loop); return; }
+  const cap = typeof fpsCap === "function" ? fpsCap() : (S.settings && S.settings.fps60 === false ? 30 : 0);
+  if(cap && ts - last < 1000/cap - 2){ requestAnimationFrame(loop); return; }
   // метка кадра бывает меньше прошлой (первый кадр, возврат из фона): отрицательный шаг «отматывал» эффекты,
   // и у тающих кругов радиус уходил в минус (на iPhone это ошибка IndexSizeError)
   // Шаг логики — не больше 0,05 с (столкновения не «проскакивают» стены), но при FPS ниже 20 шагов за кадр
@@ -4018,13 +4049,13 @@ function dbgPong(d){
 function dbgRender(){
   const f1 = v => (Math.round(v*10)/10).toFixed(1), ws = typeof NET !== "undefined" && NET.ws && NET.ws.readyState === 1;
   const lost = DBG.res.length ? Math.round(DBG.res.filter(x => !x).length*100/DBG.res.length) : 0;
-  const qlty = S.settings && S.settings.lowfx ? "low" : !GFX.fx || GFX.cap < 2 ? "auto-low" : "high";
+  const qlty = ["low", "medium", "high", "ultra"][gq()] + (gq() === 2 && (!GFX.fx || GFX.cap < 2) ? " (авто↓)" : "");
   const others = typeof NET !== "undefined" ? NET.others.size : 0;
   let mobs = 0; const cx = window.camX || 0, cy = window.camY || 0;
   for(const e of enemies) if(!e.dead && e.x > cx - 80 && e.x < cx + vw + 80 && e.y > cy - 100 && e.y < cy + vh + 80) mobs++;
   const sv = DBG.srv;
   const lines = [
-    "FPS " + DBG.fps + (S.settings && S.settings.fps60 === false ? " (лимит 30)" : ""),
+    "FPS " + DBG.fps + (fpsCap() ? " (лимит " + fpsCap() + ")" : "") + " · частиц " + FXP.count(),
     "ping " + (ws ? Math.round(DBG.ping) + "ms ws" : "нет связи"),
     "кадр avg " + f1(DBG.avg) + " / max " + f1(DBG.mx) + " мс",
     "jit " + Math.round(DBG.pjit) + " / itp " + Math.round(ITP.delay) + " мс",
@@ -5761,21 +5792,22 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
 
   // ---- вход ----
   // Сервер не ответил или вернул ошибку — не висим на заставке, а повторяем с паузой
-  let loadTry = 0;
+  let loadTry = 0, loadTm = 0;
+  const spl = st => { if(typeof splStage === "function") splStage(st); };
   function loadFailed(){
     loadTry++;
     NET._ready();
-    const wait = Math.min(15, 2 * loadTry);
-    const run = document.querySelector("#splash .sp-run");
-    if(run) run.textContent = "Сервер не отвечает, повтор через " + wait + " с…";
-    setTimeout(loadState, wait * 1000);
+    const wait = Math.min(15, 2 * loadTry), until = Date.now() + wait*1000;
+    // экран загрузки показывает отсчёт и кнопку «Повторить сейчас» — игрок не ждёт молча
+    if(typeof splFail === "function") splFail({until}, () => { clearTimeout(loadTm); loadState(); });
+    clearTimeout(loadTm); loadTm = setTimeout(loadState, wait * 1000);
   }
   function loadState(){
+    spl("profile");
     api("/api/state/load").then(r => (r && r.ok) ? onLoaded(r) : loadFailed(), loadFailed);
   }
   function onLoaded(r){
-    const run = document.querySelector("#splash .sp-run");
-    if(run && loadTry) run.textContent = "ЗАПУСК…";
+    spl("profile_ok");
     // эпоху запоминаем только когда остаёмся на этой странице (ниже): до перезапуска ничего не отправляем
     // база на сервере была сброшена: очищаем прогресс на телефоне и начинаем заново
     if(r.epoch && localStorage.getItem("mw-epoch") !== r.epoch){
@@ -5803,6 +5835,7 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
     (r.grants || []).forEach(applyGrant);
     if(NET.admin){ $("adminBtn").hidden = false; }
     dbgAllow();
+    spl("world");
     connect();
   }
   loadState();
@@ -5820,10 +5853,10 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
   function connect(){
     const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
     NET.ws = ws;
-    ws.onopen = () => { retry = 1000; ws.send(JSON.stringify({t:"auth", initData, proto:2})); };
+    ws.onopen = () => { retry = 1000; spl("world_open"); ws.send(JSON.stringify({t:"auth", initData, proto:2})); };
     ws.onmessage = ev => {
       let d; try{ d = JSON.parse(ev.data); }catch(e){ return; }
-      if(d.t === "hello"){ S.pvpKr = +d.kr || 0;
+      if(d.t === "hello"){ S.pvpKr = +d.kr || 0; spl("ready");
         NET.admin = window.NET_ADMIN = !!d.admin; NET.id = d.id;
         NET.mod = window.NET_MOD = !!(d.mod || d.admin); S.mutedUntil = +d.muted || 0;
         dbgAllow();
@@ -7406,6 +7439,11 @@ const eqGrades = eq => { const o = {}; for(const k in eq || {}) if(eq[k]) o[k] =
 // Кадры: покой (2), шаг (4), атака (2: замах и удар). Точка опоры — между ступнями (20, 42).
 const SPR_W = 48, SPR_H = 44, SPR_AX = 20, SPR_AY = 42;
 const sprCache = new Map();
+// Сколько спрайтов роботов держим. Раньше — 400 без учёта, какие нужны сейчас: при 25+ пилотах на экране (каждый —
+// свой класс, фракция, снаряжение, ракурс и кадр шага) кэш вытеснял нужные, и спрайты со свечением (shadowBlur)
+// строились заново — до 130 раз в секунду при 100 пилотах. Теперь кэш LRU (используемые не вытесняются) и больше
+// на компьютерах; в записи остаются два холста (корпус и корпус со свечением) — третий, свечение, после сборки не нужен.
+const SPR_CAP = (() => { try{ const m = navigator.deviceMemory, touch = matchMedia("(pointer: coarse)").matches; return (m ? m >= 4 : !touch) ? 1200 : 450; }catch(e){ return 450; } })();
 
 function sprPalette(o){
   const F = FACTIONS[o.fac] || FACTIONS.aegis, C = CLASSES[o.cls], eq = o.eq || {};
@@ -8164,7 +8202,7 @@ function spriteCanvas(kind, o, anim, f, ps, view){
   const P = sprPalette(o);
   const key = kind + "|" + (view || "e") + "|" + o.fac + "|" + eqKey(o.eq) + "|" + anim + "|" + f + "|" + ps;
   let c = sprCache.get(key);
-  if(c) return c;
+  if(c){ sprCache.delete(key); sprCache.set(key, c); return c; }        // LRU: только что нужный — в конец очереди
   const spr = buildSprite(kind, P, anim, f, view);
   const base = document.createElement("canvas"); base.width = SPR_W*ps; base.height = SPR_H*ps;
   const g = base.getContext("2d");
@@ -8174,7 +8212,7 @@ function spriteCanvas(kind, o, anim, f, ps, view){
   for(const [x, y, col, strong] of spr.glow){ gg.shadowColor = col; gg.shadowBlur = ps*(strong ? 5 : 3.5); gg.fillStyle = col; gg.fillRect(x*ps, y*ps, ps, ps); }
   c = {base, glow};
   sprCache.set(key, c);
-  if(sprCache.size > 400) sprCache.delete(sprCache.keys().next().value);
+  if(sprCache.size > SPR_CAP) sprCache.delete(sprCache.keys().next().value);
   return c;
 }
 
@@ -8213,8 +8251,9 @@ function drawMech(g, x, y, o){
   if(!cb){
     cb = document.createElement("canvas"); cb.width = spr.base.width; cb.height = spr.base.height;
     const q = cb.getContext("2d"); q.drawImage(spr.base, 0, 0);
-    q.globalCompositeOperation = "lighter"; q.globalAlpha = gi ? .70 : .55; q.drawImage(spr.glow, 0, 0);
+    if(spr.glow){ q.globalCompositeOperation = "lighter"; q.globalAlpha = gi ? .70 : .55; q.drawImage(spr.glow, 0, 0); }
     spr.comb[gi] = cb;
+    if(anim !== "idle") spr.glow = null;                                  // у кадра шага и атаки вариант один — свечение больше не нужно
   }
   g.drawImage(cb, -SPR_AX*ps, -SPR_AY*ps, DW, DH);
   g.restore();
@@ -9966,7 +10005,7 @@ function fearDraw(cx, cy){
   const sw = Math.min(F.floor.width - sx, Math.ceil(vw) + 2), sh = Math.min(F.floor.height - sy, Math.ceil(vh) + 2);
   if(sw > 0 && sh > 0){
     ctx.imageSmoothingEnabled = false; ctx.drawImage(F.floor, sx, sy, sw, sh, sx, sy, sw, sh);
-    if(GFX.fx && !(S.settings && S.settings.lowfx)){                                       // лава «дышит»
+    if(gfxLight()){                                       // лава «дышит»
       const hx = Math.floor(sx/2), hy = Math.floor(sy/2), hw = Math.min(F.glow.width - hx, Math.ceil(sw/2) + 2), hh = Math.min(F.glow.height - hy, Math.ceil(sh/2) + 2);
       ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = .4 + .18*Math.sin(t*1.7);
       ctx.imageSmoothingEnabled = true; if(hw > 0 && hh > 0) ctx.drawImage(F.glow, hx, hy, hw, hh, hx*2, hy*2, hw*2, hh*2); ctx.restore();
@@ -13964,7 +14003,7 @@ function drawDecals(cx, cy){
 }
 function drawGround(cx, cy){
   buildGround();
-  if(GROUND.light && GFX.fx && !(S.settings && S.settings.lowfx)){
+  if(GROUND.light && gfxLight()){
     // рисуем только видимую часть растянутого холста света
     const L = GROUND.light, n = L.width;
     if(LOCS[locKey].dungeon){
@@ -14362,23 +14401,54 @@ new MutationObserver(() => { if(!scrG.hidden) setTimeout(applyLayout, 30); }).ob
 setTimeout(applyLayout, 400);
 // ===================== ЗАГРУЗОЧНЫЙ ЭКРАН =====================
 // Индустриальный ночной фон, красный реакторный луч, четыре меха классов, искры, логотип и полоса загрузки.
+// Прогресс — настоящие этапы (SPL в начале кода): скачивание, запуск, профиль, подключение к миру. Сервер не ответил —
+// отсчёт до повтора и кнопка «Повторить сейчас». Мир не ответил за 6 с после профиля — входим (игра сама
+// переподключится), а не висим на заставке. Мехи и логотип не вылезают за экран на 16:9, 16:10 и 21:9 (до 4K).
+const SPL_STAGE = {engine:"Запуск движка", profile:"Загрузка профиля", profile_ok:"Подключение к миру", world:"Подключение к миру",
+  world_open:"Вход в мир", ready:"Вход в мир"};
+const SPL_TIPS = [
+  "Ставь в цель монстра кнопкой «ЦЕЛЬ» или клавишей Tab — робот сам подойдёт на дистанцию удара",
+  "Красный круг на земле — сюда сейчас ударит босс. Выйди из круга, пока он наливается",
+  "Сломанное снаряжение чинит Ремонтник в ангаре, а ремкомплект (клавиша R) спасает прямо в бою",
+  "Сфера заточки усиливает вещь. Титановая сфера при неудаче не ломает предмет",
+  "В гильдии общий чат, казна и бонус опыта для всех участников",
+  "Самоцветы и Монету удачи сдавай в Кодекс — за наборы дают постоянные бонусы",
+  "Качество графики, тряску камеры и частоту кадров можно настроить: Профиль → Настройки",
+  "На компьютере: WASD — движение, Пробел — атака, 1–4 — умения, F — весь экран"
+];
 (function splash(){
   const el = document.createElement("div");
   el.id = "splash";
   const C = clsOf(S.cls);
+  const ver = window.MW_BUILD ? String(window.MW_BUILD).slice(0, 8) : "dev";
   el.innerHTML = `<canvas id="splashCv"></canvas>
     <div class="sp-logo"><div class="sp-title">METALWAR</div><div class="sp-sub"><i></i>MMORPG<i></i></div></div>
-    <div class="sp-bottom"><div class="sp-cls" style="color:${C ? C.color : "#F2A93B"}">${C ? C.name : (S.nameChosen ? S.name : "Пилот")}</div>
-      <div class="sp-bar"><i id="spFill"></i></div><div class="sp-pct" id="spPct">0%</div><div class="sp-run">ЗАПУСК…</div></div>`;
+    <div class="sp-bottom"><div class="sp-cls" style="color:${C ? C.color : "#F2A93B"}">${C ? C.name : (S.nameChosen ? esc(S.name) : "Пилот")}</div>
+      <div class="sp-bar"><i id="spFill"></i></div><div class="sp-pct" id="spPct">0%</div><div class="sp-run" id="spRun"></div>
+      <div class="sp-err" id="spErr"><span id="spErrT"></span><br><button type="button" id="spRetry">Повторить сейчас</button></div>
+      <div class="sp-tip" id="spTip"></div></div>
+    <div class="sp-ver"><span data-notr>MetalWar</span> · <span>сборка игры</span> <span data-notr>${esc(ver)}</span></div>`;
   document.body.appendChild(el);
   const cv = el.querySelector("canvas"), g = cv.getContext("2d");
+  $("spRetry").addEventListener("click", () => { const f = SPL.retry; SPL.err = ""; SPL.retry = null; if(f) f(); });
   const sparks = Array.from({length:60}, () => ({x:Math.random(), y:Math.random(), v:0.02 + Math.random()*0.06, s:Math.random()*2 + 0.6, h:Math.random() < .5 ? "#F2A93B" : "#E0694A"}));
-  let t0 = performance.now(), prog = 0, done = false, raf = 0;
-  const target = () => { const el2 = (performance.now() - t0)/1000; const net = typeof NET === "undefined" || !NET.on || NET.id !== null ? 1 : 0.85; return Math.min(net, el2/2.2); };
+  let t0 = performance.now(), prog = SPL.k, done = false, raf = 0, tipI = Math.floor(Math.random()*SPL_TIPS.length), tipT = 0, last = t0, txt = {};
+  const put = (id, v) => { if(txt[id] !== v){ txt[id] = v; $(id).textContent = v; } };
+  // перевод: заставка строится раньше, чем объявлен язык (LANG) — до этого момента текст остаётся русским
+  const tr = s => { try{ return T(s); }catch(_){ return s; } };
+  const showTip = () => { const tp = $("spTip"); tp.innerHTML = `<b>${esc(tr("Совет"))}</b>${esc(tr(SPL_TIPS[tipI % SPL_TIPS.length]))}`; };
+  showTip();
+  // без сервера (превью, локальная игра) — сразу в мир; профиль есть, мир молчит 6 с — входим, связь догонит
+  const target = () => {
+    if(typeof NET === "undefined" || !NET.on) return 1;
+    if(SPL.k < 1 && SPL.worldT && Date.now() - SPL.worldT > 6000 && SPL.stage !== "profile") return 1;
+    return SPL.k;
+  };
   function frame(now){
-    const t = (now - t0)/1000, W = cv.width = innerWidth*Math.min(2, devicePixelRatio || 1), H = cv.height = innerHeight*Math.min(2, devicePixelRatio || 1), k = W/innerWidth;
+    const t = (now - t0)/1000, dt = Math.min(0.1, (now - last)/1000); last = now;
+    const k = Math.min(2, devicePixelRatio || 1), w = innerWidth, h = innerHeight, CW = Math.round(w*k), CH = Math.round(h*k);
+    if(cv.width !== CW || cv.height !== CH){ cv.width = CW; cv.height = CH; }       // размер холста — только при изменении окна
     g.setTransform(k, 0, 0, k, 0, 0);
-    const w = innerWidth, h = innerHeight;
     // небо и дымка
     const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, "#07090D"); sky.addColorStop(.55, "#141018"); sky.addColorStop(1, "#1B0F0E");
     g.fillStyle = sky; g.fillRect(0, 0, w, h);
@@ -14387,31 +14457,47 @@ setTimeout(applyLayout, 400);
     beam.addColorStop(0, "rgba(224,60,40,0)"); beam.addColorStop(.5, `rgba(255,70,50,${.22 + Math.sin(t*2)*.05})`); beam.addColorStop(1, "rgba(224,60,40,0)");
     g.fillStyle = beam; g.fillRect(bx - 60, 0, 120, h*0.72);
     g.fillStyle = `rgba(255,120,90,${.8 + Math.sin(t*3)*.2})`; g.fillRect(bx - 1, 0, 2, h*0.72);
-    // силуэты заводских труб и башен
-    g.fillStyle = "#0B0D12";
+    // силуэты заводских труб и башен; дальний ряд медленно плывёт (параллакс)
     const base = h*0.72;
+    g.fillStyle = "#0A0B10";
+    for(let i = 0; i < 14; i++){ const x = ((i*0.083 + t*0.004) % 1.1 - 0.05)*w, hh = (0.1 + ((i*37) % 11)/60)*h; g.fillRect(x, base - hh, w*0.035, hh); }
+    g.fillStyle = "#0B0D12";
     [[.05, .22, .06], [.13, .34, .05], [.22, .18, .08], [.33, .27, .04], [.62, .3, .05], [.7, .2, .09], [.8, .36, .05], [.9, .24, .07]].forEach(([x, hh, ww]) => { g.fillRect(x*w, base - hh*h, ww*w, hh*h); g.fillRect(x*w + ww*w*.3, base - hh*h - 14, ww*w*.2, 14); });
-    g.fillRect(0, base, w, h - base);
+    // огни на трубах
+    for(const [x, hh, ww] of [[.13, .34, .05], [.8, .36, .05]]){ g.fillStyle = `rgba(255,90,60,${.35 + .35*Math.max(0, Math.sin(t*2.4 + x*9))})`; g.fillRect(x*w + ww*w*.4, base - hh*h - 18, 3, 3); }
+    g.fillStyle = "#0B0D12"; g.fillRect(0, base, w, h - base);
     // центральная башня-реактор
     g.fillStyle = "#0F1117"; g.beginPath(); g.moveTo(bx - 34, base); g.lineTo(bx - 12, base - h*0.36); g.lineTo(bx + 12, base - h*0.36); g.lineTo(bx + 34, base); g.fill();
     g.fillStyle = `rgba(255,80,60,${.7 + Math.sin(t*4)*.3})`; g.beginPath(); g.arc(bx, base - h*0.36 - 6, 5, 0, Math.PI*2); g.fill();
-    // мехи классов на переднем плане
-    const ps = Math.max(3, Math.round(w/95));
-    drawMech(g, w*0.2, h*0.86, {cls:"guard", fac:"aegis", eq:{weapon:3, armor:2, head:3}, aim:0.2, t, ps});
-    drawMech(g, w*0.8, h*0.86, {cls:"reaper", fac:"core", eq:{weapon:3, head:3}, aim:Math.PI - 0.2, t:t + 1, ps});
-    drawMech(g, w*0.36, h*0.78, {cls:"sniper", fac:"vex", eq:{weapon:2}, aim:0.1, t:t + 2, ps:Math.max(2, ps - 1)});
-    drawMech(g, w*0.64, h*0.78, {cls:"techno", fac:"vex", eq:{weapon:2}, aim:Math.PI - 0.1, t:t + 3, ps:Math.max(2, ps - 1)});
+    // мехи классов на переднем плане: размер по меньшей стороне, ширина композиции не больше 1,9 высоты
+    // (на 21:9 раньше мехи были выше экрана и закрывали логотип)
+    // на телефоне (портрет) мехи крупнее и выше — над полосой загрузки, а не под текстом
+    const port = h > w*1.2, ps = Math.max(2, Math.round(port ? Math.min(w/68, h/54) : Math.min(w/95, h/58))), cw = Math.min(w, h*1.9), X = f => w/2 + (f - 0.5)*cw;
+    const y1 = h*(port ? 0.64 : 0.86), y2 = h*(port ? 0.58 : 0.78);
+    drawMech(g, X(0.2), y1, {cls:"guard", fac:"aegis", eq:{weapon:3, armor:2, head:3}, aim:0.2, t, ps});
+    drawMech(g, X(0.8), y1, {cls:"reaper", fac:"core", eq:{weapon:3, head:3}, aim:Math.PI - 0.2, t:t + 1, ps});
+    drawMech(g, X(0.36), y2, {cls:"sniper", fac:"vex", eq:{weapon:2}, aim:0.1, t:t + 2, ps:Math.max(2, ps - 1)});
+    drawMech(g, X(0.64), y2, {cls:"techno", fac:"vex", eq:{weapon:2}, aim:Math.PI - 0.1, t:t + 3, ps:Math.max(2, ps - 1)});
     // искры, летящие вверх
-    for(const s of sparks){ s.y -= s.v*0.016; if(s.y < -0.02){ s.y = 1.02; s.x = Math.random(); }
+    for(const s of sparks){ s.y -= s.v*dt; if(s.y < -0.02){ s.y = 1.02; s.x = Math.random(); }
       g.globalAlpha = .5 + Math.sin(t*6 + s.x*20)*.4; g.fillStyle = s.h; g.fillRect(s.x*w + Math.sin(t + s.y*10)*6, s.y*h, s.s, s.s*2.4); }
     g.globalAlpha = 1;
     // виньетка
-    const vg = g.createRadialGradient(w/2, h*0.45, h*0.2, w/2, h*0.45, h*0.8); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.7)");
+    const vg = g.createRadialGradient(w/2, h*0.45, h*0.2, w/2, h*0.45, Math.max(w*0.6, h*0.8)); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.7)");
     g.fillStyle = vg; g.fillRect(0, 0, w, h);
-    // прогресс
-    prog += (target() - prog)*0.08; const pct = Math.min(100, Math.round(prog*100));
-    $("spFill").style.width = pct + "%"; $("spPct").textContent = pct + "%";
-    if(pct >= 99 && !done){ done = true; setTimeout(() => { el.classList.add("out"); setTimeout(() => { cancelAnimationFrame(raf); el.remove(); }, 600); }, 250); }
+    // затемнение под полосой, этапом и советом: текст читается поверх мехов
+    const bot = g.createLinearGradient(0, h*0.6, 0, h); bot.addColorStop(0, "rgba(5,6,9,0)"); bot.addColorStop(.55, "rgba(5,6,9,.62)"); bot.addColorStop(1, "rgba(5,6,9,.85)");
+    g.fillStyle = bot; g.fillRect(0, h*0.6, w, h*0.4);
+    // прогресс — по этапам, плавно догоняет; ошибка — отсчёт до повтора и кнопка
+    prog += (target() - prog)*Math.min(1, dt*6); const pct = Math.min(100, Math.floor(prog*100 + 0.001));
+    $("spFill").style.width = pct + "%"; put("spPct", pct + "%");
+    const err = SPL.err, eb = $("spErr");
+    if(err){ const sec = Math.max(0, Math.ceil(((err.until || 0) - Date.now())/1000));
+      put("spErrT", tr("Сервер не отвечает, повтор через {n} с…").replace("{n}", sec)); eb.classList.add("on"); put("spRun", tr("Нет связи с сервером")); }
+    else { eb.classList.remove("on"); put("spRun", tr(pct >= 100 ? "Вход в мир" : SPL_STAGE[SPL.stage] || "Запуск движка") + "…"); }
+    // совет меняется каждые 5 с (мягко гаснет и проявляется)
+    tipT += dt; if(tipT > 5){ tipT = 0; tipI++; const tp = $("spTip"); tp.classList.add("fade"); setTimeout(() => { showTip(); tp.classList.remove("fade"); }, 380); }
+    if(pct >= 100 && !done){ done = true; setTimeout(() => { el.classList.add("out"); setTimeout(() => { cancelAnimationFrame(raf); el.remove(); }, 600); }, 250); }
     raf = requestAnimationFrame(frame);
   }
   raf = requestAnimationFrame(frame);
@@ -16146,6 +16232,8 @@ Object.assign(I18N, {"Отличный бой! Вернись в ангар: п�
 Object.assign(I18N, {"Вступи в гильдию: общий чат, казна и бонусы уровня гильдии": ["Join a guild: shared chat, treasury and guild level bonuses", "Вступи в гільдію: спільний чат, скарбниця і бонуси рівня гільдії", "Únete a un gremio: chat común, tesoro y bonos de nivel del gremio", "Bir loncaya katıl: ortak sohbet, hazine ve lonca seviyesi bonusları", "Entre numa guilda: chat comum, tesouro e bônus de nível da guilda"]});
 Object.assign(I18N, {"ремкомплекта": ["repair kits", "ремкомплекти", "kits", "tamir kiti", "kits"], "ремкомплектов": ["repair kits", "ремкомплектів", "kits", "tamir kiti", "kits"]});
 Object.assign(I18N, {"Кому: @ник, id игрока или «me» для себя": ["To: @nick, player id or «me» for yourself", "Кому: @нік, id гравця або «me» для себе", "Para: @nick, id del jugador o «me» para ti", "Kime: @nick, oyuncu id'si ya da kendin için «me»", "Para: @nick, id do jogador ou «me» para você"]});
+// визуал боя 2.0 и экран загрузки: настройки графики, этапы загрузки, советы
+Object.assign(I18N, {"На компьютере: WASD — движение, Пробел — атака, 1–4 — умения, F — весь экран": ["On a computer: WASD — move, Space — attack, 1–4 — skills, F — full screen", "На комп'ютері: WASD — рух, Пробіл — атака, 1–4 — уміння, F — весь екран", "En el ordenador: WASD — moverse, Espacio — atacar, 1–4 — habilidades, F — pantalla completa", "Bilgisayarda: WASD — hareket, Boşluk — saldırı, 1–4 — yetenekler, F — tam ekran", "No computador: WASD — mover, Espaço — atacar, 1–4 — habilidades, F — tela cheia"], "Качество графики": ["Graphics quality", "Якість графіки", "Calidad gráfica", "Grafik kalitesi", "Qualidade gráfica"], "Низкое": ["Low", "Низька", "Baja", "Düşük", "Baixa"], "Среднее": ["Medium", "Середня", "Media", "Orta", "Média"], "Высокое": ["High", "Висока", "Alta", "Yüksek", "Alta"], "Ультра": ["Ultra", "Ультра", "Ultra", "Ultra", "Ultra"], "Низкое — для слабых телефонов: без свечения, холст в обычном разрешении. Ультра — полное разрешение экрана и больше частиц. Круги ударов и вспышки попаданий видны на любом качестве": ["Low is for weak phones: no glow, canvas at normal resolution. Ultra uses full screen resolution and more particles. Attack circles and hit flashes are visible at any quality", "Низька — для слабких телефонів: без світіння, полотно у звичайній роздільності. Ультра — повна роздільність екрана й більше частинок. Кола ударів і спалахи влучань видно за будь-якої якості", "Baja: para móviles modestos, sin brillos y lienzo a resolución normal. Ultra: resolución completa y más partículas. Los círculos de ataque y los destellos de impacto se ven en cualquier calidad", "Düşük — zayıf telefonlar için: parlama yok, tuval normal çözünürlükte. Ultra — tam ekran çözünürlüğü ve daha çok parçacık. Saldırı halkaları ve isabet parlamaları her kalitede görünür", "Baixa — para celulares fracos: sem brilho, tela em resolução normal. Ultra — resolução total e mais partículas. Círculos de ataque e clarões de acerto aparecem em qualquer qualidade"], "Тряска камеры": ["Camera shake", "Тряска камери", "Vibración de cámara", "Kamera sarsıntısı", "Tremor da câmera"], "Короткая тряска при критах, сильных ударах и ударах босса": ["A short shake on crits, heavy hits and boss slams", "Коротка тряска під час критів, сильних ударів і ударів боса", "Una breve sacudida con críticos, golpes fuertes y ataques del jefe", "Kritiklerde, ağır vuruşlarda ve boss darbelerinde kısa sarsıntı", "Um tremor curto em críticos, golpes fortes e ataques do chefe"], "Эффекты других игроков": ["Other players' effects", "Ефекти інших гравців", "Efectos de otros jugadores", "Diğer oyuncuların efektleri", "Efeitos de outros jogadores"], "Вспышки, лучи и числа урона чужих умений. Круги на земле и ауры видны всегда": ["Flashes, beams and damage numbers of other players' skills. Ground circles and auras are always shown", "Спалахи, промені й числа шкоди чужих умінь. Кола на землі й аури видно завжди", "Destellos, rayos y números de daño de habilidades ajenas. Los círculos en el suelo y las auras se ven siempre", "Başkalarının yeteneklerinin parlamaları, ışınları ve hasar sayıları. Yerdeki halkalar ve auralar her zaman görünür", "Clarões, raios e números de dano das habilidades alheias. Círculos no chão e auras sempre aparecem"], "«Макс» — сколько даёт монитор (120–144 Гц). 30 кадров бережёт батарею и снижает нагрев": ["«Max» follows your monitor (120–144 Hz). 30 FPS saves battery and reduces heat", "«Макс» — скільки дає монітор (120–144 Гц). 30 кадрів береже батарею й зменшує нагрівання", "«Máx.»: lo que dé el monitor (120–144 Hz). 30 FPS ahorran batería y reducen el calor", "«Maks» — monitörün verdiği kadar (120–144 Hz). 30 FPS pili korur ve ısınmayı azaltır", "«Máx» — o que o monitor permitir (120–144 Hz). 30 FPS poupa bateria e reduz o aquecimento"], "Запуск движка": ["Starting the engine", "Запуск рушія", "Iniciando el motor", "Motor başlatılıyor", "Iniciando o motor"], "Загрузка профиля": ["Loading your profile", "Завантаження профілю", "Cargando el perfil", "Profil yükleniyor", "Carregando o perfil"], "Подключение к миру": ["Connecting to the world", "Підключення до світу", "Conectando al mundo", "Dünyaya bağlanılıyor", "Conectando ao mundo"], "Вход в мир": ["Entering the world", "Вхід у світ", "Entrando al mundo", "Dünyaya giriliyor", "Entrando no mundo"], "Совет": ["Tip", "Порада", "Consejo", "İpucu", "Dica"], "Сервер не отвечает, повтор через {n} с…": ["The server is not responding, retrying in {n} s…", "Сервер не відповідає, повтор через {n} с…", "El servidor no responde, reintento en {n} s…", "Sunucu yanıt vermiyor, {n} sn içinde yeniden deneniyor…", "O servidor não responde, nova tentativa em {n} s…"], "Нет связи с сервером": ["No connection to the server", "Немає зв'язку з сервером", "Sin conexión con el servidor", "Sunucuyla bağlantı yok", "Sem conexão com o servidor"], "Повторить сейчас": ["Retry now", "Повторити зараз", "Reintentar ahora", "Şimdi tekrar dene", "Tentar agora"], "сборка игры": ["game build", "збірка гри", "versión del juego", "oyun sürümü", "build do jogo"], "Ставь в цель монстра кнопкой «ЦЕЛЬ» или клавишей Tab — робот сам подойдёт на дистанцию удара": ["Target a monster with the «TARGET» button or the Tab key — your robot walks into attack range by itself", "Бери монстра в ціль кнопкою «ЦІЛЬ» або клавішею Tab — робот сам підійде на дистанцію удару", "Fija un monstruo con el botón «OBJ.» o la tecla Tab: tu robot se acercará solo a distancia de ataque", "Bir canavarı «HEDEF» düğmesi veya Tab tuşuyla hedefle — robotun saldırı menziline kendisi yürür", "Mire um monstro com o botão «ALVO» ou a tecla Tab — o robô vai sozinho até o alcance do ataque"], "Красный круг на земле — сюда сейчас ударит босс. Выйди из круга, пока он наливается": ["A red circle on the ground is where the boss is about to strike. Step out while it fills up", "Червоне коло на землі — сюди зараз ударить бос. Вийди з кола, поки воно наливається", "Un círculo rojo en el suelo marca el próximo golpe del jefe. Sal de él mientras se llena", "Yerdeki kırmızı halka, bossun birazdan vuracağı yerdir. Halka dolarken dışına çık", "O círculo vermelho no chão é onde o chefe vai golpear. Saia dele enquanto ele enche"], "Сломанное снаряжение чинит Ремонтник в ангаре, а ремкомплект (клавиша R) спасает прямо в бою": ["The Mechanic in the hangar repairs gear, and a repair kit (R key) saves you right in battle", "Зламане спорядження лагодить Ремонтник в ангарі, а ремкомплект (клавіша R) рятує просто в бою", "El Mecánico del hangar repara el equipo, y el kit de reparación (tecla R) te salva en pleno combate", "Hangardaki Tamirci ekipmanı onarır, tamir kiti (R tuşu) ise seni savaşın ortasında kurtarır", "O Mecânico no hangar conserta o equipamento, e o kit de reparo (tecla R) salva você em pleno combate"], "Сфера заточки усиливает вещь. Титановая сфера при неудаче не ломает предмет": ["An enhancement sphere strengthens an item. A titanium sphere never breaks the item on failure", "Сфера заточування посилює річ. Титанова сфера в разі невдачі не ламає предмет", "Una esfera de mejora potencia el objeto. La esfera de titanio no lo rompe si falla", "Geliştirme küresi eşyayı güçlendirir. Titanyum küre başarısız olsa da eşyayı kırmaz", "A esfera de aprimoramento fortalece o item. A esfera de titânio não quebra o item ao falhar"], "В гильдии общий чат, казна и бонус опыта для всех участников": ["A guild gives you a shared chat, a treasury and an XP bonus for every member", "У гільдії спільний чат, скарбниця й бонус досвіду для всіх учасників", "Una hermandad da chat común, tesoro y bonificación de experiencia para todos", "Lonca ortak sohbet, hazine ve tüm üyelere deneyim bonusu sağlar", "A guilda tem chat comum, tesouro e bônus de experiência para todos os membros"], "Самоцветы и Монету удачи сдавай в Кодекс — за наборы дают постоянные бонусы": ["Hand gems and the Lucky Coin to the Codex — completed sets give permanent bonuses", "Самоцвіти й Монету удачі здавай у Кодекс — за набори дають постійні бонуси", "Entrega gemas y la Moneda de la suerte al Códice: los conjuntos dan bonos permanentes", "Değerli taşları ve Şans Parasını Kodeks'e teslim et — setler kalıcı bonus verir", "Entregue gemas e a Moeda da Sorte ao Códice — os conjuntos dão bônus permanentes"], "Качество графики, тряску камеры и частоту кадров можно настроить: Профиль → Настройки": ["Graphics quality, camera shake and frame rate are in Profile → Settings", "Якість графіки, тряску камери й частоту кадрів можна налаштувати: Профіль → Налаштування", "La calidad gráfica, la vibración de cámara y los FPS se ajustan en Perfil → Ajustes", "Grafik kalitesi, kamera sarsıntısı ve kare hızı: Profil → Ayarlar", "Qualidade gráfica, tremor da câmera e FPS ficam em Perfil → Configurações"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.
@@ -18787,6 +18875,428 @@ renderSkillButtons();
     return r;
   };
 }
+
+// ===================== ВИЗУАЛ БОЯ 2.0: КАЧЕСТВО ГРАФИКИ, ЧАСТИЦЫ, ПОПАДАНИЯ, ГИБЕЛЬ, ТРЯСКА =====================
+// Всё здесь — только картинка: урон, скорость, дальности и проверки сервера не меняются.
+// * Качество графики (Профиль → Настройки): Низкое / Среднее / Высокое / Ультра. Низкое = прежняя «Оптимизация».
+//   От уровня зависят разрешение холста, пятна света на земле, свечение спрайтов, сколько частиц живёт одновременно.
+//   Важное для боя (круги ударов боссов, вспышка попадания, красный край экрана при уроне) видно на любом уровне.
+// * Частицы — один пул на массивах (без мусора в памяти): искры, обломки с отскоком от земли, дым и пыль, угли, вспышки.
+//   Пул ограничен по качеству; переполнен — новые частицы просто не рождаются (сначала гаснут дым и пыль).
+// * Монстры: удар отбрасывает спрайт на пару пикселей и сжимает его, вспышка — белым силуэтом (раньше — белый круг);
+//   в покое корпус «дышит»; после возрождения монстр проявляется из света; гибель — вспышка, оседание, обломки, дым и
+//   след гари на земле (раньше монстр просто исчезал). Главари — крупный взрыв в два этапа и тряска камеры.
+// * Роботы: пыль из-под ног на каждом шаге и при резкой смене направления, отдача при попадании, искры и дым при
+//   прочности ниже 30%, взрыв при гибели (и у других пилотов), луч телепорта при входе в локацию.
+// * Камера: короткая тряска при критах, сильных ударах по роботу, ударе скипетра босса и гибели главаря
+//   (можно выключить). Числа урона «выпрыгивают», крит — крупнее и золотой.
+const GQ_NAMES = ["Низкое", "Среднее", "Высокое", "Ультра"];
+const GQ_PARTS = [160, 420, 800, 1400];               // сколько частиц живёт одновременно
+const GQ_RATE = [0.45, 0.75, 1, 1.35];                 // множитель количества частиц во вспышках
+function gq(){ const s = S.settings || {}; if(s.lowfx) return 0; const v = +s.gq; return v >= 0 && v <= 3 ? Math.round(v) : 2; }
+// пятна света на земле и «дыхание» лавы — от среднего качества выключены
+function gfxLight(){ return GFX.fx && gq() >= 2; }
+// потолок частоты кадров: 30 / 60 / 0 (без ограничения — сколько даёт монитор)
+function fpsCap(){ const s = S.settings || {}; if(s.fps60 === false) return 30; const v = +s.fpsMax; return v === 30 || v === 60 ? v : 0; }
+
+const FX2 = {clk:0, trauma:0, hurt:0, warpT:-9, corpses:[], marks:[], rings:[], later:[], slamF:0, lastDt:0.016,
+  sprCache:new Map(), tint:new WeakMap(), redVig:null, redKey:""};
+FX2.shakeOn = () => !(S.settings && S.settings.shake === false);
+FX2.othOn = () => !(S.settings && S.settings.othFx === false);
+FX2.addShake = v => { if(FX2.shakeOn()) FX2.trauma = Math.min(1, FX2.trauma + v); };
+
+// ---- пул частиц ----
+// kind: 1 — искра (светится, след по скорости), 2 — обломок (падает и отскакивает от земли), 3 — дым/пыль (растёт, тает),
+// 4 — уголёк (поднимается, мерцает), 5 — вспышка (мягкое свечение)
+const FXP = (() => {
+  const N = 1400;
+  const x = new Float32Array(N), y = new Float32Array(N), z = new Float32Array(N), vx = new Float32Array(N), vy = new Float32Array(N), vz = new Float32Array(N);
+  const life = new Float32Array(N), max = new Float32Array(N), size = new Float32Array(N), kind = new Uint8Array(N), col = new Array(N);
+  let n = 0;
+  function add(k, X, Y, Z, VX, VY, VZ, L, SZ, C){
+    const cap = GQ_PARTS[gq()];
+    // переполнено: дым и пыль первыми уступают место (искры и обломки важнее для «отдачи» удара)
+    if(n >= cap){ if(k === 3) return; let j = -1; for(let i = 0; i < n; i++) if(kind[i] === 3){ j = i; break; } if(j < 0) return; kill(j); }
+    const i = n++;
+    x[i] = X; y[i] = Y; z[i] = Z; vx[i] = VX; vy[i] = VY; vz[i] = VZ; life[i] = max[i] = L; size[i] = SZ; kind[i] = k; col[i] = C;
+  }
+  function kill(i){ n--; if(i !== n){ x[i] = x[n]; y[i] = y[n]; z[i] = z[n]; vx[i] = vx[n]; vy[i] = vy[n]; vz[i] = vz[n]; life[i] = life[n]; max[i] = max[n]; size[i] = size[n]; kind[i] = kind[n]; col[i] = col[n]; } col[n] = null; }
+  function step(dt){
+    for(let i = n - 1; i >= 0; i--){
+      life[i] -= dt; if(life[i] <= 0){ kill(i); continue; }
+      const k = kind[i];
+      if(k === 1){ const d = Math.exp(-dt*5); vx[i] *= d; vy[i] *= d; vz[i] -= 260*dt; }
+      else if(k === 2){ vz[i] -= 520*dt; if(z[i] <= 0 && vz[i] < 0){ z[i] = 0; vz[i] = -vz[i]*0.35; vx[i] *= 0.55; vy[i] *= 0.55; if(vz[i] < 20) vz[i] = 0; } }
+      else if(k === 3){ const d = Math.exp(-dt*2.2); vx[i] *= d; vy[i] *= d; }
+      else if(k === 4){ vx[i] += Math.sin((life[i] + i)*9)*30*dt; }
+      x[i] += vx[i]*dt; y[i] += vy[i]*dt; z[i] = Math.max(0, z[i] + vz[i]*dt);
+    }
+  }
+  function draw(layer, cx, cy){
+    if(!n) return;
+    const x0 = cx - 40, x1 = cx + vw + 40, y0 = cy - 60, y1 = cy + vh + 60;
+    if(layer === 0){                                                    // обломки и пыль у земли — под роботами
+      for(let i = 0; i < n; i++){ if(kind[i] !== 2 || x[i] < x0 || x[i] > x1 || y[i] < y0 || y[i] > y1) continue;
+        const k = life[i]/max[i]; ctx.globalAlpha = Math.min(1, k*3); ctx.fillStyle = col[i];
+        const s = size[i]; ctx.fillRect(Math.round(x[i] - s/2), Math.round(y[i] - z[i] - s/2), s, s); }
+      ctx.globalAlpha = 1; return;
+    }
+    // дым — обычное смешивание
+    for(let i = 0; i < n; i++){ if(kind[i] !== 3 || x[i] < x0 || x[i] > x1 || y[i] < y0 || y[i] > y1) continue;
+      const k = life[i]/max[i], s = size[i]*(1.9 - k*0.9), img = fxSoft(col[i]);
+      ctx.globalAlpha = Math.min(1, k*1.4)*0.42; ctx.drawImage(img, x[i] - s, y[i] - z[i] - s, s*2, s*2); }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "lighter";
+    for(let i = 0; i < n; i++){ const kd = kind[i]; if(kd === 2 || kd === 3 || x[i] < x0 || x[i] > x1 || y[i] < y0 || y[i] > y1) continue;
+      const k = life[i]/max[i], sy = y[i] - z[i];
+      if(kd === 5){ const s = size[i]*(0.6 + (1 - k)*0.6); ctx.globalAlpha = k*k; ctx.drawImage(fxGlow(col[i]), x[i] - s, sy - s, s*2, s*2); continue; }
+      ctx.globalAlpha = kd === 4 ? k*(0.6 + 0.4*Math.sin(life[i]*40 + i)) : Math.min(1, k*1.6);
+      ctx.strokeStyle = col[i]; ctx.lineWidth = size[i];
+      const tx = vx[i]*0.03, ty = (vy[i] - vz[i])*0.03;                 // след искры — по её скорости
+      ctx.beginPath(); ctx.moveTo(x[i] - tx, sy - ty); ctx.lineTo(x[i] + 0.5, sy + 0.5); ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  }
+  return {add, step, draw, count:() => n, clear:() => { for(let i = 0; i < n; i++) col[i] = null; n = 0; }};
+})();
+// мягкие круги для дыма и свечения: рисуются один раз на цвет и дальше только копируются
+function fxSprite(kind, c){
+  const key = kind + c; let s = FX2.sprCache.get(key); if(s) return s;
+  s = document.createElement("canvas"); s.width = s.height = 64; const g = s.getContext("2d"), r = vfxRGB(c) || [200, 200, 200];
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  if(kind === "g"){ gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(.25, `rgba(${r},.85)`); gr.addColorStop(1, `rgba(${r},0)`); }
+  else { gr.addColorStop(0, `rgba(${r},1)`); gr.addColorStop(.6, `rgba(${r},.55)`); gr.addColorStop(1, `rgba(${r},0)`); }
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  FX2.sprCache.set(key, s); if(FX2.sprCache.size > 48) FX2.sprCache.delete(FX2.sprCache.keys().next().value);
+  return s;
+}
+const fxGlow = c => fxSprite("g", c), fxSoft = c => fxSprite("s", c);
+// белый и чёрный силуэт спрайта (вспышка удара, обугливание при гибели)
+function fxTint(img, which){
+  let m = FX2.tint.get(img); if(!m){ m = {}; FX2.tint.set(img, m); }
+  if(m[which]) return m[which];
+  const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; const g = c.getContext("2d");
+  g.drawImage(img, 0, 0); g.globalCompositeOperation = "source-in"; g.fillStyle = which === "w" ? "#FFFFFF" : "#120C0A"; g.fillRect(0, 0, c.width, c.height);
+  return (m[which] = c);
+}
+const fxN = n => Math.max(1, Math.round(n*GQ_RATE[gq()]));
+const fxRnd = (a, b) => a + Math.random()*(b - a);
+
+// ---- готовые эффекты ----
+// искры попадания: летят от удара назад и вбок (a — направление удара)
+function fxSparks(x, y, a, c, n, spd){
+  for(let i = 0, m = fxN(n); i < m; i++){ const b = a + fxRnd(-0.9, 0.9), v = spd*fxRnd(0.4, 1);
+    FXP.add(1, x, y, fxRnd(10, 20), Math.cos(b)*v, Math.sin(b)*v*0.6, fxRnd(40, 160), fxRnd(0.18, 0.4), fxRnd(1, 2), Math.random() < .35 ? "#FFFFFF" : c); }
+}
+function fxDebris(x, y, n, cols, spd){
+  for(let i = 0, m = fxN(n); i < m; i++){ const b = Math.random()*Math.PI*2, v = spd*fxRnd(0.3, 1);
+    FXP.add(2, x + fxRnd(-6, 6), y + fxRnd(-3, 3), fxRnd(6, 18), Math.cos(b)*v, Math.sin(b)*v*0.55, fxRnd(120, 260), fxRnd(1.2, 2.4), Math.random() < .3 ? 3 : 2, cols[i % cols.length]); }
+}
+function fxSmoke(x, y, n, c, r, rise){
+  if(gq() === 0) n = Math.ceil(n/2);
+  for(let i = 0; i < n; i++){ const b = Math.random()*Math.PI*2, v = fxRnd(6, 26);
+    FXP.add(3, x + fxRnd(-r, r)*0.5, y + fxRnd(-r, r)*0.25, fxRnd(4, 16), Math.cos(b)*v, Math.sin(b)*v*0.5, rise ?? fxRnd(10, 28), fxRnd(0.7, 1.4), r*fxRnd(0.6, 1), c || "#3A3633"); }
+}
+function fxFlash(x, y, z, c, r, life){ FXP.add(5, x, y, z, 0, 0, 0, life || 0.22, r, c); }
+function fxRing(x, y, r, c, life, w){ if(gq() === 0 && FX2.rings.length > 8) return; FX2.rings.push({x, y, r, c, t0:FX2.clk, life:life || 0.4, w:w || 3}); if(FX2.rings.length > 30) FX2.rings.shift(); }
+function fxMark(x, y, r){ FX2.marks.push({x, y, r, t0:FX2.clk}); if(FX2.marks.length > (gq() === 0 ? 12 : 40)) FX2.marks.shift(); }
+// взрыв техники: вспышка, искры во все стороны, обломки корпуса и дым; big — главарь (true) или робот ("bot")
+function fxExplode(x, y, c, big, cols){
+  const B = big === true ? 1 : 0, sc = big === true ? 2.2 : big ? 1.5 : 1;
+  fxFlash(x, y, 14, "#FFB45A", 26*sc, 0.26); fxFlash(x, y, 14, c || "#FFE08A", 14*sc, 0.16);
+  for(let i = 0, m = fxN(big ? 26 : 12); i < m; i++){ const b = Math.random()*Math.PI*2, v = fxRnd(90, 240)*sc*0.8;
+    FXP.add(1, x, y, fxRnd(8, 22), Math.cos(b)*v, Math.sin(b)*v*0.6, fxRnd(60, 220), fxRnd(0.25, 0.55), fxRnd(1, 2.2), Math.random() < .5 ? "#FFD27A" : (c || "#FF8A4A")); }
+  fxDebris(x, y, big ? 18 : 7, cols || ["#5A646E", "#8A96A3", "#3A4450", c || "#B8573A"], 110*sc);
+  fxSmoke(x, y - 2, big ? 9 : 4, "#2E2A28", 12*sc);
+  for(let i = 0, m = fxN(big ? 10 : 4); i < m; i++) FXP.add(4, x + fxRnd(-8, 8)*sc, y + fxRnd(-4, 4), fxRnd(6, 20), fxRnd(-20, 20), fxRnd(-10, 10), fxRnd(30, 70), fxRnd(0.6, 1.3), 1.5, "#FF9A4A");
+  fxRing(x, y, 46*sc*(B ? 1.2 : 1), c || "#FFB45A", B ? 0.55 : 0.35, B ? 5 : 3);
+  fxMark(x, y, 14*sc);
+  if(B) FX2.later.push({at:FX2.clk + 0.22, fn:() => { fxFlash(x + fxRnd(-20, 20), y + fxRnd(-10, 10), 20, "#FFE08A", 40, 0.3); fxDebris(x, y, 10, ["#5A646E", "#FFB45A"], 160); }});
+}
+// пыль из-под ног: цвет — от земли локации
+function fxDustCol(){ const L = LOCS[locKey]; return (L && (L.rock || L.ground2)) || "#4A5561"; }
+function fxDust(x, y, n, spread){
+  const c = fxDustCol();
+  for(let i = 0; i < n; i++){ const b = fxRnd(-Math.PI, Math.PI); FXP.add(3, x + fxRnd(-spread, spread), y + fxRnd(-2, 2), 1, Math.cos(b)*fxRnd(6, 22), Math.sin(b)*fxRnd(3, 10), fxRnd(4, 12), fxRnd(0.35, 0.6), fxRnd(4, 7), c); }
+}
+
+// ---- монстры: вид, реакция на удар, дыхание, появление ----
+function fxMobSprite(e, k, t){
+  const kind = k.base || e.type;
+  const moving = e.chase || Math.hypot((e.tx || e.x) - e.x, (e.ty || e.y) - e.y) > 6;
+  let f;
+  if(kind === "rogue_drone") f = Math.floor(t*14) % 2;
+  else if(kind === "sentry_bot") f = e.cd > 1.15 ? 2 : Math.floor(t*2) % 2;
+  else if(kind === "scrap_crawler") f = moving ? Math.floor(t*10) % 2 : 0;
+  else f = moving ? Math.floor(t*7) % 4 : 1;
+  const sec = ((Math.round((e.ang || 0)/(Math.PI/4)) % 8) + 8) % 8;
+  const [view, dir] = [["e", 1], ["se", 1], ["s", 1], ["se", -1], ["e", -1], ["ne", -1], ["n", 1], ["ne", 1]][sec];
+  const dps = Math.max(1, Math.round(MOB_PS*dpr));
+  return {img:epxCanvas(kind, k.color || "#E0694A", f, dps, view), dir, sz:EPX*dps/dpr, air:kind === "rogue_drone", f, kind};
+}
+drawEnemyPx = function(e, k, t){
+  const s = fxMobSprite(e, k, t), clk = FX2.clk, sz = s.sz;
+  const hk = e._hitT ? Math.max(0, 1 - (clk - e._hitT)/0.16) : 0;                 // удар: 0,16 с отлёта и сжатия
+  const ha = e._hitA || 0, kx = hk*Math.cos(ha)*4, ky = hk*Math.sin(ha)*2.5;
+  const ph = ((e.idx || 0)*1.7 + (e.hx || 0)*0.013) % 6.28;
+  const br = s.air ? 0 : Math.sin(t*2.6 + ph)*(e.moving ? 0.012 : 0.03);           // дыхание корпуса
+  const sp = e._spT ? Math.min(1, (clk - e._spT)/0.45) : 1;                        // проявление после возрождения
+  const lunge = e.lunge > 0 ? 3 : 0;
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  ctx.translate(kx, ky + sz/2 - 3);                                                // опора — низ спрайта: дыхание и сжатие не «отрывают» ноги
+  ctx.scale(s.dir*(1 + hk*0.12), 1 - hk*0.1 + br);
+  if(sp < 1) ctx.globalAlpha = sp;
+  ctx.drawImage(s.img, -sz/2 + lunge, -sz, sz, sz);
+  const fl = Math.max(e.flash > 0 ? Math.min(1, e.flash/0.12)*0.85 : 0, sp < 1 ? 1 - sp : 0);
+  if(fl > 0){ ctx.globalAlpha = fl; ctx.drawImage(fxTint(s.img, "w"), -sz/2 + lunge, -sz, sz, sz); }
+  ctx.restore();
+};
+// вид гибели: сохраняем спрайт и проигрываем вспышку, оседание и обугливание; потом — след гари
+const fxCustomBoss = k => !!(k.throneBoss || k.coopBoss);
+function fxMobDeath(e){
+  const k = NPCS[e.type]; if(!k) return;
+  const big = !!(k.boss || fxCustomBoss(k) || k.wboss), sc = k.boss ? BOSS_SCALE : 1, rv = k.r*MOB_K*sc;
+  const y = fxCustomBoss(k) ? e.y + 10 : e.y;
+  if(!fxCustomBoss(k)){
+    try{ const s = fxMobSprite(e, k, FX2.clk); FX2.corpses.push({x:e.x, y:e.y, img:s.img, sz:s.sz, dir:s.dir, sc, air:s.air, t0:FX2.clk, dur:big ? 1.3 : 0.75}); }catch(_){}
+    if(FX2.corpses.length > 40) FX2.corpses.shift();
+  }
+  fxExplode(e.x, y - rv*0.4, k.color || "#E0694A", big, ["#5A646E", "#8A96A3", "#3A4450", k.color || "#B8573A"]);
+  if(big){
+    const d = p ? Math.hypot(e.x - p.x, e.y - p.y) : 999;
+    FX2.addShake(Math.max(0.2, 0.65 - d/1400));
+    if(fxCustomBoss(k)) for(let i = 0; i < 3; i++) FX2.later.push({at:FX2.clk + 0.15 + i*0.18, fn:() => fxExplode(e.x + fxRnd(-60, 60), y - fxRnd(40, 140), "#FFB45A", true)});
+  }
+}
+function fxMobSpawn(e){
+  const k = NPCS[e.type]; if(!k || fxCustomBoss(k)) return;
+  e._spT = FX2.clk;
+  const r = k.r*MOB_K*(k.boss ? BOSS_SCALE : 1);
+  fxRing(e.x, e.y + r*0.4, r + 10, "#5FD4E8", 0.45, 2);
+  for(let i = 0, m = fxN(5); i < m; i++) FXP.add(4, e.x + fxRnd(-r, r), e.y + fxRnd(-4, 4), fxRnd(0, 6), 0, 0, fxRnd(40, 80), fxRnd(0.4, 0.8), 1.5, "#8FE8FF");
+}
+// гибель, возрождение, пыль, дым — по изменениям состояния, раз в кадр
+function fxScan(dt){
+  const cx = window.camX || 0, cy = window.camY || 0, onScr = (x, y, m) => x > cx - m && x < cx + vw + m && y > cy - m && y < cy + vh + m;
+  for(const e of enemies){
+    const d = !!e.dead;
+    if(e._fxd === false && d && onScr(e.x, e.y, 120)) fxMobDeath(e);
+    else if(e._fxd === true && !d && onScr(e.x, e.y, 60)) fxMobSpawn(e);
+    e._fxd = d;
+    // тяжёлые: шаг босса поднимает пыль
+    if(!d && e.moving && gq() >= 1){ const k = NPCS[e.type]; if(k && (k.boss || k.base === "war_walker" || e.type === "war_walker") && onScr(e.x, e.y, 40)){
+      const fr = Math.floor(FX2.clk*7); if(e._stF !== fr && fr % 2 === 0){ const r = k.r*MOB_K*(k.boss ? BOSS_SCALE : 1); fxDust(e.x + fxRnd(-r, r)*0.5, e.y + r*0.45, k.boss ? 3 : 1, r*0.3); if(k.boss && p && Math.hypot(e.x - p.x, e.y - p.y) < 260) FX2.addShake(0.04); } e._stF = fr; } }
+  }
+  // свой робот: гибель, пыль шагов и заносов, дым при малой прочности
+  if(p){
+    if(p._fxd === false && p.dead){ fxExplode(p.x, p.y - 14, "#FFB45A", "bot"); FX2.addShake(0.5); FX2.hurt = 1; }
+    p._fxd = !!p.dead;
+    if(!p.dead){
+      const fr = Math.floor(p.wp || 0);
+      if(p.ws > MOVE.walkMin && p._stF !== undefined && fr !== p._stF && fr % 2 === 0) fxDust(p.x + fxRnd(-4, 4), p.y + 1, gq() >= 2 ? 2 : 1, 4);
+      p._stF = fr;
+      const sp = Math.hypot(p.vx || 0, p.vy || 0), va = Math.atan2(p.vy || 0, p.vx || 0);
+      if(sp > 60 && p._va !== undefined){ const dd = Math.abs(((va - p._va + Math.PI*3) % (Math.PI*2)) - Math.PI); if(dd > 2) fxDust(p.x, p.y + 1, 4, 7); }
+      p._va = sp > 30 ? va : p._va;
+      const st = stat(), hp = S.hp/Math.max(1, st.maxhp);
+      if(hp < 0.3 && (p._smT = (p._smT || 0) - dt) <= 0){ p._smT = 0.14 + hp*0.6;
+        if(gq() >= 1) fxSmoke(p.x + fxRnd(-5, 5), p.y - 2, 1, "#6A625C", 6, 34);
+        if(Math.random() < 0.45) fxSparks(p.x + fxRnd(-6, 6), p.y - 4, -Math.PI/2, "#FFB45A", 2, 80); }
+    }
+  }
+  // другие пилоты: гибель (взрыв), пыль шагов и дым — только рядом с экраном
+  if(typeof NET !== "undefined" && NET.others.size){
+    const q = gq(); let left = q >= 2 ? 24 : 8;
+    for(const o of NET.others.values()){
+      const vis = onScr(o.rx, o.ry, 80);
+      if(o._fxd === false && o.dead && vis){ if(q) fxExplode(o.rx, o.ry - 14, "#FFB45A", "bot"); else { fxFlash(o.rx, o.ry - 14, 14, "#FFB45A", 30, 0.25); fxSparks(o.rx, o.ry - 14, -Math.PI/2, "#FFD27A", 8, 180); } }
+      o._fxd = !!o.dead;
+      if(o.dead || !vis || left <= 0 || q === 0) continue;
+      left--;
+      const fr = Math.floor(o.wp || 0);
+      if(o.ws > MOVE.walkMin && o._stF !== undefined && fr !== o._stF && fr % 2 === 0) fxDust(o.rx, o.ry + 1, 1, 4);
+      o._stF = fr;
+      if(+o.mhp > 0 && +o.hp/+o.mhp < 0.3 && !o.sth && (o._smT = (o._smT || 0) - dt) <= 0){ o._smT = 0.3; fxSmoke(o.rx + fxRnd(-5, 5), o.ry - 2, 1, "#6A625C", 6, 34); }
+    }
+  }
+  // удар скипетра Железного Наместника: ударная волна, пыль по кругу, тряска
+  if(typeof WT !== "undefined" && WT && WT.wave){
+    const W0 = WT.wave, f = W0.flash > 0 ? 1 : 0;
+    if(f && !FX2.slamF && onScr(W0.x, W0.y, W0.R)){
+      fxRing(W0.x, W0.y, W0.R*1.15, "#FFE08A", 0.5, 6);
+      for(let i = 0, m = gq() >= 2 ? 22 : 10; i < m; i++){ const a = i/m*Math.PI*2; fxDust(W0.x + Math.cos(a)*W0.R*0.9, W0.y + Math.sin(a)*W0.R*0.54, 1, 6); }
+      fxDebris(W0.x, W0.y, 12, ["#5A4636", "#8A7A6A", "#F2C14B"], 200);
+      const d = p ? Math.hypot(W0.x - p.x, W0.y - p.y) : 999; FX2.addShake(Math.max(0.15, 0.6 - d/1200));
+    }
+    FX2.slamF = f;
+  }
+}
+
+// ---- обёртки: попадание по монстру, урон по роботу, вход в локацию, отдача робота ----
+{ const _hitFx = hitEnemy;
+  hitEnemy = function(e, dmg, kind){
+    const alive = e && !e.dead, r = _hitFx(e, dmg, kind);
+    if(alive && p){
+      const a = Math.atan2(e.y - p.y, e.x - p.x), crit = kind === "crit", C = typeof clsOf === "function" && clsOf(S.cls);
+      e._hitT = FX2.clk; e._hitA = a;
+      const k = NPCS[e.type], rv = k ? k.r*MOB_K*(k.boss ? BOSS_SCALE : 1) : 12;
+      const hx = e.x - Math.cos(a)*rv*0.5, hy = e.y - rv*0.35;
+      const melee = kind === "melee" || kind === "strike-m" || (crit && classParams().melee);
+      const c = crit ? "#F2C14B" : melee ? "#FFD27A" : ((C && C.color) || "#5FD4E8");
+      if(kind !== "aoe" || Math.random() < 0.5) fxSparks(hx, hy, a, c, crit ? 10 : melee ? 6 : 4, crit ? 230 : 170);
+      if(melee && Math.random() < 0.6) fxDebris(hx, hy, 2, ["#8A96A3", k && k.color || "#B8573A"], 70);
+      if(crit){ fxFlash(hx, hy, 10, "#F2C14B", 22, 0.18); FX2.addShake(0.16); }
+      else if(kind !== "aoe") fxFlash(hx, hy, 10, c, 12, 0.12);
+    }
+    return r;
+  }; }
+{ const _hurtFx = hurtPlayer;
+  hurtPlayer = function(dmg, by, src){
+    const hp0 = S.hp, r = _hurtFx(dmg, by, src);
+    if(p && S.hp < hp0){
+      const st = stat(), fr = (hp0 - S.hp)/Math.max(1, st.maxhp);
+      const a = src && isFinite(src.x) ? Math.atan2(p.y - src.y, p.x - src.x) : Math.random()*Math.PI*2;
+      p._hurtT = FX2.clk; p._hurtA = a;
+      FX2.hurt = Math.min(1, Math.max(FX2.hurt, 0.25 + fr*4));
+      if(fr > 0.05) FX2.addShake(Math.min(0.45, fr*2.2));
+      fxSparks(p.x - Math.cos(a)*6, p.y - 16, a, "#FFB45A", fr > 0.08 ? 7 : 4, 160);
+    }
+    return r;
+  }; }
+{ const _trFx = travel;
+  travel = function(key){ const r = _trFx(key); FX2.warpT = FX2.clk; FXP.clear(); FX2.corpses.length = FX2.marks.length = FX2.rings.length = 0; return r; }; }
+{ const _dbFx = drawBot;
+  drawBot = function(x, y, ang, aim, t, moving, flash){
+    const k = p && p._hurtT ? Math.max(0, 1 - (FX2.clk - p._hurtT)/0.14) : 0;
+    if(k > 0){ x += Math.cos(p._hurtA)*3*k; y += Math.sin(p._hurtA)*2*k; }
+    return _dbFx(x, y, ang, aim, t, moving, flash);
+  }; }
+// чужие умения: при выключенных «Эффектах других игроков» — без вспышек, лучей и частиц (ауры и круги на земле остаются)
+{ const _sfxApplyFx = sfxApply;
+  sfxApply = function(d, late){ if(!FX2.othOn() && d) d = {...d, f:[], b:[], x:[]}; return _sfxApplyFx(d, late); }; }
+
+// ---- слои отрисовки: вызываются из draw() ----
+// под монстрами и роботами: следы гари, ударные волны на земле, оседающие корпуса, обломки
+FX2.under = function(t, dt, cx, cy){
+  const clk = FX2.clk;
+  for(let i = FX2.later.length - 1; i >= 0; i--) if(FX2.later[i].at <= clk){ const L = FX2.later.splice(i, 1)[0]; try{ L.fn(); }catch(_){} }
+  fxScan(dt);
+  FXP.step(dt);
+  if(FX2.marks.length){
+    FX2.marks = FX2.marks.filter(m => clk - m.t0 < 8);
+    for(const m of FX2.marks){ const a = Math.min(1, 1.2 - (clk - m.t0)/8)*0.45; ctx.globalAlpha = a; ctx.fillStyle = "#0E0B09";
+      ctx.beginPath(); ctx.ellipse(m.x, m.y + 2, m.r, m.r*0.45, 0, 0, Math.PI*2); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  if(FX2.rings.length){
+    FX2.rings = FX2.rings.filter(r => clk - r.t0 < r.life);
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    for(const r of FX2.rings){ const u = (clk - r.t0)/r.life, e = 1 - Math.pow(1 - u, 3), R = Math.max(1, r.r*(0.25 + 0.75*e));
+      ctx.globalAlpha = (1 - u)*0.85; ctx.strokeStyle = r.c; ctx.lineWidth = r.w*(1 - u) + 1;
+      ctx.beginPath(); ctx.ellipse(r.x, r.y, R, R*0.55, 0, 0, Math.PI*2); ctx.stroke(); }
+    ctx.restore();
+  }
+  if(FX2.corpses.length){
+    FX2.corpses = FX2.corpses.filter(c => clk - c.t0 < c.dur);
+    ctx.save(); ctx.imageSmoothingEnabled = false;
+    for(const c of FX2.corpses){
+      const age = clk - c.t0, u = age/c.dur, ez = 1 - Math.pow(1 - Math.min(1, u*1.6), 3), sz = c.sz;
+      ctx.save(); ctx.translate(c.x, c.y + (c.air ? 14*u*u : 0)); ctx.scale(c.sc, c.sc);
+      ctx.translate(0, sz/2 - 3);
+      if(c.air) ctx.rotate(u*0.9*c.dir);
+      ctx.scale(c.dir*(1 + 0.15*ez), c.air ? 1 : 1 - 0.45*ez);
+      const a = u < 0.55 ? 1 : Math.max(0, 1 - (u - 0.55)/0.45);
+      ctx.globalAlpha = a; ctx.drawImage(c.img, -sz/2, -sz, sz, sz);
+      ctx.globalAlpha = a*Math.min(0.7, u*1.8); ctx.drawImage(fxTint(c.img, "b"), -sz/2, -sz, sz, sz);
+      const fl = Math.max(0, 1 - age/0.1); if(fl > 0){ ctx.globalAlpha = fl; ctx.drawImage(fxTint(c.img, "w"), -sz/2, -sz, sz, sz); }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+  FXP.draw(0, cx, cy);
+};
+// над всеми: искры, угли, дым, вспышки; луч телепорта у своего робота
+FX2.over = function(t, cx, cy){
+  FXP.draw(1, cx, cy);
+  const w = FX2.clk - FX2.warpT;
+  if(p && !p.dead && w >= 0 && w < 0.7){
+    const k = 1 - w/0.7, x = p.x, y = p.y;
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    const g = ctx.createLinearGradient(x - 14, 0, x + 14, 0); g.addColorStop(0, "rgba(95,212,232,0)"); g.addColorStop(.5, `rgba(180,245,255,${0.75*k})`); g.addColorStop(1, "rgba(95,212,232,0)");
+    ctx.fillStyle = g; ctx.fillRect(x - 14, y - 130*Math.min(1, w*6), 28, 130*Math.min(1, w*6) + 2);
+    ctx.globalAlpha = k; ctx.strokeStyle = "#8FE8FF"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(x, y + 1, 10 + 30*(1 - k), 4 + 12*(1 - k), 0, 0, Math.PI*2); ctx.stroke();
+    ctx.restore();
+    if(w < FX2.lastDt*1.5) for(let i = 0; i < fxN(10); i++) FXP.add(4, x + fxRnd(-10, 10), y + fxRnd(-3, 3), fxRnd(0, 30), 0, 0, fxRnd(50, 110), fxRnd(0.4, 0.8), 1.5, "#B4F5FF");
+  }
+};
+// сдвиг камеры от тряски (в пикселях экрана); затухает за ~0,5 с
+FX2.shake = function(dt){
+  FX2.trauma = Math.max(0, FX2.trauma - dt*1.8);
+  if(!FX2.trauma || !FX2.shakeOn()) return [0, 0];
+  const a = FX2.trauma*FX2.trauma*9, c = FX2.clk;
+  return [a*(Math.sin(c*47.3) + Math.sin(c*83.1 + 1.3))*0.5, a*(Math.sin(c*59.7 + 0.7) + Math.sin(c*71.9 + 2.1))*0.5];
+};
+// поверх экрана: красный край при уроне и пульс при малой прочности — видно на любом качестве
+FX2.screen = function(dt){
+  FX2.hurt = Math.max(0, FX2.hurt - dt*2.2);
+  let a = FX2.hurt*0.8;
+  if(p && !p.dead){ const st = stat(), hp = S.hp/Math.max(1, st.maxhp); if(hp < 0.25) a = Math.max(a, 0.22 + 0.16*Math.sin(FX2.clk*5)*(1 - hp*2)); }
+  if(a <= 0.01) return;
+  const key = vw + "x" + vh;
+  if(FX2.redKey !== key){
+    const c = document.createElement("canvas"); c.width = Math.max(1, Math.round(vw/4)); c.height = Math.max(1, Math.round(vh/4));
+    const g = c.getContext("2d"), w = c.width, h = c.height, gr = g.createRadialGradient(w/2, h/2, Math.min(w, h)*0.3, w/2, h/2, Math.max(w, h)*0.72);
+    gr.addColorStop(0, "rgba(180,20,10,0)"); gr.addColorStop(.7, "rgba(180,20,10,.35)"); gr.addColorStop(1, "rgba(200,24,12,.9)"); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    FX2.redVig = c; FX2.redKey = key;
+  }
+  ctx.save(); ctx.globalAlpha = Math.min(0.85, a); ctx.imageSmoothingEnabled = true; ctx.drawImage(FX2.redVig, 0, 0, vw, vh); ctx.restore();
+};
+// числа урона: «выпрыгивают» и опадают, обводка вместо тени; крит — крупнее
+// на низком и среднем качестве — тень сдвигом (два fillText), от высокого — обводка (strokeText дороже, заметно при сотне чисел)
+FX2.texts = function(){
+  const outline = gq() >= 2;
+  ctx.textAlign = "center"; ctx.font = "15px 'Russo One', sans-serif"; ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(8,10,14,.85)";
+  for(const tx of texts){
+    const s = T(tx.t), age = (tx.max || 0.9) - tx.life, crit = typeof tx.t === "string" && tx.t.startsWith("КРИТ");
+    const pop = age < 0.12 ? 1.55 - age/0.12*0.55 : 1, sc = pop*(crit ? 1.3 : 1);
+    ctx.globalAlpha = Math.min(1, tx.life*2.2);
+    ctx.save(); ctx.translate(tx.x, tx.y); if(sc !== 1) ctx.scale(sc, sc);
+    if(outline) ctx.strokeText(s, 0, 0); else { ctx.fillStyle = "#000"; ctx.fillText(s, 1, 1); }
+    ctx.fillStyle = tx.c; ctx.fillText(s, 0, 0);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1; ctx.lineWidth = 1;
+};
+
+// ---- настройки графики: качество, тряска, эффекты других игроков, частота кадров ----
+function gfxSettingsCard(){
+  const q = gq(), cap = fpsCap();
+  const seg = (attr, list, cur) => `<div class="onoff gq-seg">${list.map(([v, n]) => `<button type="button" ${attr}="${v}" aria-pressed="${cur === v}">${n}${cur === v ? " ✓" : ""}</button>`).join("")}</div>`;
+  const onoff = (key, on, a, b) => `<div class="onoff"><button type="button" data-seton="${key}:1" aria-pressed="${!!on}"><span>✓</span>${a || "Включена"}</button><button type="button" data-seton="${key}:0" aria-pressed="${!on}"><span>✕</span>${b || "Выключена"}</button></div>`;
+  return `<section class="pcard sset">
+    <h3>Качество графики</h3>${seg("data-gq", GQ_NAMES.map((n, i) => [i, n]), q)}
+    <p class="hint">Низкое — для слабых телефонов: без свечения, холст в обычном разрешении. Ультра — полное разрешение экрана и больше частиц. Круги ударов и вспышки попаданий видны на любом качестве</p>
+    <h3>Тряска камеры</h3>${onoff("shake", FX2.shakeOn())}
+    <p class="hint">Короткая тряска при критах, сильных ударах и ударах босса</p>
+    <h3>Эффекты других игроков</h3>${onoff("othFx", FX2.othOn(), "Включены", "Выключены")}
+    <p class="hint">Вспышки, лучи и числа урона чужих умений. Круги на земле и ауры видны всегда</p>
+    <h3>Частота кадров</h3>${seg("data-fpsmax", [[30, "30 FPS"], [60, "60 FPS"], [0, "Макс"]], cap)}
+    <p class="hint">«Макс» — сколько даёт монитор (120–144 Гц). 30 кадров бережёт батарею и снижает нагрев</p>
+  </section>`;
+}
+{ const _soundTabFx = soundTab;
+  soundTab = function(){
+    const h = _soundTabFx(), a = h.indexOf("<h3>Оптимизация</h3>");
+    if(a < 0) return h + gfxSettingsCard();
+    const s = h.lastIndexOf("<section", a), e = h.indexOf("</section>", a);
+    return h.slice(0, s) + gfxSettingsCard() + h.slice(e + "</section>".length);
+  }; }
+$("pBody").addEventListener("click", e => {
+  const q = e.target.closest("button[data-gq]"), f = e.target.closest("button[data-fpsmax]"), b = e.target.closest("button[data-seton]");
+  if(q){ const v = +q.dataset.gq; S.settings.gq = v; S.settings.lowfx = v === 0; save(); Sfx.play("ui"); setTimeout(() => { applyGfx(); renderProfile(); }, 0); }
+  else if(f){ const v = +f.dataset.fpsmax; S.settings.fpsMax = v; S.settings.fps60 = v !== 30; save(); Sfx.play("ui"); setTimeout(renderProfile, 0); }
+  else if(b && /^(shake|othFx):/.test(b.dataset.seton) && b.dataset.seton.endsWith(":0") && b.dataset.seton.startsWith("shake")) FX2.trauma = 0;
+});
 
 // первый вход из Telegram: язык берём из приложения игрока
 (() => {
