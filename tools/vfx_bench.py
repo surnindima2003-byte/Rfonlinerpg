@@ -148,6 +148,10 @@ with sync_playwright() as pw:
             if os.environ.get("VB_PROF"):
                 r["prof_ms"] = pg.evaluate(PROF, 3000)
             r["dpr"] = pg.evaluate("dpr")
+            # HD-роботы: сколько раз за 2 с рисовался запасной прежний спрайт (кадр ещё не построен) и сколько кадров построено
+            r["hd_fallback_per_s"] = pg.evaluate("""() => new Promise(res => { if(typeof drawMechPx !== "function") return res(null);
+              const f = drawMechPx; let n = 0; const b0 = HD.built; drawMechPx = function(){ n++; return f.apply(this, arguments); };
+              setTimeout(() => { drawMechPx = f; res({fallback:n/2, built:(HD.built - b0)/2, cacheMB:Math.round(HD.bytes/1e6)}); }, 2000); })""")
             # сколько спрайтов роботов строится заново в секунду (кэш не вмещает всех пилотов — дорогая перестройка)
             r["sprite_builds_per_s"] = pg.evaluate("""() => new Promise(res => { if(typeof buildSprite !== "function") return res(null);
               const f = buildSprite; let n = 0; buildSprite = function(){ n++; return f.apply(this, arguments); };
