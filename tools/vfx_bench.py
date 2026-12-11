@@ -21,6 +21,7 @@ COUNTS = [int(a) for a in sys.argv[2:]] or [25, 50, 100]
 GQS = [int(v) for v in os.environ.get("VB_GQ", "2").split(",")]
 W, H = (int(v) for v in os.environ.get("VB_SIZE", "1920x1080").split("x"))
 SEC = float(os.environ.get("VB_SEC", "8"))
+# VB_GEAR=1 — пилоты в крыльях, плащах и с дронами (у каждого свои, как в живом бою)
 EXE = os.environ.get("VB_CHROME") or None
 
 SETUP = """(n) => {
@@ -30,6 +31,8 @@ SETUP = """(n) => {
   for(let i = 0; i < n; i++){
     const id = 900000 + i, cls = CL[i % CL.length], o = {id, nick:"Bot" + i, cls, fac:["aegis", "core", "vex"][i % 3], lvl:30, eq:{weapon:2, armor:2, head:1},
       hp:900, mhp:1000, cp:500, mcp:500, x:cx, y:cy, aim:0, moving:true};
+    if(window.__vbGear){ const WI = Object.keys(WINGS), CI = Object.keys(CLOAKS), DI = Object.keys(DRONES);   // экипировка как у живых игроков
+      o.wg = WI[i % WI.length]; o.ck = i % 2 ? CI[(i*3) % CI.length] : ""; o.dr = i % 3 === 0 ? DI[i % DI.length] : ""; }
     o.rx = o.x; o.ry = o.y; NET.others.set(id, o);
     __vb.bots.push({o, r:60 + (i*37) % R, a:i*2.399, w:(0.25 + (i % 5)*0.08)*(i % 2 ? 1 : -1), deadAt:4 + (i*0.37) % 12, cast:(i*0.13) % 1.5});
   }
@@ -141,6 +144,7 @@ with sync_playwright() as pw:
     for gqv in GQS:
         for n in COUNTS:
             ctx, pg, errs = boot(br, gqv)
+            pg.evaluate("g => { window.__vbGear = g; }", int(os.environ.get("VB_GEAR", "0")))
             pg.evaluate(SETUP, n)
             pg.wait_for_timeout(1500)                                    # пилоты разошлись, эффекты набрались
             r = stats(pg.evaluate(FRAMES, int(SEC * 1000)))

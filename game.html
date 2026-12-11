@@ -8301,7 +8301,7 @@ const MECH3D = (() => {
 
   // ---------- материалы ----------
   const MAT = {metal:{amb:.56, dif:.62, spec:.5, pow:18}, paint:{amb:.58, dif:.6, spec:.28, pow:10}, dark:{amb:.6, dif:.48, spec:.22, pow:12},
-    glow:{emit:true}, rubber:{amb:.5, dif:.45, spec:.05, pow:4}, trim:{amb:.5, dif:.62, spec:.7, pow:26}, cloth:{amb:.62, dif:.5, spec:.05, pow:4},
+    glow:{emit:true}, holo:{emit:true, a:.62}, blur:{emit:true, a:.16}, rubber:{amb:.5, dif:.45, spec:.05, pow:4}, trim:{amb:.5, dif:.62, spec:.7, pow:26}, cloth:{amb:.62, dif:.5, spec:.05, pow:4},
     void:{amb:.25, dif:.1, spec:0, pow:4}};
 
   // ---------- палитра робота (из палитры снаряжения игры) ----------
@@ -8636,6 +8636,7 @@ const MECH3D = (() => {
           p.upperL = 0.35 + 0.15*hit; p.foreL = -1.1; p.armAbdR = 0.2*(1 - up); p.headZ = 0.08*hit; }
         p.wL = 0; p.wLy = -0.3;
     }
+    p.anim = anim; p.ph = ph;
     if(cls === "viceroy"){ p.wRy = 0.6; }
     else if(cls !== "guard"){ p.wRy = cls === "glyph" || cls === "techno" ? 0.4 : 0; }
     else p.wRy = 0.75;
@@ -8652,6 +8653,14 @@ const MECH3D = (() => {
     B.head = mul(B.torso, mul(T(0.6, 14.2*hs, 0), RZ(p.headZ)));
     B.scarf = mul(B.torso, mul(T(-3.4, 14, 0), RZ(p.scarf)));
     B.cape = mul(B.torso, mul(T(-5.6, 15.6, 0), RZ(p.cape || 0)));
+    {                                                                       // крылья: корень на спине, отклонены назад, взмах вверх-вниз
+      const TAU = Math.PI*2, ph = p.ph || 0;
+      const f = p.anim === "walk" ? 0.26*Math.sin(ph*TAU) : p.anim === "attack" ? 0.34*Math.sin(Math.min(1, ph/0.6)*Math.PI) : 0.1*Math.sin(ph*TAU);
+      const root = mul(B.torso, mul(T(-5.4 - (k.sh - 8.6)*0.3, 12.4*hs, 0), RZ(0.24)));
+      B.wingR = mul(root, mul(T(0, 0, 1.8), mul(RY(-0.38), RX(-f))));
+      B.wingL = mul(root, mul(T(0, 0, -1.8), mul(RY(0.38), RX(f))));
+      B.wingRoot = root;
+    }
     B.orbit = mul(B.torso, mul(T(0, 8 + Math.sin(p.orb*2)*1.2, 0), RY(p.orb)));
     for(const s of [-1, 1]){
       const L = s < 0 ? "L" : "R";
@@ -8699,7 +8708,7 @@ const MECH3D = (() => {
   }
   function shade(f, rimCol){
     const base = rgb(f.col), M = MAT[f.mat] || MAT.metal;
-    if(M.emit) return {c:base, emit:true};
+    if(M.emit) return {c:base, emit:true, a:M.a};
     const l = Math.max(0, dot(f.n, LIGHT)), sp = Math.pow(Math.max(0, dot(f.n, HALF)), M.pow)*M.spec;
     const ao = 0.82 + 0.18*Math.min(1, Math.max(0, f.y/30));
     let c = base.map(v => v*(M.amb + M.dif*l)*ao);
@@ -8717,17 +8726,25 @@ const MECH3D = (() => {
     for(const f of faces){
       const s = shade(f, o.rim);
       path(f);
-      if(s.emit){ g.fillStyle = hex(lerp(s.c, [255, 255, 255], .08)); g.fill(); glow.push(f); continue; }
+      if(s.emit){ g.fillStyle = hex(lerp(s.c, [255, 255, 255], .08)); if(s.a){ g.globalAlpha = s.a; g.fill(); g.globalAlpha = 1; } else g.fill(); glow.push(f); continue; }
       let y0 = 1e9, y1 = -1e9; for(const p of f.pts){ if(p[1] < y0) y0 = p[1]; if(p[1] > y1) y1 = p[1]; }
+      if(f.mat === "cloth"){ g.fillStyle = hex(s.c); g.strokeStyle = g.fillStyle; g.lineWidth = Math.max(0.6, sc*0.3); g.fill(); g.stroke(); continue; }
       if(fine && (y1 - y0)*sc > 4){ const gr = g.createLinearGradient(0, y0*sc, 0, y1*sc); gr.addColorStop(0, hex(lerp(s.c, [255, 255, 255], .1))); gr.addColorStop(1, hex(s.c.map(v => v*.82))); g.fillStyle = gr; }
       else g.fillStyle = hex(s.c);
       g.fill();
-      if(fine){ g.strokeStyle = hex(s.c.map(v => v*.62)); g.lineWidth = Math.max(0.5, sc*0.16); g.globalAlpha = .55; g.stroke(); g.globalAlpha = 1; }
+      if(fine && f.mat !== "cloth"){ g.strokeStyle = hex(s.c.map(v => v*.62)); g.lineWidth = Math.max(0.5, sc*0.16); g.globalAlpha = .55; g.stroke(); g.globalAlpha = 1; }
       else { g.strokeStyle = g.fillStyle; g.lineWidth = 0.6; g.stroke(); }                // мелко: шов граней закрывается той же краской
     }
+    // свечение: грани одного цвета — одним путём и одним размытием (размытие — самое дорогое; у огненных крыльев
+    // ~140 светящихся граней: по одной — ~9 мс на кадр, группой — ~3 мс)
     if(glow.length && o.glow !== false){
-      g.globalCompositeOperation = "lighter";
-      for(const f of glow){ g.shadowColor = f.col; g.shadowBlur = Math.max(3, sc*1.5); g.fillStyle = f.col; g.globalAlpha = .22; path(f); g.fill(); }
+      g.globalCompositeOperation = "lighter"; g.shadowBlur = Math.max(3, sc*1.5); g.globalAlpha = .26;
+      const by = new Map(); for(const f of glow){ let a = by.get(f.col); if(!a) by.set(f.col, a = []); a.push(f); }
+      for(const [col, fs] of by){
+        g.shadowColor = col; g.fillStyle = col; g.beginPath();
+        for(const f of fs){ const p = f.pts; g.moveTo(p[0][0]*sc, p[0][1]*sc); for(let i = 1; i < p.length; i++) g.lineTo(p[i][0]*sc, p[i][1]*sc); g.closePath(); }
+        g.fill();
+      }
       g.shadowBlur = 0; g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
     }
     g.restore();
@@ -8908,12 +8925,165 @@ const MECH3D = (() => {
     m = {parts, kind:MOBS[kind] ? kind : "scrap_crawler", rim:acc};
     mobModels.set(k, m); return m;
   }
+  // ===================== ЭКИПИРОВКА HD: КРЫЛЬЯ, ПЛАЩИ, ДРОНЫ =====================
+  // Крылья и застёжка плаща — часть модели робота (кэш по ключу, где есть id крыльев и плаща), кости крыльев — в bones().
+  // Ткань плаща строится на каждый кадр (кадры всё равно кэшируются): сетка от плеч до колен, в покое колышется,
+  // на бегу отлетает назад, при атаке вздрагивает. Обе стороны ткани: снаружи цвет плаща, изнутри подкладка.
+  const xf = (F, M) => F.map(f => f.map(v => ap(M, v)));
+  // стержень между двумя точками в плоскости YZ (кромки перьев, трещины разлома)
+  const rod = (y0, z0, y1, z1, th, x = 0) => { const l = Math.hypot(y1 - y0, z1 - z0); return xf(box(0, l/2, 0, th, l, th, {bevel:0}), mul(T(x, y0, z0), RX(Math.atan2(z1 - z0, y1 - y0)))); };
+  // форма крыла по стилю: n — перьев, L — длина верхнего пера, w — ширина
+  const WST = {plate:{n:7, L:25, w:6.6}, blade:{n:8, L:28, w:4.6}, energy:{n:8, L:27, w:6}, rift:{n:7, L:26, w:7.4}, flame:{n:8, L:25, w:6.6}};
+  function wingParts(add, W){
+    const st = WST[W.style] || WST.plate, n = LOD ? Math.max(4, st.n - 2) : st.n, col = W.col, lt = W.lt, dk = shadeH(col, .5), hot = W.g >= 2;
+    add("wingRoot", box(-0.6, 0, 0, 2.4, 6.4, 7.4, {bevel:.5}), "#2A323C", "metal");                          // крепление на спине
+    add("wingRoot", box(-1.9, 0.6, 0, .6, 2, 2), col, "glow");
+    for(const s of [-1, 1]){
+      const bone = s < 0 ? "wingL" : "wingR";
+      add(bone, box(-0.2, 0, s*0.9, 2.2, 3.2, 2.6, {bevel:.4}), dk, "metal");                                    // шарнир
+      // каркас крыла: «плечо» вверх-наружу, перья растут вдоль него и смотрят наружу-вниз (дальние — длиннее)
+      const SA = 0.95, SL = st.L*0.62, ca = Math.cos(SA), sa = Math.sin(SA);
+      const spar = W.style === "energy" || W.style === "flame" ? "glow" : W.style === "rift" ? "void" : "metal";
+      add(bone, rod(0, 0, ca*SL, s*sa*SL, 1.5, 0), W.style === "rift" ? "#1C1330" : spar === "glow" ? lt : dk, spar);
+      add(bone, xf(box(0, 0, 0, 2, 2, 2, {bevel:.5}), T(0, ca*SL, s*sa*SL)), W.style === "plate" ? lt : col, W.style === "plate" ? "metal" : "glow");
+      for(let i = 0; i < n; i++){
+        const t = i/(n - 1), f = 1 - t*0.86, L = st.L*(1 - 0.5*t), w = st.w*(1 - 0.25*t);
+        // перо: наружу-вниз, чем ближе к спине — тем сильнее отведено назад (веер — конус, а не плоскость) и развёрнуто
+        // вокруг своей оси — с ребра крыло тоже читается
+        const M = mul(T(-t*0.6, ca*SL*f, s*sa*SL*f), mul(RX(s*(1.15 + t*0.95)), mul(RZ(0.12 + 0.42*t), RY(s*(0.35 + 0.35*t)))));
+        const put = (F, c, m) => add(bone, xf(F, M), c, m);
+        switch(W.style){
+          case "blade":                                                                                         // лезвия: блестящая сталь, острый конец
+            put(box(0, L/2, 0, .9, L, w, {tz:.08, bevel:0}), i % 2 ? mixH(col, lt, .35) : lt, "trim");
+            put(box(0, L*.42, 0, 1.15, L*.74, .5, {bevel:0}), hot ? col : dk, hot ? "glow" : "dark");
+            break;
+          case "energy":                                                                                        // свет: полупрозрачное перо и яркая жила
+            put(box(0, L/2, 0, .6, L, w, {tz:.16, bevel:0}), col, "holo");
+            put(box(0, L*.42, 0, .8, L*.76, w*.26, {tz:.3, bevel:0}), lt, "glow");
+            break;
+          case "rift":                                                                                          // разлом: тёмная пустота, светящиеся кромки
+            put(box(0, L/2, 0, 1, L, w, {tz:.32, bevel:0}), "#1C1330", "void");
+            put(rod(0, -w/2, L, -w*.16, .5, .1), col, "glow"); put(rod(0, w/2, L, w*.16, .5, .1), col, "glow");
+            put(rod(L*.1, 0, L*.8, w*.08, .35, .2), lt, "glow");
+            break;
+          case "flame":                                                                                         // пламя: языки от жёлтого к цвету крыльев
+            put(box(0, L/2, 0, .6, L, w, {tz:.06, bevel:0}), col, "holo");
+            put(box(0, L*.36, 0, .8, L*.7, w*.55, {tz:.1, bevel:0}), lt, "holo");
+            put(box(0, L*.18, 0, 1, L*.36, w*.3, {tz:.3, bevel:0}), "#FFF4C8", "glow");
+            break;
+          default:                                                                                              // стальные перья внахлёст с ребром
+            put(box(0, L/2, 0, 1.4, L, w, {tz:.5, tx:.8, bevel:0}), i % 2 ? col : lt, "metal");
+            for(const x of [-0.75, 0.75]) put(box(x, L*.45, 0, .35, L*.82, .7, {bevel:0}), dk, "dark");
+            if(i < n - 1) put(box(0.9, L*.22, w*.25, 1, L*.42, w*.8, {tz:.6, bevel:0}), mixH(col, lt, .5), "metal");   // кроющее перо
+        }
+      }
+    }
+  }
+  // застёжка плаща: перекладина за шеей и две пряжки у ворота
+  function clasp(add, Cd, cls){
+    const k = K[cls] || K.guard, x0 = -4.4 - (k.sh - 8.6)*0.3, gold = Cd.pat === "trim" ? "#F2C14B" : Cd.lt;
+    add("torso", box(x0, 15.4*k.hs, 0, 2, 1.8, k.sh*1.45, {bevel:.4}), shadeH(Cd.col, .7), "cloth");
+    for(const s of [-1, 1]){ add("torso", cyl(3.6, 15.4*k.hs, s*k.sh*.52, 1.3, .9, 0, 8), gold, "trim"); add("torso", cyl(4.1, 15.4*k.hs, s*k.sh*.52, .6, .3, 0, 6), Cd.lt, "glow"); }
+  }
+  function seedOf(id){ let sd = 7; for(const ch of String(id)) sd = (sd*31 + ch.charCodeAt(0)) % 9973; return () => (sd = (sd*1103 + 12345) % 9973)/9973; }
+  // ткань плаща на кадр: части к кости корпуса
+  function cloth(Cd, id, cls, anim, ph, lod = 0){
+    const k = K[cls] || K.guard, sh = k.sh, hs = k.hs, TAU = Math.PI*2, mv = anim === "walk", at = anim === "attack";
+    const VS = lod ? [0, .34, .67, .93, 1] : [0, .17, .34, .51, .68, .84, .93, 1], NU = lod ? 4 : 6;
+    const L = (mv ? 25 : 29)*hs, x0 = -5.3 - (sh - 8.6)*0.3, y0 = 15.2*hs, hT = sh*0.82, hB = sh*1.5;
+    const amp = mv ? .22 : at ? .14 : .07, tat = Cd.pat === "tatter";
+    // вершины: столбцы слева направо, по длине — шаги вниз с наклоном назад (beta) и волной
+    const G = [];
+    for(let j = 0; j <= NU; j++){
+      const u = j/NU*2 - 1, col = []; let x = 0, y = 0;
+      for(let i = 0; i < VS.length; i++){
+        const v = VS[i];
+        if(i){
+          const vm = (v + VS[i - 1])/2, wave = Math.sin(ph*TAU - vm*3.4 + u*1.9);
+          const beta = (mv ? .5 + .8*vm : at ? .18 + .34*vm*Math.sin(ph*Math.PI) : .12 + .16*vm) + wave*amp*vm;
+          let dl = L*(v - VS[i - 1]);
+          if(tat && v > .8) dl *= j % 2 ? .35 : 1.2;                                                           // рваный подол: зубцы
+          x -= Math.sin(beta)*dl; y -= Math.cos(beta)*dl;
+        }
+        const z = u*(hT + (hB - hT)*Math.pow(v, .8))*(mv ? 1 - .12*v : 1);
+        col.push([x0 + x - 2.2*(1 - u*u)*(1 - .3*v), y0 + y, z]);
+      }
+      G.push(col);
+    }
+    const parts = [], outer = v => mixH(Cd.col, shadeH(Cd.col, .6), v*.85), lining = mixH(shadeH(Cd.col, .62), Cd.lt, .22);
+    const hem = Cd.pat === "trim" ? [Cd.lt, "trim"] : Cd.pat === "ember" ? [Cd.lt, "glow"] : Cd.pat === "glow" ? [Cd.lt, "holo"] : null;
+    for(let j = 0; j < NU; j++) for(let i = 0; i < VS.length - 1; i++){
+      const q = [G[j][i], G[j + 1][i], G[j + 1][i + 1], G[j][i + 1]], n = cross(sub(q[1], q[0]), sub(q[3], q[0]));
+      const out = dot(n, [-1, 0.35, 0]) > 0, A = out ? q : q.slice().reverse(), B = out ? q.slice().reverse() : q;
+      const band = i === VS.length - 2 && hem;
+      parts.push({bone:"torso", faces:[A], col:band ? hem[0] : outer(VS[i]), mat:band ? hem[1] : "cloth"});
+      parts.push({bone:"torso", faces:[B], col:band && Cd.pat !== "trim" ? hem[0] : lining, mat:band && Cd.pat !== "trim" ? hem[1] : "cloth"});
+    }
+    // точка на ткани (u 0..1, v — номер шага) — для звёзд и искр
+    const at2 = (u, vi) => { const j = Math.min(NU - 1, Math.floor(u*NU)), f = u*NU - j, a = G[j][vi], b = G[j + 1][vi]; return [a[0] + (b[0] - a[0])*f, a[1] + (b[1] - a[1])*f, a[2] + (b[2] - a[2])*f]; };
+    const rnd = seedOf(id);
+    if(Cd.pat === "glow"){                                                                                      // звёзды мерцают по кадрам
+      for(let s = 0, N = lod ? 6 : 12; s < N; s++){
+        const u = .08 + rnd()*.84, vi = 1 + Math.floor(rnd()*(VS.length - 3)), p0 = at2(u, vi), r = .3 + .45*Math.abs(Math.sin(ph*TAU*1.5 + s*1.7));
+        parts.push({bone:"torso", faces:box(p0[0] - .5, p0[1], p0[2], r, r, r, {bevel:0}), col:s % 3 ? Cd.lt : "#FFFFFF", mat:"glow"});
+      }
+    }
+    if(Cd.pat === "ember"){                                                                                     // искры поднимаются от подола
+      for(let s = 0, N = lod ? 3 : 6; s < N; s++){
+        const u = .1 + rnd()*.8, up = (s*.23 + ph) % 1, p0 = at2(u, VS.length - 1);
+        parts.push({bone:"torso", faces:box(p0[0] - .6 - up*2, p0[1] + up*9, p0[2], .45*(1 - up) + .15, .45*(1 - up) + .15, .45, {bevel:0}), col:up < .5 ? "#FFE08A" : Cd.lt, mat:"glow"});
+      }
+    }
+    return parts;
+  }
+  // ---------- дрон-компаньон: капсула, визор, два винта на пилонах, плавники ----------
+  const drones = new Map();
+  function droneModel(D, key, lod = 0){
+    const k0 = key + "|" + lod; let m = drones.get(k0); if(m) return m;
+    const parts = [], add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
+    LOD = lod;
+    try{
+      add("body", cyl(0, 0, 0, 5.4, 10, 0, 12, 3.6), D.col, "paint");                                           // корпус: шире сзади
+      add("body", cyl(-0.6, 3.4, 0, 3.2, 2, 1, 10, 2), D.lt, "metal");                                         // купол
+      add("body", box(0, -0.2, 0, 9.4, 1.2, 9.6, {bevel:.3}), D.dk, "dark");                                    // пояс
+      add("body", box(4.3, 0.6, 0, 1.4, 2.4, 5.2, {tx:.7}), D.eye, "glow");                                    // визор
+      add("body", cyl(-5, 0, 0, 2.3, 1.6, 0, 8, 1.6), "#2A323C", "metal");                                     // сопло
+      add("body", cyl(-5.9, 0, 0, 1.5, .4, 0, 8), D.eye, "glow");
+      add("body", cyl(0, -4.4, 0, 1.6, 1.6, 1, 8, 1), D.eye, "glow");                                          // нижний выхлоп
+      for(const s of [-1, 1]){
+        add("body", box(-0.4, 2.6, s*6.2, 2.2, 1.2, 5.4, {bevel:0}), D.dk, "metal");                             // пилон
+        add("body", cyl(-0.4, 3.6, s*8.6, 1, 1.8, 1, 6), "#9AA6B2", "metal");
+        if(D.fins) add("body", xf(box(-2.6, 0, 0, 6, .9, 4.4, {tx:.35, bevel:0}), mul(T(0, -0.6, s*4.6), RX(s*0.55))), D.col, "paint");
+        const r = s < 0 ? "rotL" : "rotR";
+        add(r, box(0, 0, 0, 7.4, .3, 1, {bevel:0}), "#5A6672", "metal");                                          // лопасти
+        add(r, box(0, 0, 0, 1, .3, 7.4, {bevel:0}), "#5A6672", "metal");
+        add(r, cyl(0, .1, 0, 3.9, .1, 1, 14), D.lt, "blur");                                                 // размытый диск винта
+      }
+    } finally { LOD = 0; }
+    m = {parts, rim:D.eye}; drones.set(k0, m); if(drones.size > 40) drones.delete(drones.keys().next().value);
+    return m;
+  }
+  function droneBones(spin){
+    const root = T(0, 0, 0);
+    return {body:root, rotL:mul(T(-0.4, 4.7, -8.6), RY(spin)), rotR:mul(T(-0.4, 4.7, 8.6), RY(-spin))};
+  }
+  // кости одних крыльев (значок предмета): корень в начале координат
+  function wingBonesAlone(flap = 0){
+    const root = RZ(0.24);
+    return {wingRoot:root, wingR:mul(root, mul(T(0, 0, 1.8), mul(RY(-0.38), RX(-flap)))), wingL:mul(root, mul(T(0, 0, -1.8), mul(RY(0.38), RX(flap))))};
+  }
+  function wingModel(W, key, lod = 0){
+    const parts = [], add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
+    LOD = lod; try{ wingParts(add, W); } finally { LOD = 0; }
+    return {parts, rim:W.lt};
+  }
+
   // модель класса с палитрой (кэш по ключу палитры)
   const models = new Map();
-  function model(cls, P, key, lod = 0){
+  function model(cls, P, key, lod = 0, acc){
     const k = cls + "|" + key + "|" + lod; let m = models.get(k); if(m) return m;
-    const C = colors(P), parts = [];
-    LOD = lod; try{ (MODELS[cls] || MODELS.guard)((bone, faces, col, mat) => parts.push({bone, faces, col, mat}), C); } finally { LOD = 0; }
+    const C = colors(P), parts = [], add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
+    LOD = lod; try{ (MODELS[cls] || MODELS.guard)(add, C); if(acc && acc.wing) wingParts(add, acc.wing); if(acc && acc.cloak) clasp(add, acc.cloak, cls); } finally { LOD = 0; }
     m = {parts, cls: MODELS[cls] ? cls : "guard", rim:P.glow};
     models.set(k, m); if(models.size > 120) models.delete(models.keys().next().value);
     return m;
@@ -8935,9 +9105,8 @@ const MECH3D = (() => {
     g.drawImage(body, 0, 0);
     return {c, ax:pad - x0*dev, ay:pad - y0*dev, bytes:W*H*4};
   }
-  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS};
+  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I};
 })();
-
 // ---- HD-роботы в игре ----
 // Кадр робота (класс, снаряжение, один из 16 ракурсов, покой 6 / шаг 6 / атака 6 кадров, масштаб экрана) строится
 // один раз и дальше копируется. Кэш — LRU по байтам (ПК 160 МБ, телефон 48 МБ). На постройку новых кадров в кадре игры —
@@ -8952,7 +9121,8 @@ const HD = {cache:new Map(), bytes:0, cap:SPR_CAP > 800 ? 160e6 : 48e6, ms:SPR_C
 // начало кадра игры: открыть окно времени на постройку кадров
 function hdFrame(){ if(HD.frameT !== FX2.clk){ HD.frameT = FX2.clk; HD.until = performance.now() + HD.ms; } }
 const hdLod = dev => dev < 1.6 ? 1 : 0;
-function hdPalKey(o){ return (o.fac || "aegis") + "|" + eqKey(o.eq); }
+function hdPalKey(o){ return (o.fac || "aegis") + "|" + eqKey(o.eq) + "|" + (hdWing(o) ? o.wing : "") + "|" + (hdCloak(o) ? o.cloak : ""); }
+const hdWing = o => o.wing && typeof WINGS !== "undefined" && WINGS[o.wing] || null, hdCloak = o => o.cloak && typeof CLOAKS !== "undefined" && CLOAKS[o.cloak] || null;
 function hdSprite(cls, o, anim, fi, dir, dev, force){
   const pk = hdPalKey(o), key = cls + "|" + pk + "|" + dir + "|" + anim + "|" + fi + "|" + dev, lk = cls + "|" + pk + "|" + dev;
   let sp = HD.cache.get(key);
@@ -8962,8 +9132,9 @@ function hdSprite(cls, o, anim, fi, dir, dev, force){
   const have = HD.last.get(lk), now0 = performance.now();
   if(!force && (have ? now0 > HD.until - HD.ms*0.5 : now0 > HD.until + HD.ms*0.6)) return have || null;
   HD.built++;
-  const lod = hdLod(dev), m = MECH3D.model(cls, sprPalette(o), pk, lod);
-  const F = MECH3D.project(m.parts, MECH3D.bones(m.cls, MECH3D.pose(m.cls, anim, fi/HD.FR[anim])), dir/16*Math.PI*2, 0.25/(dev*dev));
+  const lod = hdLod(dev), Ck = hdCloak(o), m = MECH3D.model(cls, sprPalette(o), pk, lod, {wing:hdWing(o), cloak:Ck});
+  const ph = fi/HD.FR[anim], parts = Ck ? m.parts.concat(MECH3D.cloth(Ck, o.cloak, m.cls, anim, ph, lod)) : m.parts;   // ткань плаща — на каждый кадр
+  const F = MECH3D.project(parts, MECH3D.bones(m.cls, MECH3D.pose(m.cls, anim, ph)), dir/16*Math.PI*2, 0.25/(dev*dev));
   sp = MECH3D.sprite(F, dev, m.rim);
   HD.cache.set(key, sp); HD.bytes += sp.bytes; HD.last.set(lk, sp);
   while(HD.bytes > HD.cap && HD.cache.size > 1){ const k0 = HD.cache.keys().next().value, v = HD.cache.get(k0); HD.cache.delete(k0); HD.bytes -= v.bytes; }
@@ -8982,11 +9153,42 @@ function drawMech(g, x, y, o){
   const dir = o.view8 === false ? 1 : ((Math.round((o.aim || 0)/(Math.PI/8)) % 16) + 16) % 16;
   const sp = hdSprite(cls, o, anim, fi, dir, dev, !world || o.self);
   g.save(); g.fillStyle = "rgba(0,0,0,.36)"; g.beginPath(); g.ellipse(x, y, (cls === "guard" || cls === "glyph" ? 15 : 12.5)*sc, 3.8*sc, 0, 0, Math.PI*2); g.fill(); g.restore();
-  if(!sp){ drawMechPx(g, x, y, {...o, ps:ps*(world ? 1.5 : 1)}); return; }         // кадр ещё не готов — прежний спрайт на один кадр
+  if(!sp){                                                                   // кадр ещё не готов — прежний спрайт на один кадр
+    const big = {...o, ps:ps*(world ? 1.5 : 1)}, w = hdWing(o), c = hdCloak(o), away = Math.sin(o.aim || 0) < -0.45;
+    if(!away){ if(w) drawWings(g, x, y, big); if(c) drawCloak(g, x, y, big); }
+    drawMechPx(g, x, y, big);
+    if(away){ if(c) drawCloak(g, x, y, big); if(w) drawWings(g, x, y, big); }
+    return;
+  }
   const X = Math.round(x*pr)/pr, Y = Math.round(y*pr)/pr, k = 1/pr;
   g.drawImage(sp.c, X - sp.ax*k, Y - sp.ay*k, sp.c.width*k, sp.c.height*k);
   if(o.flash > 0){ g.save(); g.globalAlpha = .5; g.globalCompositeOperation = "lighter"; g.drawImage(fxTint(sp.c, "w"), X - sp.ax*k, Y - sp.ay*k, sp.c.width*k, sp.c.height*k); g.restore(); }
 }
+
+// ---- HD-экипировка вне робота: дрон-компаньон и значки крыльев, плаща и дрона ----
+// Дрон — своя маленькая 3D-модель (капсула, визор, винты): 3 кадра винтов × 2 стороны × масштаб, строится сразу
+// (граней мало). Значки — один кадр предмета, вписанный в ~96 px, кэш по id (картинка data: для <img>/<svg>).
+const HDI = {drone:new Map(), icon:new Map()};
+function hdDroneSprite(id, f, dir, dev){
+  const key = id + "|" + f + "|" + dir + "|" + dev; let sp = HDI.drone.get(key);
+  if(sp){ HDI.drone.delete(key); HDI.drone.set(key, sp); return sp; }
+  const D = DRONES[id]; if(!D) return null;
+  const m = MECH3D.droneModel(D, id, hdLod(dev));
+  sp = MECH3D.sprite(MECH3D.project(m.parts, MECH3D.droneBones(f/3*Math.PI/2), dir > 0 ? 0.5 : Math.PI - 0.5, 0.25/(dev*dev)), dev, m.rim);
+  HDI.drone.set(key, sp); if(HDI.drone.size > 160) HDI.drone.delete(HDI.drone.keys().next().value);
+  return sp;
+}
+function hdIconURL(key, build){
+  let u = HDI.icon.get(key); if(u) return u;
+  const {F, rim} = build(); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for(const f of F) for(const q of f.pts){ if(q[0] < x0) x0 = q[0]; if(q[0] > x1) x1 = q[0]; if(q[1] < y0) y0 = q[1]; if(q[1] > y1) y1 = q[1]; }
+  const dev = Math.min(8, 96/Math.max(1, x1 - x0, y1 - y0));
+  u = MECH3D.sprite(F, dev, rim).c.toDataURL(); HDI.icon.set(key, u); return u;
+}
+// крылья — спереди на взмахе (оба крыла буквой V), плащ — со спины (вся ширина), дрон — в три четверти
+const hdWingIconURL = id => hdIconURL("w|" + id, () => { const m = MECH3D.wingModel(WINGS[id], id); return {F:MECH3D.project(m.parts, MECH3D.wingBonesAlone(0.22), Math.PI/2), rim:m.rim}; });
+const hdCloakIconURL = id => hdIconURL("c|" + id, () => { const Cd = CLOAKS[id]; return {F:MECH3D.project(MECH3D.cloth(Cd, id, "guard", "idle", 0.25), {torso:MECH3D.I()}, -Math.PI/2 + 0.25), rim:Cd.lt}; });
+const hdDroneIconURL = id => hdIconURL("d|" + id, () => { const m = MECH3D.droneModel(DRONES[id], id); return {F:MECH3D.project(m.parts, MECH3D.droneBones(0.4), 0.55), rim:m.rim}; });
 
 // ---- особые боссы в HD: живой рендер 3D-модели каждый кадр (кадров слишком много для кэша), поворот к игроку ----
 const BOSS3D = {yaw:new Map(), PV:{lt:"#7C8796", dk:"#3A4250", pM:"#9A7A3A", pD:"#6A5226", pL:"#C9A45A", trim:"#E0B050", glow:"#F2C14B", eye:"#FFD27A", core:"#F2C14B", wpn:"#FFE08A", arm:"#E0B050", legs:"#3A4250", cape:"#6E1F1F"},
@@ -16144,7 +16346,7 @@ UI.storage = (orig => () => { stTab = "inv"; stQty = null; stSortOpen = false; i
 // иконка дрона в ячейке сумки
 function droneIconFill(id){
   const key = id + "|fill"; if(droneIconCache.has(key)) return droneIconCache.get(key);
-  const html = `<img src="${droneSprite(id, 1, 4).toDataURL()}" alt="" style="width:88%;height:auto;margin:auto;display:block;image-rendering:pixelated">`;
+  const html = `<img src="${hdDroneIconURL(id)}" alt="" style="width:88%;height:auto;margin:auto;display:block">`;
   droneIconCache.set(key, html); return html;
 }
 // ===================== РУНЫ: ИКОНКИ, ГНЁЗДА, КРАФТ =====================
@@ -16274,59 +16476,21 @@ function droneGive(id, announce, given){
   save();
 }
 
-// Спрайт 19×14 в стиле роботов: винт, мачта, корпус с визором, двигатель снизу. Крылья (f) — у дронов с fins.
-// o — контур, B/L/D — корпус/блик/тень, E/e — визор, m — металл, r — винт, T — выхлоп, f — крыло
-const DRONE_SPR = [
-  "...................",
-  "........mmm........",
-  ".......ooooo.......",
-  ".....ooLLLLLoo.....",
-  "....oLLBBBBBBDo....",
-  "...oLBBBBBBBBBDo...",
-  "ff.oBBoooooooBDo.ff",
-  "fffoBoEEEEEeeoDofff",
-  "ff.oBBoooooooBDo.ff",
-  "...oBBBBBBBBBDDo...",
-  "....oDBBBBBBDDo....",
-  ".....ooDDDDDoo.....",
-  ".......oTTTo.......",
-  "........TTT........"
-];
-const DRONE_ROTOR = ["..rrrrrrr.rrrrrrr..", ".....rrrrmrrrr....."];
-const DRW = 19, DRH = 14, droneCache = new Map();
-function droneSprite(id, f, k){
-  const key = id + "|" + f + "|" + k; let c = droneCache.get(key); if(c) return c;
-  const D = DRONES[id], pal = {o:"#141A21", B:D.col, L:D.lt, D:D.dk, E:D.eye, e:D.lt, m:"#8A96A3", r:"rgba(225,232,240,.55)", T:D.eye, f:D.dk};
-  c = document.createElement("canvas"); c.width = DRW*k; c.height = DRH*k;
-  const g = c.getContext("2d"), rows = DRONE_SPR.slice(); rows[0] = DRONE_ROTOR[f];
-  const px = (ch, x, y) => { g.fillStyle = pal[ch]; g.fillRect(x*k, y*k, k, k); };
-  for(let y = 0; y < DRH; y++) for(let x = 0; x < DRW; x++){
-    const ch = rows[y][x]; if(ch === "." || (ch === "f" && !D.fins)) continue;
-    if(ch === "T"){ g.globalAlpha = y === DRH - 1 ? .45 : .85; px(ch, x, y); g.globalAlpha = 1; } else px(ch, x, y);
-  }
-  // свечение визора и выхлопа
-  g.shadowColor = D.eye; g.shadowBlur = k*3; g.globalCompositeOperation = "lighter"; g.globalAlpha = .55;
-  for(let y = 0; y < DRH; y++) for(let x = 0; x < DRW; x++){ const ch = rows[y][x]; if(ch === "E" || ch === "T") px(ch, x, y); }
-  droneCache.set(key, c); if(droneCache.size > 80) droneCache.delete(droneCache.keys().next().value);
-  return c;
-}
-// масштаб подбирается так, чтобы пиксель спрайта ложился ровно на пиксели экрана
-const droneScale = () => { const k = Math.max(2, Math.round(1.3*dpr)); return {k, ps:k/dpr}; };
-function drawDrone(g, x, y, id, t, dir){
+// Дрон рисуется в HD (MECH3D.droneModel, см. hdDroneSprite рядом с HD-роботами).
+const DRW = 19, DRH = 14;                                  // размер прежнего пиксельного дрона — для отсвета и тени на витрине
+function drawDrone(g, x, y, id, t, dir){                         // HD: 3D-дрон (MECH3D.droneModel), винты — 3 кадра
   const D = DRONES[id]; if(!D) return;
-  const {k, ps} = droneScale(), spr = droneSprite(id, Math.floor(t*16) % 2, k), w = DRW*ps, h = DRH*ps;
-  const X = Math.round(x*dpr)/dpr, Y = Math.round(y*dpr)/dpr;
-  if(D.aura){ g.save(); g.globalAlpha = .22 + Math.sin(t*4)*.08; g.fillStyle = D.col; g.beginPath(); g.ellipse(X, Y + h*.15, w*.62, h*.5, 0, 0, Math.PI*2); g.fill(); g.restore(); }
-  g.save(); g.translate(X, Y); g.scale(dir < 0 ? -1 : 1, 1); g.imageSmoothingEnabled = false;
-  g.drawImage(spr, -w/2, -h/2, w, h); g.restore();
+  const pr = g === ctx ? dpr : 1, sc = 1.25, dev = Math.round(sc*pr*4)/4, sp = hdDroneSprite(id, Math.floor(t*24) % 3, dir < 0 ? -1 : 1, dev);
+  const X = Math.round(x*pr)/pr, Y = Math.round(y*pr)/pr, k = 1/pr;
+  if(D.aura){ g.save(); g.globalCompositeOperation = "lighter"; g.globalAlpha = .2 + Math.sin(t*4)*.07; g.fillStyle = D.col; g.beginPath(); g.ellipse(X, Y + 3*sc, 11*sc, 6*sc, 0, 0, Math.PI*2); g.fill(); g.restore(); }
+  if(sp) g.drawImage(sp.c, X - sp.ax*k, Y - sp.ay*k, sp.c.width*k, sp.c.height*k);
 }
 function droneShadow(x, y){ ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.beginPath(); ctx.ellipse(x, y, 9, 2.6, 0, 0, Math.PI*2); ctx.fill(); }
 // иконка для окон: картинка спрайта, кэш по размеру
 const droneIconCache = new Map();
 function droneIcon(id, size){
   const key = id + "|" + size; if(droneIconCache.has(key)) return droneIconCache.get(key);
-  const k = Math.max(2, Math.floor(size*2/DRW)), spr = droneSprite(id, 1, k);
-  const html = `<img src="${spr.toDataURL()}" alt="" style="width:${size}px;height:auto;image-rendering:pixelated">`;
+  const html = `<img src="${hdDroneIconURL(id)}" alt="" style="width:${size}px;height:auto">`;
   droneIconCache.set(key, html); return html;
 }
 
@@ -16587,11 +16751,11 @@ window.addEventListener("resize", () => { if(!$("scrChar").hidden && cTab === "g
       }
       const D = droneOn();
       if(D){
-        const k = 5, spr = droneSprite(S.drone, Math.floor(t*14) % 2, k), dw = DRW*k, dh = DRH*k;
+        const k = 5, dw = DRW*k, dh = DRH*k, spr = hdDroneSprite(S.drone, Math.floor(t*24) % 3, 1, 3.75);
         const x = w*0.24 + Math.sin(t*0.9)*6, y = hh*0.2 + Math.sin(t*2.2)*7;
         if(D.aura){ g.save(); g.globalAlpha = .2 + Math.sin(t*4)*.07; g.fillStyle = D.col; g.beginPath(); g.ellipse(x, y + dh*.15, dw*.6, dh*.45, 0, 0, Math.PI*2); g.fill(); g.restore(); }
         g.save(); g.fillStyle = "rgba(0,0,0,.25)"; g.beginPath(); g.ellipse(x, hh*0.9, dw*.3, 5, 0, 0, Math.PI*2); g.fill(); g.restore();   // тень дрона на платформе
-        g.save(); g.imageSmoothingEnabled = false; g.drawImage(spr, Math.round(x - dw/2), Math.round(y - dh/2), dw, dh); g.restore();
+        if(spr) g.drawImage(spr.c, Math.round(x - spr.ax), Math.round(y - spr.ay));
       }
     }
     requestAnimationFrame(loop);
@@ -16768,30 +16932,16 @@ function drawWings(g, x, y, o){
   g.drawImage(spr, Math.round((bx - WRX*ps)*dev)/dev, Math.round((by - WRY*ps)*dev)/dev, dw, dh);
   g.restore();
 }
-const _drawWingsHD = (...a) => drawWings(...a), _drawCloakHD = (...a) => drawCloak(...a);
-{
-  const _dmW = drawMech;
-  drawMech = function(g, x, y, o){
-    const w = o && o.wing && WINGS[o.wing], c = o && o.cloak && typeof CLOAKS !== "undefined" && CLOAKS[o.cloak];
-    if(!w && !c) return _dmW(g, x, y, o);
-    const big = g === ctx ? {...o, ps:(o.ps || MECH_PS)*1.5} : o;              // в мире HD-робот в 1,5 раза крупнее — крылья и плащ тоже
-    const drawWings = (g, x, y) => _drawWingsHD(g, x, y, big), drawCloak = (g, x, y) => _drawCloakHD(g, x, y, big);
-    const away = Math.sin(o.aim || 0) < -0.45;                              // смотрит вверх, от камеры — спина к нам
-    if(away){ const r = _dmW(g, x, y, o); if(c) drawCloak(g, x, y, o); if(w) drawWings(g, x, y, o); return r; }
-    if(w) drawWings(g, x, y, o); if(c) drawCloak(g, x, y, o); return _dmW(g, x, y, o);
-  };
-}
+// крылья и плащ теперь часть HD-модели робота (MECH3D); пиксельные drawWings/drawCloak — запасной путь в drawMech
 // иконки: средний кадр спрайта
 const wingIconCache = new Map();
 function wingIcon(id, size){
   const key = id + "|" + size; if(wingIconCache.has(key)) return wingIconCache.get(key);
-  const k = Math.max(2, Math.ceil(size*2/WSW)), spr = wingSprite(id, 2, k);
-  const html = `<img src="${spr.toDataURL()}" alt="" style="width:${size}px;height:auto;image-rendering:pixelated">`;
+  const html = `<img src="${hdWingIconURL(id)}" alt="" style="width:${size}px;height:auto">`;
   wingIconCache.set(key, html); return html;
 }
 function wingIconFill(id){
-  const k = 2, spr = wingSprite(id, 2, k);
-  return `<svg viewBox="0 0 32 32" aria-hidden="true" style="overflow:visible"><image href="${spr.toDataURL()}" x="-6" y="2" width="44" height="27" style="image-rendering:pixelated"/></svg>`;
+  return `<svg viewBox="0 0 32 32" aria-hidden="true" style="overflow:visible"><image href="${hdWingIconURL(id)}" x="-5" y="-3" width="42" height="38" preserveAspectRatio="xMidYMid meet"/></svg>`;
 }
 let wingShowAll = false;
 function wingGot(id){
@@ -16899,14 +17049,12 @@ function cropAlpha(cv){
 }
 function cloakIcon(id, size){
   const key = id + "|" + size; if(cloakIconCache.has(key)) return cloakIconCache.get(key);
-  const Cd = CLOAKS[id], k = Math.max(2, Math.ceil(size*2/CKW)), spr = cropAlpha(cloakSprite(id, 1, k, false));
-  const glow = Cd && Cd.lt ? `filter:drop-shadow(0 0 2px ${Cd.lt}88)` : "";
-  const html = `<img src="${spr.toDataURL()}" alt="" style="width:${size}px;height:${size}px;object-fit:contain;image-rendering:pixelated;${glow}">`;
+  const Cd = CLOAKS[id], glow = Cd && Cd.lt ? `filter:drop-shadow(0 0 2px ${Cd.lt}88)` : "";
+  const html = `<img src="${hdCloakIconURL(id)}" alt="" style="width:${size}px;height:${size}px;object-fit:contain;${glow}">`;
   cloakIconCache.set(key, html); return html;
 }
 function cloakIconFill(id){
-  const spr = cloakSprite(id, 1, 2, false);
-  return `<svg viewBox="0 0 32 32" aria-hidden="true" style="overflow:visible"><image href="${spr.toDataURL()}" x="-1" y="-1" width="34" height="25" style="image-rendering:pixelated"/></svg>`;
+  return `<svg viewBox="0 0 32 32" aria-hidden="true" style="overflow:visible"><image href="${hdCloakIconURL(id)}" x="-1" y="-1" width="34" height="34" preserveAspectRatio="xMidYMid meet"/></svg>`;
 }
 let cloakShowAll = false;
 function cloakGot(id){
