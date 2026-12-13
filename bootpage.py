@@ -21,16 +21,29 @@ PART_BYTES = 80_000          # примерно столько байт кода
 TG_SRC = "https://telegram.org/js/telegram-web-app.js"
 PART_RE = re.compile(r"^[0-9a-f]{16}\.(js|css)$")
 
-BOOT_CSS = """#boot{position:fixed;inset:0;z-index:2147483000;background:#07090D;color:#E4DED1;display:flex;flex-direction:column;
-align-items:center;justify-content:center;gap:14px;padding:24px;font:500 15px/1.4 system-ui,-apple-system,Roboto,sans-serif;text-align:center}
-#boot b{font:900 30px/1 system-ui,sans-serif;letter-spacing:6px;color:#F2A93B}
-#boot .bt-bar{width:min(260px,70vw);height:8px;border-radius:4px;background:#1B232C;overflow:hidden}
-#boot .bt-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#E0694A,#F2A93B);transition:width .3s}
-#boot .bt-pct{font-size:13px;color:#93A0AC}
-#boot .bt-msg{min-height:20px;color:#93A0AC;font-size:13px;max-width:300px}"""
+# Вид — как у экрана загрузки самой игры (game.html, #splash): тот же фон с реакторным лучом, золотой логотип,
+# полоса и проценты на тех же местах. Когда код скачан, заставка игры встаёт поверх без скачка картинки,
+# а полоса продолжает с 60%: 0–60% — скачивание (настоящие байты), дальше — этапы игры (SPL в game.html).
+BOOT_CSS = """#boot{position:fixed;inset:0;z-index:2147483000;color:#E4DED1;text-align:center;overflow:hidden;
+font:500 15px/1.4 system-ui,-apple-system,Roboto,sans-serif;background:linear-gradient(180deg,#07090D 0%,#141018 55%,#1B0F0E 100%)}
+#boot:before{content:"";position:absolute;left:50%;top:0;width:120px;height:72%;margin-left:-60px;
+background:linear-gradient(90deg,rgba(224,60,40,0),rgba(255,70,50,.22),rgba(224,60,40,0))}
+#boot:after{content:"";position:absolute;left:0;right:0;top:72%;bottom:0;background:#0B0D12}
+#boot .bt-logo{position:relative;z-index:1;margin-top:14vh}
+#boot b{display:block;font:clamp(40px,13vw,64px)/1.2 'Russo One',system-ui,sans-serif;letter-spacing:4px;color:#F2C14B;
+background:linear-gradient(180deg,#FFF1C8 0%,#F2C14B 40%,#B06A1E 70%,#6E3A12 100%);-webkit-background-clip:text;background-clip:text;
+-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 18px rgba(242,169,59,.45))}
+#boot .bt-sub{color:#C9A36A;font:13px system-ui,sans-serif;letter-spacing:8px;margin-top:4px}
+#boot .bt-bottom{position:absolute;z-index:1;left:0;right:0;bottom:7vh}
+#boot .bt-bar{width:62%;max-width:320px;height:8px;margin:0 auto;border-radius:5px;background:rgba(255,255,255,.08);
+border:1px solid rgba(242,169,59,.35);overflow:hidden}
+#boot .bt-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#B06A1E,#F2C14B,#FFF1C8);box-shadow:0 0 12px #F2C14B;transition:width .3s}
+#boot .bt-pct{font-size:14px;color:#E4DED1;margin-top:8px}
+#boot .bt-msg{min-height:20px;color:#93A0AC;font-size:12px;letter-spacing:1px;margin:6px auto 0;max-width:min(420px,86vw)}"""
 
-BOOT_HTML = ('<div id="boot"><b>METALWAR</b><div class="bt-bar"><i id="btFill"></i></div>'
-             '<div class="bt-pct" id="btPct">0%</div><div class="bt-msg" id="btMsg"></div></div>')
+BOOT_HTML = ('<div id="boot"><div class="bt-logo"><b>METALWAR</b><div class="bt-sub">MMORPG</div></div>'
+             '<div class="bt-bottom"><div class="bt-bar"><i id="btFill"></i></div>'
+             '<div class="bt-pct" id="btPct">0%</div><div class="bt-msg" id="btMsg"></div></div></div>')
 
 # Сторож в самом начале страницы: если сама страница пришла обрезанной (связь оборвалась на ней) и загрузчик в её
 # конце так и не запустился — перезагружаемся (не больше 8 раз подряд, с паузой). Без него игрок оставался
@@ -45,19 +58,24 @@ window.MW_BOOT = 1;                                                             
 if(!window.fetch || !window.Promise){ location.replace("/?full=1" + location.hash); return; }   // очень старый браузер — страница целиком
 var PARTS = __PARTS__, TG = __TG__, CACHE = "mw-game";
 var ru = /^(ru|uk|be|kk)/i.test(navigator.language || "ru");
-var TXT = ru ? {load:"Загрузка игры…", retry:"Связь прерывается — докачиваю…", slow:"Медленный интернет: первый запуск может занять минуту. Дальше игра откроется сразу.", tg:"Подключаюсь к Telegram…"}
-             : {load:"Loading the game…", retry:"Connection is unstable — resuming…", slow:"Slow internet: the first launch may take a minute. Next time the game opens instantly.", tg:"Connecting to Telegram…"};
+var TXT = ru ? {load:"Загрузка игры", mb:"МБ", retry:"Связь прерывается — докачиваю…", slow:"Медленный интернет: первый запуск может занять минуту. Дальше игра откроется сразу.", tg:"Подключаюсь к Telegram…"}
+             : {load:"Loading the game", mb:"MB", retry:"Connection is unstable — resuming…", slow:"Slow internet: the first launch may take a minute. Next time the game opens instantly.", tg:"Connecting to Telegram…"};
+window.MW_BUILD = __BUILD__;
 var $ = function(id){ return document.getElementById(id); };
 var total = 0, i; for(i = 0; i < PARTS.length; i++) total += PARTS[i].b;
 var got = [], texts = [], left = PARTS.length, next = 0, ran = false, tgDone = !TG, t0 = Date.now(), retried = false;
 for(i = 0; i < PARTS.length; i++) got.push(0);
-function msg(t){ var m = $("btMsg"); if(m) m.textContent = t; }
+var plain = true;                                                                              // в строке — объём скачанного, пока нет других сообщений
+function msg(t){ var m = $("btMsg"); plain = false; if(m) m.textContent = t; }
+function mb(v){ return (v/1048576).toFixed(1).replace(".", ru ? "," : "."); }
 function show(){
   var s = 0; for(var k = 0; k < got.length; k++) s += got[k];
-  var v = Math.min(100, Math.floor(s/Math.max(1, total)*100)), f = $("btFill"), p = $("btPct");
+  // скачивание — первые 60% общей полосы (дальше её ведёт игра: запуск, профиль, подключение к миру)
+  var v = Math.min(60, Math.floor(s/Math.max(1, total)*60)), f = $("btFill"), p = $("btPct"), m = $("btMsg");
   if(f) f.style.width = v + "%"; if(p) p.textContent = v + "%";
+  if(plain && m) m.textContent = TXT.load + " \u00b7 " + mb(s) + " / " + mb(total) + " " + TXT.mb;
 }
-msg(TXT.load);
+show();
 setTimeout(function(){ if(!ran) msg(retried ? TXT.retry + " " + TXT.slow : TXT.slow); }, 15000);
 // скрипт Telegram — параллельно с кодом игры; ready() сразу: Telegram убирает свою заглушку и показывает загрузку
 function loadTg(n){
@@ -121,6 +139,7 @@ function run(){
   if(!tgDone){ msg(TXT.tg); return; }
   if(document.readyState === "loading"){ document.addEventListener("DOMContentLoaded", run); return; }
   ran = true;
+  window.MW_BOOT_PCT = 60;                                                                     // экран загрузки игры продолжит с 60%
   try{ sessionStorage.removeItem("mw-boot-reload"); sessionStorage.removeItem("mw-boot-rl"); }catch(e){}
   // стили игры — до её кода (код при запуске уже меряет экран)
   var css = [], js = [];
@@ -129,7 +148,7 @@ function run(){
   if(css.length){ var st = document.createElement("style"); st.textContent = css.join(""); document.head.appendChild(st); }
   var s = document.createElement("script"); s.textContent = js.join(""); js = null;
   document.body.appendChild(s);
-  var b = $("boot"); if(b && b.parentNode) b.parentNode.removeChild(b);
+  var b = $("boot"); if(b){ setTimeout(function(){ if(b.parentNode) b.parentNode.removeChild(b); }, 120); }
   // старые части (от прошлых версий игры) из Cache Storage — удаляем
   cacheP.then(function(c){ if(!c) return; var keep = {}; for(var j = 0; j < PARTS.length; j++) keep[PARTS[j].u] = 1;
     c.keys().then(function(ks){ ks.forEach(function(q){ var u = q.url.replace(/^https?:\/\/[^\/]+/, ""); if(!keep[u]) c["delete"](q); }); }, function(){}); });
@@ -190,6 +209,8 @@ def build(html):
         add(styles, "css")
     for text in split_code(code):
         add(text, "js")
-    loader = BOOT_JS.replace("__PARTS__", json.dumps(manifest, separators=(",", ":"))).replace("__TG__", json.dumps(tg))
+    build_id = hashlib.sha1("".join(p["u"] for p in manifest).encode("utf-8")).hexdigest()[:8]     # номер сборки — по составу частей
+    loader = (BOOT_JS.replace("__PARTS__", json.dumps(manifest, separators=(",", ":"))).replace("__TG__", json.dumps(tg))
+              .replace("__BUILD__", json.dumps(build_id)))
     shell = f"{head}<body>\n{BOOT_HTML}\n{BOOT_GUARD}{body}<script>{loader}</script>{tail}"
     return shell, parts
