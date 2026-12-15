@@ -519,19 +519,24 @@ P = lambda pct: pct / 100.0
 # Лут 2.0 (решение владельца 15.12.2026; документ «MetalWar — лут и маркет»). Два броска: сначала «вещь или нет»
 # (1 на N убийств по зоне уровней моба), потом грейд по весам зоны. Фирменный грейд зоны: серый 1–9, зелёный 10–19,
 # синий 20–49, золото 50+; младшие грейды падают и дальше, иначе часть сочетаний «грейд × поколение» Кодекса
-# не падала бы нигде. Защиты от невезения нет (решение владельца). Золото на 50+ — 9% (с синтезом грейда; 1% ушёл
-# в синее). Включается переменной LOOT_V2=1 в Railway, по умолчанию — старые шансы. Зеркало LOOT_BANDS в игре.
+# не падала бы нигде. Защиты от невезения нет (решение владельца). Включается переменной LOOT_V2=1 в Railway,
+# по умолчанию — старые шансы. Зеркало LOOT_BANDS в игре.
+# Шансы подстроены «как в Lineage 2M» (просьба владельца 15.12.2026): вещи падают чаще, но в основном младших грейдов,
+# старшие — редкий «джекпот» (синего с мобов до 9 ур. и золота до 19 ур. нет совсем), наверх ведёт синтез.
+# По модели экономики (90 дней, синтезом пользуются 60%): 4 золотых слота после 50 ур. — около месяца
+# (хардкор — 2,5 недели) вместо 8–14 дней; золота с мобов на треть меньше, раскупается ~95% выставленного.
 LOOT_V2 = env_int("LOOT_V2", 0) == 1
 LOOT_BANDS = (      # (до какого ур. моба включительно, 1 вещь на N убийств, веса серый/зелёный/синий/золотой в %)
-    (9, 80, (82, 16, 2, 0)),
-    (19, 182, (25, 65, 9, 1)),
-    (34, 333, (20, 40, 37, 3)),
-    (49, 385, (18, 36, 42, 4)),
-    (10 ** 6, 400, (15, 30, 46, 9)),
+    (9, 70, (88, 12, 0, 0)),
+    (19, 150, (40, 55, 5, 0)),
+    (34, 260, (30, 50, 19, 1)),
+    (49, 300, (25, 45, 27, 3)),
+    (10 ** 6, 330, (22, 43, 30, 5)),
 )
-# Штраф за слабых мобов (только снаряжение, только в Луте 2.0): моб на 6–8 ур. ниже игрока — шанс вещи вдвое
-# меньше, на 9 и больше — вещи не падают. Зеркало LOOT_GAP в игре
-GAP_HALF, GAP_ZERO = 6, 9
+# Штраф за слабых мобов, как в Lineage 2 (только снаряжение, только в Луте 2.0): моб на 6 ур. ниже игрока — 80%
+# шанса вещи, на 7 — 50%, на 8 — 20%, на 9 и больше — вещи не падают. Зеркало LOOT_GAP в игре
+GAP_FROM, GAP_CURVE = 6, (0.8, 0.5, 0.2)
+GAP_ZERO = GAP_FROM + len(GAP_CURVE)
 
 
 def loot_band(lv):
@@ -543,9 +548,14 @@ def loot_band(lv):
 
 
 def gap_mult(mob_lv, player_lv):
-    """Множитель шанса вещи за разницу уровней (Лут 2.0): 1, 0,5 или 0."""
+    """Множитель шанса вещи за разницу уровней (Лут 2.0): 1; 0,8 / 0,5 / 0,2 за 6 / 7 / 8 ур.; 0 с 9."""
     d = int(player_lv or 1) - int(mob_lv or 1)
-    return 0.0 if d >= GAP_ZERO else 0.5 if d >= GAP_HALF else 1.0
+    return 1.0 if d < GAP_FROM else 0.0 if d >= GAP_ZERO else GAP_CURVE[d - GAP_FROM]
+
+
+def boss_weights(w):
+    """С главарей серое не падает (как с боссов в Lineage 2M): вес серого переходит к зелёному."""
+    return (0, w[0] + w[1], w[2], w[3])
 
 
 def gear_per(lv, v2=None):
@@ -575,17 +585,19 @@ ELITE_LOOT = 2                                   # элитный моб (el…)
 _boss_t = {}
 
 
-def roll(lv, mult=1, shard_mult=None, gear_lv=None, gear_mult=1.0):
+def roll(lv, mult=1, shard_mult=None, gear_lv=None, gear_mult=1.0, boss=False):
     """Бросок ценного лута за одного убитого моба (mult > 1 — главарь). shard_mult — свой множитель осколков
     (у элитных мобов осколки не умножаются), по умолчанию тот же mult. gear_lv — уровень, по которому выбираются
     вещи и их шансы (монстры Мира выше 50 ур. — как 50-й), по умолчанию уровень моба. gear_mult — ещё множитель
-    только для снаряжения (штраф за слабых мобов в Луте 2.0)."""
+    только для снаряжения (штраф за слабых мобов в Луте 2.0). boss — главарь: в Луте 2.0 с него не падает серое."""
     sm = mult if shard_mult is None else shard_mult
     out, s, gl = [], lv - 1, lv if gear_lv is None else gear_lv
     pool = [g for g, need in GEAR if gl - 10 <= need <= gl + 2]
     if LOOT_V2:
         # два броска: вещь или нет (потолок 50% — главарь ×150 и бонусы не делают вещь гарантированной), потом грейд
         n, w = loot_band(gl)
+        if boss:
+            w = boss_weights(w)
         if pool and gear_mult > 0 and random.random() < min(0.5, mult * gear_mult / n):
             grade = random.choices(range(4), weights=w)[0]
             out.append({"kind": "gear", "id": random.choice(pool), "g": grade})
@@ -1314,9 +1326,9 @@ async def process_kills(s, uid, me, kills, exp_out=None):
             plv = min(cap or 1, max(progress.cached_floor(uid) or 1, said))
             gm = gap_mult(lv, plv)
             if gm < 1:
-                metrics.inc("loot.gap_half" if gm else "loot.gap_zero")
+                metrics.inc("loot.gap_part" if gm else "loot.gap_zero")
         for d in roll(lv, base_mult * em, shard_mult=base_mult, gear_lv=min(lv, WORLD_GEAR_LV) if loc == WORLD_LOC else None,
-                      gear_mult=gm):
+                      gear_mult=gm, boss=boss):
             item = await mint_gear(s, uid, d["id"], d["g"]) if d["kind"] == "gear" else await add_spheres(s, uid, d["id"], d["n"])
             item["i"] = i
             drops.append(item)
