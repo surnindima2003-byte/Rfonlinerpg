@@ -416,6 +416,14 @@ body.dbg-ok .h2-av{pointer-events:auto;cursor:pointer}
 .grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 .cell{aspect-ratio:1;border-radius:10px;background:#1B232C;border:1px solid #34414E;display:grid;place-items:center;position:relative;padding:0}
 .cell svg{width:62%;height:62%}
+/* грейд в оформлении ячейки (образцы 15.12.2026): серый — ровная рамка, зелёный — свечение внутри, синий — и снаружи, золото — блик */
+.cell[data-g="1"],.cell[data-g="2"],.cell[data-g="3"]{background:radial-gradient(circle at 50% 56%,color-mix(in srgb,var(--gc) 24%,transparent),transparent 66%),#1B232C}
+.cell[data-g="2"]{box-shadow:0 0 6px color-mix(in srgb,var(--gc) 40%,transparent)}
+.cell[data-g="3"]{box-shadow:0 0 10px color-mix(in srgb,var(--gc) 50%,transparent);overflow:hidden}
+.cell[data-g="3"]::after{content:"";position:absolute;inset:-40%;background:linear-gradient(115deg,transparent 42%,rgba(255,246,208,.28) 50%,transparent 58%);animation:gshine 3.2s infinite;pointer-events:none}
+.cell.sel[data-g]{box-shadow:0 0 0 2px var(--faction) inset}
+@keyframes gshine{from{transform:translateX(-60%)}to{transform:translateX(60%)}}
+@media (prefers-reduced-motion:reduce){.cell[data-g="3"]::after{animation:none;opacity:0}}
 .cell b{position:absolute;right:4px;bottom:2px;font-size:11px;color:#E4DED1}
 .cell.sel{border-color:var(--faction);box-shadow:0 0 0 2px var(--faction) inset}
 .cell.empty{opacity:.45;cursor:default}
@@ -3740,7 +3748,7 @@ function drawSelfRing(x, y, t){
 function drawBot(x, y, ang, aim, t, moving, flash){
   drawSelfRing(x, y, t);
   drawBuffAura(x, y - 16, t);
-  drawMech(ctx, x, y, {cls:S.cls, fac:S.faction, eq:eqGrades(S.eq), wing:wingOn() ? S.wing : "", cloak:cloakOn() ? S.cloak : "", aim, moving, wp:p ? p.wp : undefined, t, flash, atk:(p && p.atkT > 0) ? p.atkT/0.25 : 0, ps:MECH_PS, self:true});
+  drawMech(ctx, x, y, {cls:S.cls, fac:S.faction, eq:eqGrades(S.eq), wid:S.eq.weapon ? S.eq.weapon.id : "", wing:wingOn() ? S.wing : "", cloak:cloakOn() ? S.cloak : "", aim, moving, wp:p ? p.wp : undefined, t, flash, atk:(p && p.atkT > 0) ? p.atkT/0.25 : 0, ps:MECH_PS, self:true});
   y += MECH_LIFT;
   const myG = (typeof gCur !== "undefined" && gCur) ? {tag:gCur.tag, name:gCur.name, icon:(gCur.emblem || {}).icon, color:(gCur.emblem || {}).color} : null;
   const myCol = (S.pvpKr || 0) > 0 ? "#E0463A" : (typeof pvpFlagUntil !== "undefined" && pvpFlagUntil > now) ? "#B07CFF" : window.NET_ADMIN ? "#F2C14B" : "#E4DED1";
@@ -3837,8 +3845,11 @@ function coreIcon(cls, live){
   </svg>`;
 }
 const DROP_COLOR = {scrap:"#A7B0B8", cores:"#2FE0D0", wire:"#D9A441", plate:"#C9D1D8", chip:"#5FD4E8"};
+const DROP_PX = 72;
 function drawDrops(){
   for(const d of drops){
+    const ic = ITEMS[d.kind] && d.kind !== "scrap" ? itemIconCanvas(d.kind, d.g, DROP_PX) : null;
+    if(ic){ drawDropHD(d, ic); continue; }
     const bob = Math.sin(d.t*6)*3;
     ctx.save(); ctx.translate(d.x, d.y + bob);
     const gc = d.g !== undefined ? gradeColor(d.g) : null;
@@ -3847,6 +3858,28 @@ function drawDrops(){
     ctx.rotate(Math.PI/4); ctx.fillStyle = gc || DROP_COLOR[d.kind] || "#F2A93B"; ctx.fillRect(gc ? -6 : -5, gc ? -6 : -5, gc ? 12 : 10, gc ? 12 : 10);
     ctx.restore();
   }
+}
+
+// вещь на земле (образцы 15.12.2026): тень, кольцо, у зелёных и выше — столб света цвета грейда (чем старше, тем выше),
+// у золота — искры; сама вещь — HD-модель, покачивается
+function drawDropHD(d, ic){
+  const gr = ITEMS[d.kind].type === "gear" ? (d.g || 0) : -1, col = gr >= 0 ? gradeColor(gr) : "#FFB347", bob = Math.sin(d.t*4)*2.5;
+  const lite = typeof GFX !== "undefined" && !GFX.fx;            // слабый телефон — без столба и искр
+  ctx.save(); ctx.translate(d.x, d.y);
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(0, 6, 15, 5, 0, 0, Math.PI*2); ctx.fill();
+  ctx.globalCompositeOperation = "lighter";
+  if(gr >= 1 && !lite){
+    const h = 34 + gr*22, a = gr === 3 ? .55 : .38, lg = ctx.createLinearGradient(0, -h, 0, 4);
+    lg.addColorStop(0, col + "00"); lg.addColorStop(1, col + Math.round(a*255).toString(16).padStart(2, "0"));
+    ctx.fillStyle = lg; ctx.fillRect(-6 - gr, -h, 12 + gr*2, h + 4);
+    ctx.globalAlpha = .25 + Math.sin(d.t*3)*.1; ctx.fillRect(-1.5, -h - 8, 3, h + 8); ctx.globalAlpha = 1;
+  }
+  ctx.strokeStyle = col; ctx.globalAlpha = gr >= 1 ? .8 : .45; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.ellipse(0, 4, 13 + Math.max(0, gr)*1.5, 4.5 + Math.max(0, gr)*.4, 0, 0, Math.PI*2); ctx.stroke(); ctx.globalAlpha = 1;
+  if(gr === 3 && !lite) for(let k = 0; k < 6; k++){ const a = k*1.05 + d.t*1.3, r = 18 + (k*5) % 9; ctx.fillStyle = "#FFF6D0"; ctx.globalAlpha = .5 + .5*Math.sin(d.t*5 + k); ctx.fillRect(Math.cos(a)*r - 1, -14 + Math.sin(a)*r*.6 - 1, 2, 2); }
+  ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+  const S2 = 30; ctx.drawImage(ic, -S2/2, -S2 + 4 + bob, S2, S2);
+  ctx.restore();
 }
 
 // план подземелья для миникарты: сотни прямоугольников рисуются один раз, а не каждый кадр
@@ -4106,7 +4139,7 @@ $("shClose").addEventListener("click", () => closeSheet());
 $("sheet").addEventListener("click", e => { if(e.target === $("sheet") && !window.sheetLock) closeSheet(); });
 const rerender = () => { if(sheetRender) sheetRender(); save(); };
 const body = () => $("shBody");
-const gStyle = x => ITEMS[x.id].type === "gear" ? `style="border-color:${gradeColor(x.g)}"` : "";
+const gStyle = x => ITEMS[x.id].type === "gear" ? `data-g="${x.g || 0}" style="--gc:${gradeColor(x.g)};border-color:${gradeColor(x.g)}"` : "";
 const invLine = () => `<div class="money">Лом: <b>${S.scrap}</b> · Ядра: <b>${S.cores}</b> · Сумка: <b>${S.inv.length}/${INV_MAX}</b></div>`;
 
 // ---- торговец ----
@@ -5855,6 +5888,7 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
     }
     serverEpoch = r.epoch; NET.loaded = true;
     LOOT_V2 = r.loot === 2;                              // Лут 2.0 включает сервер (переменная LOOT_V2 в Railway)
+    if(typeof hdIconWarm === "function") setTimeout(hdIconWarm, 1200);   // значки своих вещей — заранее, в простое
     if(!srv) push(true);
     (r.grants || []).forEach(applyGrant);
     if(NET.admin){ $("adminBtn").hidden = false; }
@@ -6070,7 +6104,7 @@ function drawOthers(t, dt){
     if(!o.sth && typeof sfxAuraKeys === "function"){ const ak = sfxAuraKeys(o.id); if(ak.length) drawAuraRings(o.rx, o.ry - 16, t, ak); }
     if(o.sth){ ctx.save(); ctx.globalAlpha = 0.3; }
     shown++;
-    drawMech(ctx, o.rx, o.ry, {cls:o.cls, fac:o.fac, eq:o.eq || {}, wing:o.sth ? "" : o.wg, cloak:o.sth ? "" : o.ck, aim:o.aim || 0, moving:o.ws > MOVE.walkMin, wp:o.wp, t:t + (o.id % 7), ps:MECH_PS, flash:o.flashT > 0 ? o.flashT : 0, atk:o.atkT > 0 ? o.atkT/0.25 : 0});
+    drawMech(ctx, o.rx, o.ry, {cls:o.cls, fac:o.fac, eq:o.eq || {}, wid:o.wpn || "", wing:o.sth ? "" : o.wg, cloak:o.sth ? "" : o.ck, aim:o.aim || 0, moving:o.ws > MOVE.walkMin, wp:o.wp, t:t + (o.id % 7), ps:MECH_PS, flash:o.flashT > 0 ? o.flashT : 0, atk:o.atkT > 0 ? o.atkT/0.25 : 0});
     if(o.sth) ctx.restore();
     if(o.dr && DRONES[o.dr] && !o.sth) drawOtherDrone(o, t, dt || 0.016);
     const name = String(o.nick || "Пилот").slice(0, 16);
@@ -6943,7 +6977,7 @@ $("scrChar").addEventListener("click", e => {
       const g = cv.getContext("2d"), t = ts/1000;
       g.clearRect(0, 0, cv.width, cv.height);
       const aim = Math.sin(t*0.6)*0.9 + (Math.sin(t*0.23) > 0.6 ? Math.PI : 0);
-      drawMech(g, cv.width/2 - (Math.cos(aim) >= 0 ? 20 : -20), cv.height*0.9, {cls:S.cls, fac:S.faction, eq:eqGrades(S.eq), wing:wingOn() ? S.wing : "", cloak:cloakOn() ? S.cloak : "", aim, t, moving:false, ps:7, atk:(t % 4) < 0.5 ? 1 - (t % 4)/0.5 : 0});
+      drawMech(g, cv.width/2 - (Math.cos(aim) >= 0 ? 20 : -20), cv.height*0.9, {cls:S.cls, fac:S.faction, eq:eqGrades(S.eq), wid:S.eq.weapon ? S.eq.weapon.id : "", wing:wingOn() ? S.wing : "", cloak:cloakOn() ? S.cloak : "", aim, t, moving:false, ps:7, atk:(t % 4) < 0.5 ? 1 - (t % 4)/0.5 : 0});
     }
     requestAnimationFrame(loop);
   };
@@ -8326,7 +8360,7 @@ const MECH3D = (() => {
   // ---------- материалы ----------
   const MAT = {metal:{amb:.56, dif:.62, spec:.5, pow:18}, paint:{amb:.58, dif:.6, spec:.28, pow:10}, dark:{amb:.6, dif:.48, spec:.22, pow:12},
     glow:{emit:true}, holo:{emit:true, a:.62}, blur:{emit:true, a:.16}, rubber:{amb:.5, dif:.45, spec:.05, pow:4}, trim:{amb:.5, dif:.62, spec:.7, pow:26}, cloth:{amb:.62, dif:.5, spec:.05, pow:4},
-    void:{amb:.25, dif:.1, spec:0, pow:4}};
+    void:{amb:.25, dif:.1, spec:0, pow:4}, glass:{emit:true, a:.2}};
 
   // ---------- палитра робота (из палитры снаряжения игры) ----------
   function colors(P){
@@ -9107,7 +9141,7 @@ const MECH3D = (() => {
   function model(cls, P, key, lod = 0, acc){
     const k = cls + "|" + key + "|" + lod; let m = models.get(k); if(m) return m;
     const C = colors(P), parts = [], add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
-    LOD = lod; try{ (MODELS[cls] || MODELS.guard)(add, C); if(acc && acc.wing) wingParts(add, acc.wing); if(acc && acc.cloak) clasp(add, acc.cloak, cls); } finally { LOD = 0; }
+    LOD = lod; try{ (MODELS[cls] || MODELS.guard)(add, C); if(acc && acc.wpn) holdItem(parts, acc.wpn); if(acc && acc.wing) wingParts(add, acc.wing); if(acc && acc.cloak) clasp(add, acc.cloak, cls); } finally { LOD = 0; }
     m = {parts, cls: MODELS[cls] ? cls : "guard", rim:P.glow};
     models.set(k, m); if(models.size > 120) models.delete(models.keys().next().value);
     return m;
@@ -9129,7 +9163,379 @@ const MECH3D = (() => {
     g.drawImage(body, 0, 0);
     return {c, ax:pad - x0*dev, ay:pad - y0*dev, bytes:W*H*4};
   }
-  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I};
+  // ===================== ПРЕДМЕТЫ HD =====================
+  // Значки вещей, вещи на земле и оружие в руках — те же примитивы, свет и материалы, что у роботов.
+  // Поколение (1–10) задаёт материал и сложность: ржавчина и железо → сталь и хром → титан и кобальт →
+  // плазма, нейтрон, квант (светящиеся жилы, голо-кромки, парящие осколки) → звёздный (чёрное золото, нимб).
+  // Грейд — камни-вставки и светящиеся детали своего цвета (серый, зелёный, синий, золотой).
+  // Оружие: рукоять в начале координат, клинок/ствол вдоль +Y — модель годится и для значка, и для руки робота.
+  const GRADE_C = ["#C9D1D8", "#6FCF7A", "#4EA8F5", "#F2C14B"];
+  const TIER_M = [null,
+    {b:"#8A5A3A", d:"#4E3424", t:"#7A5A40", e:"#E0902A", m:"paint", rust:1},                    // 1 ржавый
+    {b:"#8E8A84", d:"#45423E", t:"#B4ACA0", e:"#F0B050", m:"metal"},                            // 2 железный
+    {b:"#B4BEC8", d:"#4E5A66", t:"#E2E8EE", e:"#5FD4E8", m:"metal"},                            // 3 стальной
+    {b:"#D8E2EA", d:"#5C6874", t:"#FFFFFF", e:"#BFEFFF", m:"trim"},                             // 4 хромовый
+    {b:"#7FA6C6", d:"#34506A", t:"#D2E8F8", e:"#7FC8F0", m:"metal"},                            // 5 титановый
+    {b:"#3C5FC4", d:"#1E2E66", t:"#A8BEFF", e:"#7FA2FF", m:"paint"},                            // 6 кобальтовый
+    {b:"#3A2A5C", d:"#1A1230", t:"#9A7ADF", e:"#C77DFF", m:"paint", holo:1},                    // 7 плазменный
+    {b:"#2A3A30", d:"#111A14", t:"#86B092", e:"#6CFF7A", m:"metal", holo:1},                    // 8 нейтронный
+    {b:"#E2ECF2", d:"#7E8E9A", t:"#FFFFFF", e:"#7FE6F0", m:"paint", holo:1, frag:1},           // 9 квантовый
+    {b:"#26221C", d:"#12100C", t:"#F2C14B", e:"#FFF1B8", m:"metal", holo:1, frag:1, halo:1}];  // 10 звёздный
+  function itemPal(tier, grade){
+    const t = Math.max(1, Math.min(10, tier || 1)), M = TIER_M[t], g = Math.max(0, Math.min(3, grade || 0));
+    return {...M, T:t, lv:t >= 10 ? 3 : t >= 7 ? 2 : t >= 4 ? 1 : 0, g, gc:GRADE_C[g], tm:t === 1 ? "paint" : "trim",
+      acc:g ? mixH(M.t, GRADE_C[g], 0.62 + g*0.08) : M.t};                                                  // отделка в цвет грейда
+  }
+  // отрезок-брусок между двумя точками
+  function seg(a, b, th, tw = th){
+    const d = sub(b, a), l = Math.hypot(d[0], d[1], d[2]) || 1, y = [d[0]/l, d[1]/l, d[2]/l];
+    const ref = Math.abs(y[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0], x = norm(cross(y, ref)), z = cross(x, y);
+    const M = [x[0], y[0], z[0], (a[0] + b[0])/2, x[1], y[1], z[1], (a[1] + b[1])/2, x[2], y[2], z[2], (a[2] + b[2])/2];
+    return xf(box(0, 0, 0, th, l, tw, {bevel:0}), M);
+  }
+  // шар (выпуклый многогранник)
+  function sphere(cx, cy, cz, r, nl = 6, nv = 10){
+    if(LOD){ nl = 4; nv = 6; }
+    const P = (i, j) => { const a = Math.PI*i/nl - Math.PI/2, b = 2*Math.PI*j/nv; return [cx + Math.cos(a)*Math.cos(b)*r, cy + Math.sin(a)*r, cz + Math.cos(a)*Math.sin(b)*r]; };
+    const F = [];
+    for(let i = 0; i < nl; i++) for(let j = 0; j < nv; j++){
+      const q = [P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)];
+      if(i === 0) F.push([q[0], q[2], q[3]]); else if(i === nl - 1) F.push([q[0], q[1], q[2]]); else F.push(q);
+    }
+    return orient(F);
+  }
+  // огранка камня: корона-усечённый конус над павильоном-конусом
+  function gemCut(cx, cy, cz, r, n = 8){
+    return [...cyl(cx, cy + r*0.25, cz, r, r*0.5, 1, n, r*0.62), ...cyl(cx, cy - r*0.55, cz, r*0.02, r*1.1, 1, n, r)];
+  }
+  // кристалл: шестигранная призма с остриями
+  function crystal(cx, cy, cz, r, h, M){
+    const F = [...cyl(0, 0, 0, r, h, 1, 6), ...cyl(0, h/2 + r*0.9, 0, r, r*1.8, 1, 6, 0.02), ...cyl(0, -h/2 - r*0.5, 0, 0.02, r, 1, 6, r)];
+    return xf(F, M ? mul(T(cx, cy, cz), M) : T(cx, cy, cz));
+  }
+  // кольцо-нимб в плоскости XZ (вокруг оси Y) из коротких брусков
+  function ring(cx, cy, cz, R, th, n = 16, tilt = 0){
+    const out = [], M = mul(T(cx, cy, cz), RX(tilt));
+    n = Math.max(n, 20);
+    for(let i = 0; i < n; i++){
+      const a0 = i/n*Math.PI*2, a1 = (i + 1.04)/n*Math.PI*2;
+      out.push(...xf(seg([Math.cos(a0)*R, 0, Math.sin(a0)*R], [Math.cos(a1)*R, 0, Math.sin(a1)*R], th, th), M));
+    }
+    return out;
+  }
+  // камень грейда (серый — стальная заклёпка без свечения)
+  function gradeGem(add, bone, x, y, z, s, P, axis = 0){
+    if(P.g === 0){ add(bone, cyl(x, y, z, s*0.7, s*0.6, axis, 8), "#C9D1D8", "trim"); return; }
+    const M = axis === 0 ? RZ(-Math.PI/2) : axis === 2 ? RX(Math.PI/2) : I();
+    add(bone, xf(gemCut(0, 0, 0, s*(1 + P.g*0.12), 8), mul(T(x, y, z), M)), P.gc, "glow");
+  }
+  // парящие осколки (квант, звезда) вокруг точки
+  function frags(add, bone, cx, cy, cz, R, P, n = 5){
+    for(let i = 0; i < n; i++){
+      const a = i/n*Math.PI*2 + 0.4, h = (i % 2 ? 1 : -1)*R*0.25;
+      add(bone, crystal(cx + Math.cos(a)*R, cy + h, cz + Math.sin(a)*R, 0.55, 1.6, RZ(a + 0.6)), i % 2 ? P.e : P.gc, P.g ? "glow" : "holo");
+    }
+  }
+  // ржавчина: тёмные пятна и заклёпки
+  function rustSpots(add, bone, pts, P){ for(const [x, y, z, s] of pts) add(bone, box(x, y, z, s*0.4, s, s), P.d, "dark"); }
+
+  // ---------- оружие (bone — кость руки; side — для парных) ----------
+  const WPN = {
+    hammer(add, P, bone = "w"){
+      const lv = P.lv, hw = 13 + lv*1.6, hh = 7 + lv*0.7;
+      add(bone, cyl(0, 9, 0, .9, 26, 1, 8), P.d, "dark");                                                   // рукоять
+      for(const y of [-1.5, 0.5, 2.5]) add(bone, cyl(0, y, 0, 1.25, 1.2, 1, 8), "#23282F", "rubber");        // обмотка
+      add(bone, cyl(0, -4.2, 0, 1.6, 1.8, 1, 8, 1.1), P.t, P.tm);                                            // навершие
+      add(bone, cyl(0, 17.4, 0, 1.7, 1.6, 1, 8), P.acc, P.tm);                                              // втулка
+      add(bone, box(0, 22, 0, 6.6 + lv*0.4, hh, hw, {bevel:1.1}), P.b, P.m);                               // голова
+      for(const s of [-1, 1]){
+        add(bone, box(0, 22, s*(hw/2 + 1), 7.8 + lv*0.4, hh + 1.2, 2.2, {bevel:.6}), P.t, P.tm);            // бойки
+        add(bone, box(0, 22, s*(hw/2 - 1.6), 6.9 + lv*0.4, hh + 0.4, 1, {bevel:0}), P.acc, P.tm);           // пояса грейда
+        if(P.holo) add(bone, box(0, 22, s*(hw/2 + 2.4), 6.4, hh - 0.6, .7, {bevel:0}), P.e, "holo");          // энергия ударной грани
+      }
+      if(P.T >= 3) add(bone, box(3.5 + lv*0.2, 22, 0, .5, 1.1, hw - 3), P.e, "glow");                       // жила
+      gradeGem(add, bone, 3.6 + lv*0.2, 22, 0, 1.5, P);
+      if(lv >= 1) add(bone, cyl(0, 27.2 + lv*0.4, 0, 1.6, 4 + lv, 1, 6, 0.02), P.t, P.tm);                   // верхний шип
+      if(lv >= 2) for(const y of [6, 11]) add(bone, cyl(0, y, 0, 1.25, .8, 1, 8), P.e, "glow");              // кольца плазмы
+      if(P.rust) rustSpots(add, bone, [[3.3, 24, -3, 1.4], [3.3, 20, 4, 1], [-3.3, 23, 1, 1.2]], P);
+      if(P.frag) frags(add, bone, 0, 22, 0, hw*0.75, P);
+      if(P.halo) add(bone, ring(0, 22, 0, hw*0.62, .5, 18, 0.35), P.t, "glow");
+    },
+    blades(add, P, bone = "w"){                                                                         // один клинок; пара — в значке
+      const lv = P.lv, L = 15 + lv*1.5;
+      add(bone, cyl(0, 0, 0, .8, 6, 1, 6), "#23282F", "rubber");
+      add(bone, cyl(0, -3.4, 0, 1.1, 1, 1, 6), P.t, P.tm);
+      add(bone, box(0, 3.4, 0, 1.6, 1.2, 5.4 + lv*0.6, {bevel:.3}), P.acc, P.tm);                         // гарда
+      add(bone, box(0, 4.6 + L/2, -0.2, .7, L, 3.4, {tz:.18, bevel:0, shift:0}), P.T <= 2 ? P.b : mixH(P.b, "#FFFFFF", .25), P.T <= 2 ? P.m : "trim");
+      add(bone, box(0, 4.4 + L*0.45, 1.3, .8, L*0.86, .45, {bevel:0}), P.T >= 3 ? P.e : P.d, P.T >= 3 ? "glow" : "dark");   // кромка
+      if(P.holo) add(bone, box(0, 4.6 + L/2 + 1, -1.9, .4, L*0.9, 1, {tz:.3, bevel:0}), P.e, "holo");
+      if(lv >= 1) for(let i = 0; i < 3; i++) add(bone, box(0, 7 + i*3.6, -2.2, .6, 1.4, 1.4, {tz:.2, bevel:0}), P.t, P.tm);   // зубья на обухе
+      gradeGem(add, bone, 0.9, 3.4, 0, 0.9, P);
+      if(P.halo) add(bone, ring(0, 4.6 + L*0.5, 0, 3.4, .35, 12, 1.2), P.t, "glow");
+    },
+    rifle(add, P, bone = "w"){
+      const lv = P.lv, L = 14 + lv*1.6;
+      add(bone, box(0, -7, 0, 3.4, 9, 4.2, {tx:.75, bz:1.2, bevel:.8}), P.d, "dark");                        // приклад
+      add(bone, box(-0.3, -2.6, 0, 3.6, 1.6, 3.8, {bevel:.4}), P.acc, P.tm);                                  // затыльник рукояти
+      add(bone, box(0, 3.4, 0, 5.2, 11, 5, {tx:.9, bevel:1}), P.b, P.m);                                     // ствольная коробка
+      add(bone, box(-2.8, 1.4, 0, 2.4, 4.4, 2.6, {bx:.8, bevel:.4}), P.d, "dark");                            // магазин
+      add(bone, cyl(0, 8.6 + L/2, 0, 1.15, L, 1, 8), P.d, "dark");                                         // ствол
+      add(bone, cyl(0, 10 + L*0.28, 0, 2, L*0.42, 1, 8), P.b, P.m);                                        // кожух
+      add(bone, cyl(0, 9 + L, 0, 1.6, 2.6, 1, 8, 1.3), P.acc, P.tm);                                        // дульный тормоз
+      add(bone, cyl(3.3, 5.6, 0, 1.4, 7.4, 1, 8), P.t, P.tm);                                               // прицел
+      add(bone, cyl(3.3, 9.4, 0, 1.55, .5, 1, 8), P.T >= 3 ? P.e : "#9AD8F0", "glow");                      // линза
+      if(P.T >= 3) add(bone, box(2.3, 2.2, 0, .4, 5, .8), P.e, "glow");
+      gradeGem(add, bone, 2.75, 1.4, 1.2, 1, P);
+      if(lv >= 1) for(let i = 0; i < 2 + lv; i++) add(bone, cyl(0, 13.6 + i*2.6, 0, 1.9, .7, 1, 8), lv >= 2 ? P.e : P.t, lv >= 2 ? "glow" : P.tm);   // катушки
+      if(P.holo) add(bone, cyl(0, 10.6 + L, 0, .5, 1.8, 1, 6, 1.4), P.e, "holo");
+      if(P.rust) rustSpots(add, bone, [[2.3, 6, 1, 1.2], [2.3, 0.6, -1, 1]], P);
+      if(P.frag) frags(add, bone, 0, 8 + L*0.6, 0, 3.4, P, 4);
+      if(P.halo) add(bone, ring(0, 6 + L, 0, 2.8, .35, 12, 0), P.t, "glow");
+    },
+    staff(add, P, bone = "w"){
+      const lv = P.lv, H = 30 + lv*2;
+      add(bone, cyl(0, H/2 - 6, 0, 1.05, H, 1, 8), P.d, "dark");
+      for(const y of [-1, 1.5]) add(bone, cyl(0, y, 0, 1.4, 1.2, 1, 8), "#23282F", "rubber");
+      add(bone, cyl(0, H*0.42, 0, 1.6, 4, 1, 8), P.b, P.m);                                                  // средняя муфта
+      add(bone, cyl(0, H - 8, 0, 1.6, 2, 1, 8, 1.1), P.acc, P.tm);
+      const top = H - 2.5, n = lv >= 1 ? 4 : 3;
+      for(let i = 0; i < n; i++){ const a = i/n*Math.PI*2; add(bone, seg([0, H - 7.5, 0], [Math.cos(a)*3.8, top + 3, Math.sin(a)*3.8], .9), P.b, P.m); }   // зубцы короны
+      add(bone, sphere(0, top + (lv >= 2 ? 1.8 : 0.8), 0, 2.6 + lv*0.2, 5, 10), P.T >= 3 ? P.e : P.gc, P.T >= 3 || P.g ? "glow" : "trim");   // шар
+      if(P.T >= 3) for(const y of [4, 9]) add(bone, cyl(0, y, 0, 1.1, .6, 1, 8), P.e, "glow");
+      gradeGem(add, bone, 0, H - 11, 1.2, 0.8, P, 2);
+      if(P.frag) frags(add, bone, 0, top + 1.6, 0, 4.6, P, 4);
+      if(P.halo) add(bone, ring(0, top + 1.6, 0, 4.2, .35, 14, 1.3), P.t, "glow");
+    },
+    phaseblades(add, P, bone = "w"){
+      const lv = P.lv, L = 12 + lv*1.4;
+      add(bone, cyl(0, 0, 0, .75, 5.4, 1, 6), P.d, "dark");
+      add(bone, box(0, 3, 0, 1.2, 1.4, 3.6, {tx:.6, bevel:.2}), P.acc, P.tm);                              // излучатель
+      add(bone, box(0, 3.8 + L/2, 0, .35, L, 2.4, {tz:.12, bevel:0}), P.T >= 3 ? P.e : mixH(P.b, "#FFFFFF", .3), P.T >= 3 ? "holo" : "trim");
+      add(bone, box(0, 3.6 + L*0.45, 0, .5, L*0.8, .5, {bevel:0}), P.T >= 3 ? "#FFFFFF" : P.e, "glow");    // сердцевина фазы
+      gradeGem(add, bone, .7, 3, 0, .7, P);
+      if(lv >= 1) add(bone, box(0, -2.8, 0, .9, 1.4, 1.6, {tx:.4}), P.t, P.tm);
+      if(P.frag) frags(add, bone, 0, 3.8 + L/2, 0, 2.4, P, 3);
+    },
+    glaive(add, P, bone = "w"){
+      const lv = P.lv, H = 28 + lv*1.5;
+      add(bone, cyl(0, H/2 - 5, 0, .8, H, 1, 8), P.d, "dark");
+      for(const y of [-1, 1.5, 4]) add(bone, cyl(0, y, 0, 1.1, .9, 1, 8), "#23282F", "rubber");
+      add(bone, cyl(0, H - 6, 0, 1.6, 1.8, 1, 8), P.acc, P.tm);
+      add(bone, arc(-1.5, H - 3, 0, 7 + lv*0.6, -0.9, 1.9, 9, 3.2, .7), P.T <= 2 ? P.b : mixH(P.b, "#FFFFFF", .2), P.T <= 2 ? P.m : "trim");   // полумесяц
+      add(bone, arc(-1.5, H - 3, 0, 7 + lv*0.6 + 1.5, -0.7, 1.6, 8, .5, .8), P.T >= 3 ? P.e : P.d, P.T >= 3 ? "glow" : "dark");
+      add(bone, cyl(0, H + 1.2, 0, 1, 4, 1, 6, 0.02), P.t, P.tm);                                          // остриё
+      for(let i = 0; i < 3; i++) add(bone, box(1, H - 12 + i*2.6, 0, .5, 1.4, .5), P.T >= 3 ? P.e : P.t, P.T >= 3 ? "glow" : P.tm);   // руны
+      gradeGem(add, bone, 0, H - 6, 1.7, .9, P, 2);
+      if(P.holo) add(bone, arc(-1.5, H - 3, 0, 7 + lv*0.6 - 2, -0.6, 1.5, 8, 1, .4), P.e, "holo");
+      if(P.halo) add(bone, ring(-1.5, H - 3, 0, 9.5, .35, 16, Math.PI/2), P.t, "glow");
+    },
+    emitter(add, P, bone = "w"){
+      const lv = P.lv;
+      add(bone, box(0, -1, 0, 2.2, 6, 2.6, {tx:.85, bevel:.5}), P.d, "dark");                              // рукоять
+      add(bone, box(0, 6.5, 0, 4.4, 10, 4.6, {tx:.85, bevel:1}), P.b, P.m);                                 // корпус
+      add(bone, box(2.3, 6.5, 0, .5, 6, 1.4), "#FFFFFF", "glow"); add(bone, box(2.3, 6.5, 0, .5, 1.4, 4.2), "#FFFFFF", "glow");   // крест
+      add(bone, cyl(0, 13, 0, 1.8, 3, 1, 10, 1.1), P.acc, P.tm);                                           // сопло
+      add(bone, cyl(0, 15.2 + lv*0.4, 0, 2.2 + lv*0.25, .8, 1, 12, 2.7 + lv*0.3), P.d, "dark");             // тарелка
+      add(bone, cyl(0, 15.6 + lv*0.4, 0, 1.9 + lv*0.25, .4, 1, 12), P.e, "glow");
+      for(const s of [-1, 1]) add(bone, cyl(0, 6 + s*2.2, 2.6, .9, 1, 2, 8), P.T >= 3 ? P.e : P.t, P.T >= 3 ? "glow" : P.tm);   // катушки
+      gradeGem(add, bone, 0, 10.8, 2.3, .8, P, 2);
+      if(lv >= 1) add(bone, box(-2.6, 7, 0, 1.2, 7, 1.6, {tx:.5}), P.t, P.tm);
+      if(P.holo) add(bone, cyl(0, 18 + lv*0.4, 0, .6, 3, 1, 8, 2.4), P.e, "holo");
+      if(P.halo) add(bone, ring(0, 16, 0, 4.6, .35, 14, 0), P.t, "glow");
+    },
+  };
+  // ---------- броня ----------
+  const ARM = {
+    sensor(add, P, bone = "w"){                                                                          // шлем
+      const lv = P.lv;
+      add(bone, box(0, 6, 0, 11, 10, 10, {tx:.82, tz:.86, bevel:2}), P.b, P.m);
+      add(bone, box(5, 5.6, 0, 1.6, 3.4, 8, {bevel:.4}), "#0B0F13", "dark");                                // забрало
+      add(bone, box(5.7, 5.8, 0, .5, 1.4, 6.6), P.T >= 3 ? P.e : "#E0A040", "glow");                       // визор
+      add(bone, box(0, 1.2, 0, 10, 2, 9.6, {bevel:.5}), P.d, "dark");                                       // горжет
+      for(const z of [-5.2, 5.2]) add(bone, cyl(0, 6, z, 1.8, 1.2, 2, 10), P.acc, P.tm);                    // наушники
+      gradeGem(add, bone, 3.4, 10.4, 0, .9, P, 1);
+      add(bone, box(-0.5, 11.4, 0, 7, 1.4 + lv*0.3, 1.4, {tx:.5}), P.acc, P.tm);                            // гребень
+      if(lv >= 1) add(bone, cyl(-2, 14, 4.2, .3, 5 + lv, 1, 5), P.d, "dark"), add(bone, sphere(-2, 16.6 + lv*0.5, 4.2, .6, 3, 6), P.e, "glow");   // антенна
+      if(P.holo) add(bone, box(6.4, 5.8, 0, .4, 3, 8.4, {bevel:0}), P.e, "holo");
+      if(P.rust) rustSpots(add, bone, [[4.6, 8.4, 3, 1.2], [3.6, 3, -3.4, 1]], P);
+      if(P.halo) add(bone, ring(0, 13.6, 0, 5.4, .4, 16, 0.25), P.t, "glow");
+    },
+    armor(add, P, bone = "w"){                                                                           // кираса
+      const lv = P.lv;
+      add(bone, box(0, 6, 0, 6.4, 12.4, 12.6, {tx:1.06, tz:1.16, bx:.9, bz:.86, bevel:1.8}), P.b, P.m);      // корпус
+      add(bone, box(3.3, 7.4, 0, 1, 7.6, 8.4, {tz:.72, bevel:.6}), P.t, P.tm);                               // нагрудная плита
+      add(bone, box(0, 13.1, 0, 5.2, 1.6, 6.6, {bevel:.5}), P.acc, P.tm);                                    // ворот
+      for(const s of [-1, 1]){
+        add(bone, box(0, 11.2, s*8.6, 7.2, 4.4 + lv*0.3, 5.2, {tx:.72, tz:.8, bevel:1.4}), P.t, P.tm);      // наплечник
+        add(bone, box(0.2, 8.4, s*9.2, 6.4, 1.2, 4.4, {bevel:.3}), P.acc, P.tm);                            // ламель в цвет грейда
+        if(lv >= 1) add(bone, cyl(-0.4, 14.2 + lv*0.3, s*8.8, .7, 2.6 + lv, 1, 6, 0.02), P.d, "dark");      // шип
+        if(P.T >= 3) add(bone, box(3.5, 7.4, s*3.2, .4, 5.4, .6), P.e, "glow");                             // жилы
+      }
+      add(bone, box(0, -0.6, 0, 6, 2, 11, {bevel:.5}), P.d, "dark");                                         // пояс
+      for(let i = 0; i < 3; i++) add(bone, box(3.1, 1.8 + i*1.3, 0, .5, .6, 7 - i*1.6), P.d, "dark");          // рёбра
+      gradeGem(add, bone, 3.9, 8.8, 0, 1.3, P);
+      if(P.holo) add(bone, box(4, 7.4, 0, .3, 7, 8, {tz:.7, bevel:0}), P.e, "holo");
+      if(P.rust) rustSpots(add, bone, [[3.4, 3.6, 3.6, 1.4], [3.2, 10.4, -3.8, 1.1]], P);
+      if(P.frag) frags(add, bone, 0, 7, 0, 11, P, 4);
+      if(P.halo) add(bone, ring(0, 15.4, 0, 6.4, .45, 22, 0.2), P.t, "glow");
+    },
+    module(add, P, bone = "w"){                                                                          // ранец-модуль
+      const lv = P.lv;
+      add(bone, box(0, 6, 0, 6, 12, 11, {bevel:1.6}), P.b, P.m);
+      add(bone, box(3.4, 6, 0, 1, 7, 7, {bevel:.4}), P.d, "dark");
+      add(bone, cyl(3.9, 6, 0, 2.2, .8, 0, 12), P.T >= 3 ? P.e : P.t, P.T >= 3 ? "glow" : P.tm);           // ядро-окно
+      for(const s of [-1, 1]) add(bone, cyl(-0.5, -1.4, s*3.4, 1.5, 3, 1, 8, 1.9), P.d, "dark"), add(bone, cyl(-0.5, -3.1, s*3.4, 1.4, .4, 1, 8), P.e, "glow");   // сопла
+      for(let i = 0; i < 3 + lv; i++) add(bone, box(-3.6, 3 + i*2.2, 0, 1.2, .5, 9.6), P.acc, P.tm);        // радиатор
+      gradeGem(add, bone, 3.6, 11, 0, .9, P);
+      if(lv >= 1) for(const s of [-1, 1]) add(bone, box(-1, 9, s*6.4, 4, 6, .8, {tx:.4, bevel:0}), P.t, P.tm);   // крылышки
+      if(P.holo) for(const s of [-1, 1]) add(bone, box(-0.5, -5, s*3.4, .8, 3, .8, {tx:.2}), P.e, "holo");
+      if(P.frag) frags(add, bone, 0, 6, 0, 9, P, 4);
+      if(P.halo) add(bone, ring(0, 13.4, 0, 5.4, .4, 14, 0.25), P.t, "glow");
+    },
+    core(add, P, bone = "w"){                                                                            // реактор
+      const lv = P.lv;
+      add(bone, cyl(0, 6, 0, 4.2, 11, 1, 12), P.d, "dark");
+      add(bone, cyl(0, 6, 0, 4.5, 6, 1, 12), P.T >= 3 ? P.e : "#E0902A", "holo");                           // светящееся окно
+      add(bone, cyl(0, 6, 0, 2.2, 9, 1, 10), P.T >= 3 ? "#FFFFFF" : P.e, "glow");                            // сердце
+      for(const y of [0, 12]) add(bone, cyl(0, y, 0, 5, 2, 1, 12, y ? 4.2 : 5), P.b, P.m);                   // крышки
+      for(let i = 0; i < 4; i++){ const a = i/4*Math.PI*2 + Math.PI/4; add(bone, box(Math.cos(a)*4.6, 6, Math.sin(a)*4.6, 1.2, 10, 1.2), P.acc, P.tm); }   // стойки
+      gradeGem(add, bone, 0, 14, 0, 1.1, P, 1);
+      if(lv >= 1) add(bone, cyl(0, 15.4, 0, 1.4, 2.4, 1, 8, .4), P.t, P.tm);
+      if(P.frag) frags(add, bone, 0, 6, 0, 8, P, 5);
+      if(P.halo) add(bone, ring(0, 6, 0, 7.4, .45, 18, 0.35), P.t, "glow");
+    },
+    legs(add, P, bone = "w"){                                                                            // пара поножей
+      const lv = P.lv;
+      for(const s of [-1, 1]){ const z = s*3.6;
+        add(bone, box(0, 9, z, 4.4, 8, 3.6, {tx:1.1, bevel:.9}), P.b, P.m);                                   // бедро
+        add(bone, sphere(1.6, 4.6, z, 1.9, 4, 8), P.acc, P.tm);                                              // колено
+        add(bone, box(0.4, 0.6, z, 3.6, 7, 3.2, {bx:1.15, bevel:.7}), P.b, P.m);                             // голень
+        add(bone, box(1.6, -3.6, z, 7, 2, 4, {tx:.8, bevel:.6}), P.d, "dark");                               // стопа
+        if(P.T >= 3) add(bone, box(2.3, 1, z, .4, 4, .6), P.e, "glow");
+        if(lv >= 1) add(bone, box(-2.2, 9.6, z, 1, 5, 2.4, {tx:.4}), P.t, P.tm);
+        if(P.holo) add(bone, box(2.6, 9, z, .4, 5, 3, {bevel:0}), P.e, "holo");
+      }
+      gradeGem(add, bone, 2.4, 10, 3.6, .8, P); gradeGem(add, bone, 2.4, 10, -3.6, .8, P);
+      if(P.halo) add(bone, ring(0, 12.6, 0, 7, .4, 16, 0.2), P.t, "glow");
+    },
+  };
+  // ---------- расходники, материалы, прочее ----------
+  const ELEM = {plasma:"#C77DFF", ion:"#4EA8F5", solar:"#F2C14B", void:"#7A5AFF", magma:"#FF6A3A", cryo:"#9FE8FF", toxin:"#7BE04A", blood:"#E0303A"};
+  const GEMC = {emer:"#3FD07A", ruby:"#E0304A", abys:"#5A4AE0", jade:"#5FC9A0", luck:"#F2C14B"};
+  function hashOf(s){ let h = 7; for(const ch of String(s)) h = (h*31 + ch.charCodeAt(0)) % 99991; return h; }
+  const MISC = {
+    sphere(add, o){                                                                                      // сфера заточки
+      const cu = o.kind === "cu", base = cu ? "#C87A3E" : "#B8CCDA", core = cu ? "#FFB347" : "#7FE6FF";
+      add("w", sphere(0, 0, 0, 6, 6, 12), base, "trim");
+      add("w", ring(0, 0, 0, 6.6, .7, 20, 0.5), cu ? "#7A3A16" : "#4E6A7E", "metal");
+      if(!cu) add("w", ring(0, 0, 0, 6.6, .7, 20, -0.9), "#4E6A7E", "metal");
+      add("w", sphere(2.4, 1.6, 4.4, 1.6, 3, 8), core, "glow");
+      if(!cu) for(let i = 0; i < 3; i++){ const a = i*2.1; add("w", crystal(Math.cos(a)*9, Math.sin(a)*4, Math.sin(a)*5, .5, 1.4, RZ(a)), core, "glow"); }
+    },
+    potion(add, o){
+      const liq = {hp:"#E0303A", atk:"#FF8A2A", xp:"#6CDB5A"}[o.kind] || "#E0303A";
+      add("w", cyl(0, 3.6, 0, 5, 8, 1, 12, 4.2), "#BFE6F2", "glass");                                   // колба
+      add("w", cyl(0, 2.6, 0, 4.4, 5.6, 1, 12, 4), liq, "paint");                                      // жидкость
+      add("w", sphere(1.6, 4, 2, 1, 3, 6), mixH(liq, "#FFFFFF", .5), "glow");                                // пузырёк
+      add("w", cyl(0, 9.2, 0, 1.8, 3.6, 1, 10), "#BFE6F2", "glass");                                   // горлышко
+      add("w", box(3.8, 4.4, -2.2, .3, 4.6, .5), "#FFFFFF", "glow");                                       // блик
+      add("w", cyl(0, 11.6, 0, 2.3, 2, 1, 10), "#6A4A30", "paint");                                    // пробка
+      add("w", cyl(0, 3.6, 0, 5.2, 1.2, 1, 12), "#9AA6B2", "metal");                                    // обод
+      add("w", cyl(0, -0.7, 0, 5.2, 1, 1, 12, 5), "#5A6672", "metal");
+    },
+    kit(add, o){
+      const big = o.kind === "l", col = big ? "#E08A3A" : "#D04A4A";
+      add("w", box(0, 4, 0, 6, 8, big ? 14 : 11, {bevel:1.2}), col, "paint");
+      add("w", box(0, 9, 0, 2, 2.2, 5, {bevel:.3}), "#2A323C", "dark");                                  // ручка
+      add("w", box(0, 4, 0, 6.2, 1, big ? 14.2 : 11.2), shadeH(col, .6), "paint");                       // шов
+      add("w", box(3.2, 4.8, 0, .5, 3.6, 1.2), "#FFFFFF", "glow"); add("w", box(3.2, 4.8, 0, .5, 1.2, 3.6), "#FFFFFF", "glow");
+      if(big) for(const s of [-1, 1]) add("w", box(3.2, 1.6, s*5, .6, 1.2, 2), "#9AA6B2", "trim");
+    },
+    wire(add){ add("w", cyl(0, 0, 0, 2, 10, 2, 10), "#5A6672", "metal");
+      for(let i = 0; i < 6; i++) add("w", cyl(0, 0, -3.6 + i*1.45, 4.2, 1.2, 2, 12), i % 2 ? "#E08A4A" : "#C4692E", "trim");
+      for(const s of [-1, 1]) add("w", cyl(0, 0, s*5.4, 5.2, .8, 2, 12), "#3A434E", "dark"); },
+    plate(add){ add("w", xf(cyl(0, 0, 0, 7, 1.6, 0, 6), RY(0)), "#9AA6B2", "metal"); add("w", cyl(.9, 0, 0, 4.2, .6, 0, 6), "#4E6A8E", "paint"); add("w", cyl(1.3, 0, 0, 1.2, .5, 0, 8), "#7FC8F0", "glow"); },
+    chip(add){ add("w", box(0, 0, 0, 12, 1, 12, {bevel:.2}), "#2F7A4E", "paint"); add("w", box(0, 1, 0, 6, 1.2, 6, {bevel:.3}), "#1B232C", "dark");
+      add("w", box(0, 1.7, 0, 2, .3, 2), "#5FD4E8", "glow");
+      for(let i = 0; i < 4; i++) for(const s of [-1, 1]){ add("w", box(-3 + i*2, .7, s*6.6, .6, .3, 1.4), "#F2C14B", "trim"); add("w", box(s*6.6, .7, -3 + i*2, 1.4, .3, .6), "#F2C14B", "trim"); } },
+    shard(add, o){ const c = ELEM[o.kind] || "#C77DFF";
+      add("w", crystal(0, 4, 0, 2.2, 8, RZ(0.1)), c, "holo"); add("w", crystal(0, 4, 0, 1.1, 7.6, RZ(0.1)), mixH(c, "#FFFFFF", .5), "glow");
+      add("w", crystal(-3.2, 1.6, 1, 1.5, 4.6, RZ(0.6)), c, "holo"); add("w", crystal(3, 1.4, -1, 1.3, 4, RZ(-0.55)), c, "holo");
+      add("w", box(0, -1.6, 0, 9, 2.4, 6, {tx:.7, bevel:.6}), "#3A434E", "dark"); },
+    gem(add, o){ const c = GEMC[o.kind] || "#3FD07A";
+      add("w", gemCut(0, 0, 0, 6, 10), c, "trim"); add("w", cyl(0, 1.6, 0, 3.6, .3, 1, 10), mixH(c, "#FFFFFF", .55), "glow"); },
+    rune(add, o){ const h = hashOf(o.kind), c = ["#F2C14B", "#7FC8F0", "#E05A4A", "#6CDB5A", "#C77DFF", "#5FD4E8"][h % 6];
+      add("w", box(0, 6, 0, 3, 13, 10, {tx:.8, tz:.82, bevel:1.4}), "#5A6270", "paint");
+      add("w", box(1.6, 6, 0, .4, 10, 7, {bevel:0}), "#2A3038", "dark");
+      for(let i = 0; i < 4; i++){ const r = (h >> (i*3)) & 7; add("w", seg([1.9, 2.4 + i*2.4, -2.6 + (r % 3)*1.4], [1.9, 3.6 + i*2.4, 2.6 - (r % 4)*0.9], .5, .5), c, "glow"); }
+      add("w", seg([1.9, 2, 0], [1.9, 10.4, 0], .45, .45), c, "glow"); },
+    book(add, o){ const c = o.color || "#F2C14B", h = hashOf(o.kind);
+      add("w", box(0, 6, 0, 3.4, 13, 10, {bevel:.6}), c, "paint");                                          // переплёт
+      add("w", box(-0.3, 6, .4, 2.6, 12.2, 9.6), "#EDE6D6", "paint");                                        // страницы
+      add("w", box(0, 6, -5.2, 3.8, 13.2, 1, {bevel:.3}), shadeH(c, .55), "paint");                          // корешок
+      for(const [y, z] of [[0, 4.6], [12, 4.6], [0, -4.4], [12, -4.4]]) add("w", box(1.9, y, z, .5, 1.6, 1.6), "#C4901C", "trim");   // уголки
+      add("w", cyl(1.8, 6.4, .4, 2.6, .4, 0, 12), shadeH(c, .4), "dark");
+      const n = 3 + h % 3; for(let i = 0; i < n; i++){ const a = i/n*Math.PI*2 + h; add("w", seg([1.95, 6.4, .4], [1.95, 6.4 + Math.sin(a)*2.2, .4 + Math.cos(a)*2.2], .4, .4), o.passive ? "#FFFFFF" : mixH(c, "#FFFFFF", .5), "glow"); }
+      add("w", cyl(2, 6.4, .4, .7, .3, 0, 8), "#FFFFFF", "glow"); },
+    crown(add){ add("w", cyl(0, 2, 0, 6, 4, 1, 12, 6.4), "#F2C14B", "trim");
+      for(let i = 0; i < 6; i++){ const a = i/6*Math.PI*2; add("w", cyl(Math.cos(a)*5.6, 6, Math.sin(a)*5.6, 1.1, 4, 1, 6, .1), "#F2C14B", "trim"); add("w", xf(gemCut(0, 0, 0, .9, 6), T(Math.cos(a)*6.3, 2.4, Math.sin(a)*6.3)), i % 2 ? "#E0304A" : "#4EA8F5", "glow"); } },
+    heart(add){ add("w", sphere(-1.6, 1, 0, 3.6, 5, 10), "#B02838", "paint"); add("w", sphere(1.6, 1, 0, 3.6, 5, 10), "#B02838", "paint");
+      add("w", cyl(0, -2.6, 0, 4.4, 5, 1, 10, .2), "#B02838", "paint");
+      for(const [x, y] of [[-1.6, 5], [1.4, 5.4]]) add("w", cyl(x, y, 0, .9, 3, 1, 6), "#5A6672", "metal");
+      add("w", sphere(0, 1, 3, 1.6, 3, 8), "#FF6A5A", "glow"); },
+    tp(add){ add("w", box(0, -1, 0, 7, 2.4, 7, {tx:.8, tz:.8, bevel:.6}), "#4E5A66", "metal");
+      add("w", crystal(0, 5, 0, 2.2, 6), "#7FE6F0", "holo"); add("w", crystal(0, 5, 0, 1, 5.6), "#FFFFFF", "glow");
+      add("w", ring(0, 5, 0, 4.2, .35, 14, 0.4), "#7FE6F0", "glow"); },
+  };
+  // спецификация предмета по его id (без зависимости от данных игры; игра передаёт fam/tier/grade)
+  function itemParts(spec, lod = 0){
+    const parts = [], add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
+    LOD = lod;
+    try{
+      if(spec.fam && (WPN[spec.fam] || ARM[spec.fam])){
+        const P = itemPal(spec.tier, spec.grade);
+        if(spec.ecol) P.e = spec.ecol;                                     // уникальные вещи и артефакты — свой цвет свечения
+        if(spec.fam === "blades" || spec.fam === "phaseblades"){ WPN[spec.fam]((b, f, c, m) => add("a", f, c, m), P); WPN[spec.fam]((b, f, c, m) => add("b", f, c, m), P); }
+        else (WPN[spec.fam] || ARM[spec.fam])(add, P);
+      } else (MISC[spec.misc] || MISC.sphere)(add, spec);
+    } finally { LOD = 0; }
+    return parts;
+  }
+  // ракурс значка: оружие по диагонали, парное — крест-накрест, броня и прочее — в три четверти
+  // лицевая сторона предметов — +X: поворот RY(−π/2+δ) разворачивает её к камере (δ — три четверти),
+  // RZ — наклон по диагонали в плоскости экрана (оружие рукоятью вниз-влево)
+  const FACE = d => RY(-Math.PI/2 + d);
+  function itemBones(spec){
+    const W = spec.fam && WPN[spec.fam];
+    if(spec.fam === "blades" || spec.fam === "phaseblades")
+      return {B:{a:mul(T(-3, -6, 0), mul(RZ(-0.55), FACE(0.5))), b:mul(T(3, -6, -2), mul(RZ(0.55), FACE(-0.5)))}, yaw:0};
+    if(W) return {B:{w:mul(RZ(-0.74), mul(RX(-0.2), FACE(0.5)))}, yaw:0};
+    if(spec.fam) return {B:{w:FACE(0.55)}, yaw:0};
+    return {B:{w:FACE(spec.misc === "book" || spec.misc === "rune" ? 0.6 : 0.5)}, yaw:0};
+  }
+  // готовый кадр значка: px — размер стороны в пикселях; возвращает холст с прозрачным фоном
+  function itemIcon(spec, px){
+    const parts = itemParts(spec), {B, yaw} = itemBones(spec), F = project(parts, B, yaw);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for(const f of F) for(const q of f.pts){ if(q[0] < x0) x0 = q[0]; if(q[0] > x1) x1 = q[0]; if(q[1] < y0) y0 = q[1]; if(q[1] > y1) y1 = q[1]; }
+    const dev = (px*0.86)/Math.max(1, x1 - x0, y1 - y0), sp = sprite(F, dev, spec.rim || null);
+    const c = document.createElement("canvas"); c.width = c.height = px; const g = c.getContext("2d");
+    g.drawImage(sp.c, Math.round(px/2 - ((x0 + x1)/2)*dev - sp.ax), Math.round(px/2 - ((y0 + y1)/2)*dev - sp.ay));
+    return c;
+  }
+
+  // оружие из сумки в руке робота (образцы одобрены 15.12.2026): модель вещи того же поколения и грейда вместо
+  // встроенного оружия класса. Парное — в обе руки; щит Стража (кость wL) остаётся
+  const HOLD_PAIR = {blades:1, phaseblades:1};
+  function holdItem(parts, spec){
+    const W = WPN[spec.fam]; if(!W) return;
+    const pair = HOLD_PAIR[spec.fam];
+    for(let i = parts.length - 1; i >= 0; i--) if(parts[i].bone === "wR" || (pair && parts[i].bone === "wL")) parts.splice(i, 1);
+    const P = itemPal(spec.tier, spec.grade), put = bone => (b, faces, col, mat) => parts.push({bone, faces, col, mat});
+    W(put("wR"), P, "wR"); if(pair) W(put("wL"), P, "wL");
+  }
+  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I,
+    itemParts, itemBones, itemIcon, itemPal, WPN, ARM, MISC, TIER_M, GRADE_C};
 })();
 // ---- HD-роботы в игре ----
 // Кадр робота (класс, снаряжение, один из 16 ракурсов, покой 6 / шаг 6 / атака 6 кадров, масштаб экрана) строится
@@ -9145,7 +9551,14 @@ const HD = {cache:new Map(), bytes:0, cap:SPR_CAP > 800 ? 160e6 : 48e6, ms:SPR_C
 // начало кадра игры: открыть окно времени на постройку кадров
 function hdFrame(){ if(HD.frameT !== FX2.clk){ HD.frameT = FX2.clk; HD.until = performance.now() + HD.ms; } }
 const hdLod = dev => dev < 1.6 ? 1 : 0;
-function hdPalKey(o){ return (o.fac || "aegis") + "|" + eqKey(o.eq) + "|" + (hdWing(o) ? o.wing : "") + "|" + (hdCloak(o) ? o.cloak : ""); }
+function hdPalKey(o){ return (o.fac || "aegis") + "|" + eqKey(o.eq) + "|" + (hdWing(o) ? o.wing : "") + "|" + (hdCloak(o) ? o.cloak : "") + "|" + (o.wid || ""); }
+const HD_CLS_WPN = {guard:"hammer", reaper:"blades", sniper:"rifle", techno:"staff", ghost:"phaseblades", glyph:"glaive", medic:"emitter"};
+// оружие в руке: модель вещи по id («g_hammer_7») и грейду надетого; только оружие своего класса, иначе — встроенное
+function hdWpn(o){
+  const m = o.wid && /^g_([a-z]+)_(\d+)$/.exec(o.wid); if(!m || !ITEMS[o.wid] || ITEMS[o.wid].slot !== "weapon") return null;
+  if(HD_CLS_WPN[o.cls] !== m[1]) return null;
+  return {fam:m[1], tier:+m[2], grade:(o.eq && o.eq.weapon) || 0};
+}
 const hdWing = o => o.wing && typeof WINGS !== "undefined" && WINGS[o.wing] || null, hdCloak = o => o.cloak && typeof CLOAKS !== "undefined" && CLOAKS[o.cloak] || null;
 function hdSprite(cls, o, anim, fi, dir, dev, force){
   const pk = hdPalKey(o), key = cls + "|" + pk + "|" + dir + "|" + anim + "|" + fi + "|" + dev, lk = cls + "|" + pk + "|" + dev;
@@ -9156,7 +9569,7 @@ function hdSprite(cls, o, anim, fi, dir, dev, force){
   const have = HD.last.get(lk), now0 = performance.now();
   if(!force && (have ? now0 > HD.until - HD.ms*0.5 : now0 > HD.until + HD.ms*0.6)) return have || null;
   HD.built++;
-  const lod = hdLod(dev), Ck = hdCloak(o), m = MECH3D.model(cls, sprPalette(o), pk, lod, {wing:hdWing(o), cloak:Ck});
+  const lod = hdLod(dev), Ck = hdCloak(o), m = MECH3D.model(cls, sprPalette(o), pk, lod, {wing:hdWing(o), cloak:Ck, wpn:hdWpn({...o, cls})});
   const ph = fi/HD.FR[anim], parts = Ck ? m.parts.concat(MECH3D.cloth(Ck, o.cloak, m.cls, anim, ph, lod)) : m.parts;   // ткань плаща — на каждый кадр
   const F = MECH3D.project(parts, MECH3D.bones(m.cls, MECH3D.pose(m.cls, anim, ph)), dir/16*Math.PI*2, 0.25/(dev*dev));
   sp = MECH3D.sprite(F, dev, m.rim);
@@ -9504,9 +9917,65 @@ function drawItemPixels(id, g){
   return {px:out, glow};
 }
 
+// ---- HD-значки вещей (образцы одобрены владельцем 15.12.2026) ----
+// Вещь — объёмная модель MECH3D (itemParts): оружие по диагонали, броня и прочее в три четверти; материал — по
+// поколению, камни-вставки и отделка — по грейду. Значок строится один раз на (вещь, грейд) и кэшируется, в простое
+// значки сумки строятся заранее (hdIconWarm). Если модель не собралась — прежний пиксельный значок.
+const HD_BOOK = ["#F2C14B", "#5FD4E8", "#E05A4A", "#7BC98A", "#C77DFF", "#4EA8F5", "#FF8A3A"];
+const HD_ART = {a_reactor:{fam:"core", tier:10}, a_lens:{fam:"sensor", tier:8}, a_servo:{fam:"module", tier:10}, a_plate:{fam:"armor", tier:10},
+  a_crown:{misc:"crown"}, a_eye:{fam:"sensor", tier:9}, a_heart:{misc:"heart"}, a_relic:{misc:"rune", kind:"relic"}};
+const hdHash = t => { let h = 7; for(const ch of String(t)) h = (h*31 + ch.charCodeAt(0)) % 99991; return h; };
+function itemSpec(id, g){
+  const it = ITEMS[id]; if(!it) return null;
+  const m = /^g_([a-z]+)_(\d+)$/.exec(id), u = /^u_([a-z]+)_([a-z]+)$/.exec(id);
+  if(it.type === "gear" && m) return {fam:m[1], tier:+m[2], grade:g || 0};
+  if(it.type === "gear" && u) return {fam:u[2] === "head" ? "sensor" : u[2], tier:10, grade:g == null ? 3 : g, ecol:CLASSES[u[1]] && CLASSES[u[1]].color};
+  switch(it.type){
+    case "ench": return {misc:"sphere", kind:id === "sph_cu" ? "cu" : "ti"};
+    case "pot": return {misc:"potion", kind:id.replace("pot_", "")};
+    case "use": return {misc:"kit", kind:id === "kit_l" ? "l" : "s"};
+    case "mat": return {misc:id};
+    case "shard": return {misc:"shard", kind:id.replace("sh_", "")};
+    case "gem": return {misc:"gem", kind:id.replace("gm_", "")};
+    case "rune": return {misc:"rune", kind:id};
+    case "book": return {misc:"book", kind:id, color:HD_BOOK[hdHash(id) % HD_BOOK.length]};
+    case "bp": return {misc:"book", kind:id, color:(CLASSES[id.replace("bp_", "")] || {}).color || "#4EA8F5"};
+    case "tp": return {misc:"tp"};
+    case "artifact": { const A = HD_ART[id]; if(!A) return null; return {...A, grade:3, ecol:typeof ARTS !== "undefined" && ARTS[id] ? ARTS[id].col : undefined}; }
+  }
+  return null;
+}
+const HDI_PX = Math.min(144, Math.round(48*Math.max(1.5, Math.min(3, window.devicePixelRatio || 1))));
+const HDIT = {ok:typeof MECH3D !== "undefined" && !!MECH3D.itemIcon, fail:0, canv:new Map()};
+// холст значка (для мира и для картинки); null — модели нет, берётся пиксельный значок
+function itemIconCanvas(id, g, px){
+  if(!HDIT.ok) return null;
+  const key = id + "|" + (g || 0) + "|" + px;
+  if(HDIT.canv.has(key)) return HDIT.canv.get(key);
+  let c = null;
+  const spec = itemSpec(id, g);
+  if(spec) try{ c = MECH3D.itemIcon(spec, px); }catch(e){ c = null; if(++HDIT.fail > 20) HDIT.ok = false; }
+  HDIT.canv.set(key, c); if(HDIT.canv.size > 400) HDIT.canv.delete(HDIT.canv.keys().next().value);
+  return c;
+}
+function itemIconHD(id, g){
+  const it = ITEMS[id], gr = it && it.type === "gear" ? (g || 0) : -1;
+  const ic = itemIconCanvas(id, g, HDI_PX); if(!ic) return null;
+  const W = Math.round(HDI_PX*1.25), c = document.createElement("canvas"); c.width = W; c.height = W;
+  const cx = c.getContext("2d");
+  if(gr >= 1){                                   // мягкое свечение грейда за вещью (рамка — у ячейки)
+    const col = GRADES[gr].color, rg = cx.createRadialGradient(W/2, W/2, 0, W/2, W/2, W*0.48);
+    rg.addColorStop(0, col + (gr === 3 ? "66" : gr === 2 ? "4A" : "33")); rg.addColorStop(1, col + "00");
+    cx.fillStyle = rg; cx.fillRect(0, 0, W, W);
+  }
+  cx.drawImage(ic, (W - ic.width)/2, (W - ic.height)/2);
+  return c.toDataURL();
+}
 function itemIconURL(id, g){
   const key = id + "|" + (g || 0);
   if(iconCache.has(key)) return iconCache.get(key);
+  const hd = itemIconHD(id, g);
+  if(hd){ iconCache.set(key, hd); return hd; }
   const it = ITEMS[id], gear = it && it.type === "gear", gr = gear ? (g || 0) : -1;
   const newGear = gear && typeof drawGearPixels === "function" && it.fam;   // снаряжение — новый генератор 24×24
   const ps = 4, N = newGear ? GN : ICON_N, pad = newGear ? 0 : 2, W = (N + pad*2)*ps;
@@ -9537,12 +10006,24 @@ function itemIconURL(id, g){
 // замена прежних векторных иконок: тот же вызов icon(id, g)
 function icon(id, g){
   if(!ITEMS[id]) return "";
-  if(ITEMS[id].type === "rune") return runeIcon(id);
-  if(ITEMS[id].type === "drone") return droneIconFill(id);
-  if(ITEMS[id].type === "artifact") return artIcon(id);
-  if(ITEMS[id].type === "wings") return wingIconFill(id);
-  if(ITEMS[id].type === "cloak") return cloakIconFill(id);
-  return `<svg viewBox="0 0 32 32" aria-hidden="true" style="overflow:visible"><image href="${itemIconURL(id, g)}" x="-4" y="-4" width="40" height="40" style="image-rendering:pixelated"/></svg>`;
+  const T = ITEMS[id].type;
+  if(T === "drone") return droneIconFill(id);
+  if(T === "wings") return wingIconFill(id);
+  if(T === "cloak") return cloakIconFill(id);
+  const url = itemIconURL(id, g), hd = HDIT.ok && itemIconCanvas(id, g, HDI_PX);
+  if(!hd && T === "rune") return runeIcon(id);
+  if(!hd && T === "artifact") return artIcon(id);
+  return `<svg viewBox="0 0 32 32" aria-hidden="true" style="overflow:visible"><image href="${url}" x="-4" y="-4" width="40" height="40" style="image-rendering:${hd ? "auto" : "pixelated"}"/></svg>`;
+}
+// значки сумки, склада и надетого — заранее, в простое (по 2 за раз), чтобы первое открытие сумки не подвисало
+setTimeout(() => { try{ hdIconWarm(); }catch(e){} }, 4000);
+function hdIconWarm(){
+  if(!HDIT.ok || typeof S === "undefined" || !S) return;
+  const q = [];
+  for(const x of [...(S.inv || []), ...(S.store || []), ...Object.values(S.eq || {})]) if(x && x.id && !iconCache.has(x.id + "|" + (x.g || 0))) q.push(x);
+  const step = dl => { let n = 0; while(q.length && n < 2 && (!dl || dl.timeRemaining() > 4)){ const x = q.shift(); if(ITEMS[x.id]) itemIconURL(x.id, x.g); n++; }
+    if(q.length) (window.requestIdleCallback || (f => setTimeout(f, 30)))(step); };
+  (window.requestIdleCallback || (f => setTimeout(f, 30)))(step);
 }
 
 
@@ -10099,12 +10580,19 @@ const P = pct => pct/100;                                  // проценты �
 const SCRAP_CHANCE = 0.30;
 // снаряжение: шанс на моба по грейдам (серый, зелёный, синий, золотой), вещь — случайная из пула.
 // Синее — только с мобов от 20 ур., золотое — от 31 ур. Зеркало items.gear_per на сервере
-// Лут 2.0 (включает сервер): 1 вещь на N убийств по зоне уровня моба, грейд — по весам зоны (зеркало items.LOOT_BANDS)
+// Лут 2.0 (включает сервер): 1 вещь на N убийств по зоне уровня моба, грейд — по весам зоны (зеркало items.LOOT_BANDS),
+// шансы — «как в Lineage 2M»: младшие грейды часто, старшие — редкий джекпот, наверх — синтез
 let LOOT_V2 = false;
-const LOOT_BANDS = [[9, 80, [82, 16, 2, 0]], [19, 182, [25, 65, 9, 1]], [34, 333, [20, 40, 37, 3]], [49, 385, [18, 36, 42, 4]], [1e6, 400, [15, 30, 46, 9]]];
-const LOOT_GAP = [6, 9];                                   // моб ниже игрока на 6–8 ур. — вещи вдвое реже, на 9+ — не падают (items.GAP_HALF/GAP_ZERO)
+const LOOT_BANDS = [[9, 70, [88, 12, 0, 0]], [19, 150, [40, 55, 5, 0]], [34, 260, [30, 50, 19, 1]], [49, 300, [25, 45, 27, 3]], [1e6, 330, [22, 43, 30, 5]]];
+// моб ниже игрока на 6 / 7 / 8 ур. — 80 / 50 / 20% шанса вещи, на 9+ — не падают (items.GAP_FROM, GAP_CURVE)
+const LOOT_GAP = {from:6, curve:[0.8, 0.5, 0.2]};
 function lootBand(lv){ return LOOT_BANDS.find(b => lv <= b[0]) || LOOT_BANDS[LOOT_BANDS.length - 1]; }
-function lootGap(mobLv){ const d = (S.level || 1) - mobLv; return d >= LOOT_GAP[1] ? 0 : d >= LOOT_GAP[0] ? 0.5 : 1; }
+function lootGap(mobLv){ const d = (S.level || 1) - mobLv; return d < LOOT_GAP.from ? 1 : LOOT_GAP.curve[d - LOOT_GAP.from] ?? 0; }
+// шансы по грейдам в Луте 2.0 с множителем (главарь, элита) и штрафом: потолок 50% — на вещь вообще; с главаря серое не падает
+function gearPer2(lv, mult, boss){
+  const [, n, w0] = lootBand(lv), w = boss ? [0, w0[0] + w0[1], w0[2], w0[3]] : w0, p = Math.min(0.5, mult/n);
+  return w.map(x => x/100*p);
+}
 function gearPer(lv){
   if(LOOT_V2){ const [, n, w] = lootBand(lv); return w.map(x => x/100/n); }
   if(lv <= 10) return [1/2500, 1/25000, 0, 0];
@@ -10138,10 +10626,10 @@ function mobDrops(type, loc){
   if(k.boss){                                            // главарь: шансы ценного лута ×150
     out.gems.forEach(it => it.chance = Math.min(0.9, it.chance*BOSS_LOOT));
     out.items.forEach(it => it.chance = Math.min(0.9, it.chance*BOSS_LOOT));
-    out.gear.per = out.gear.per.map(v => Math.min(0.5, v*BOSS_LOOT));
+    out.gear.per = LOOT_V2 ? gearPer2(gl, BOSS_LOOT*out.gear.gap, true) : out.gear.per.map(v => Math.min(0.5, v*BOSS_LOOT));
   } else if(k.elite){                                    // элитный моб: шансы ×ELITE.LOOT (как ELITE_LOOT на сервере)
     out.items.forEach(it => it.chance = Math.min(0.9, it.chance*ELITE.LOOT));
-    out.gear.per = out.gear.per.map(v => Math.min(0.5, v*ELITE.LOOT));
+    out.gear.per = LOOT_V2 ? gearPer2(gl, ELITE.LOOT*out.gear.gap, false) : out.gear.per.map(v => Math.min(0.5, v*ELITE.LOOT));
   }
   return out;
 }
@@ -10442,7 +10930,7 @@ function mobCard(type){
     const bookRow = i => { const it = ITEMS[i.id], cn = it.cls ? CLASSES[it.cls].name : "общая"; return row(icon(i.id), `${it.name} <span class="muted">(${cn})</span>`, "×1 · " + pctF(i.chance), it.cls === S.cls ? "#F2C14B" : ""); };
     const bk = D.items.filter(i => i.sect === "book"), bp = D.items.filter(i => i.sect === "bookp");
     const lateBooks = `${bk.length ? `<div class="dsect">Книги навыков (все классы)</div>` + bk.map(bookRow).join("") : ""}${bp.length ? `<div class="dsect">Книги пассивок (все классы)</div>` + bp.map(bookRow).join("") : ""}`;
-    if(D.gear && D.gear.gap < 1) h += `<div class="dsect" style="color:#F2A65A">${D.gear.gap ? "Моб слабее тебя на 6+ ур.: снаряжение падает вдвое реже" : "Моб слабее тебя на 9+ ур.: снаряжение не падает"}</div>`;
+    if(D.gear && D.gear.gap < 1) h += `<div class="dsect" style="color:#F2A65A">${D.gear.gap ? "Моб слабее тебя на 6+ ур.: снаряжение падает реже (" + Math.round(D.gear.gap*100) + "% шанса)" : "Моб слабее тебя на 9+ ур.: снаряжение не падает"}</div>`;
     if(D.gear) D.gear.per.forEach((per, g) => {
       if(!per) return;
       h += `<div class="dsect">Снаряжение (${GRADES[g].name.toLowerCase()}) · ${pctF(per)} за моба</div>` + D.gear.pool.map(id => row(icon(id, g), ITEMS[id].name, "×1 · " + pctF(per/D.gear.pool.length), g ? GRADES[g].color : "")).join("");
