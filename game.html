@@ -10583,7 +10583,11 @@ const SCRAP_CHANCE = 0.30;
 // Лут 2.0 (включает сервер): 1 вещь на N убийств по зоне уровня моба, грейд — по весам зоны (зеркало items.LOOT_BANDS),
 // шансы — «как в Lineage 2M»: младшие грейды часто, старшие — редкий джекпот, наверх — синтез
 let LOOT_V2 = false;
-const LOOT_BANDS = [[9, 70, [88, 12, 0, 0]], [19, 150, [40, 55, 5, 0]], [34, 260, [30, 50, 19, 1]], [49, 300, [25, 45, 27, 3]], [1e6, 330, [22, 43, 30, 5]]];
+const LOOT_BANDS = [[9, 70, [88, 12, 0, 0]], [19, 150, [40, 55, 5, 0]], [34, 260, [30, 50, 20, 0]], [49, 300, [25, 45, 30, 0]], [1e6, 330, [22, 43, 35, 0]]];
+// золото — отдельный сверхредкий бросок: 1 на N убийств, у главаря ×GOLD_BOSS (зеркало items.GOLD_RATE, GOLD_BOSS):
+// одна золотая вещь своими силами — не раньше чем за ~2 месяца игры по 5 ч в день (решение владельца 15.12.2026)
+const GOLD_RATE = [[19, 0], [34, 1500000], [49, 625000], [1e6, 250000]], GOLD_BOSS = 25;
+function goldRate(lv){ const r = GOLD_RATE.find(b => lv <= b[0]) || GOLD_RATE[GOLD_RATE.length - 1]; return r[1] ? 1/r[1] : 0; }
 // моб ниже игрока на 6 / 7 / 8 ур. — 80 / 50 / 20% шанса вещи, на 9+ — не падают (items.GAP_FROM, GAP_CURVE)
 const LOOT_GAP = {from:6, curve:[0.8, 0.5, 0.2]};
 function lootBand(lv){ return LOOT_BANDS.find(b => lv <= b[0]) || LOOT_BANDS[LOOT_BANDS.length - 1]; }
@@ -10591,10 +10595,10 @@ function lootGap(mobLv){ const d = (S.level || 1) - mobLv; return d < LOOT_GAP.f
 // шансы по грейдам в Луте 2.0 с множителем (главарь, элита) и штрафом: потолок 50% — на вещь вообще; с главаря серое не падает
 function gearPer2(lv, mult, boss){
   const [, n, w0] = lootBand(lv), w = boss ? [0, w0[0] + w0[1], w0[2], w0[3]] : w0, p = Math.min(0.5, mult/n);
-  return w.map(x => x/100*p);
+  return w.slice(0, 3).map(x => x/100*p).concat([Math.min(0.5, goldRate(lv)*(boss ? mult/BOSS_LOOT*GOLD_BOSS : mult))]);
 }
 function gearPer(lv){
-  if(LOOT_V2){ const [, n, w] = lootBand(lv); return w.map(x => x/100/n); }
+  if(LOOT_V2){ const [, n, w] = lootBand(lv); return w.slice(0, 3).map(x => x/100/n).concat([goldRate(lv)]); }
   if(lv <= 10) return [1/2500, 1/25000, 0, 0];
   if(lv <= 19) return [1/3000, 1/10000, 0, 0];
   if(lv <= 30) return [0, 1/8000, 1/60000, 0];
@@ -16606,12 +16610,13 @@ function smShards(){
 // ---- синтез грейда (решение владельца 15.12.2026): N учтённых вещей одного поколения и грейда → одна вещь следующего
 // грейда того же поколения. Вид — по выбору из вложенных. При неудаче вещи пропадают. Решает сервер (items.synth_gear);
 // SYNTH и SYNTH_CORES — зеркало items.SYNTH / items.SYNTH_CORES, лом — как цена продажи получаемой вещи (ledger.gear_sell)
-const SYNTH = {0:[3, 100], 1:[3, 80], 2:[4, 50]}, SYNTH_CORES = [5, 20, 60];
+// синие в золото не синтезируются (золото — только с врагов, не раньше чем за 2 месяца игры; решение 15.12.2026)
+const SYNTH = {0:[3, 100], 1:[3, 80]}, SYNTH_CORES = [5, 20];
 const SY = {key:null, uids:[], fam:null, busy:false};
 const synthCost = (tier, g) => ({scrap:Math.round(ITEMS["g_hammer_" + tier].sell*GRADE_SELL_K[g + 1]), cores:SYNTH_CORES[g]});
 const GRADE_SELL_K = [1, 2, 4, 10];                        // как ledger.GRADE_SELL
 // вещи, которые можно вложить: учтённое обычное снаряжение в сумке, без рун, не золотое
-const synthOk = x => x && x.uid && /^g_[a-z]+_\d+$/.test(x.id) && ITEMS[x.id] && ITEMS[x.id].type === "gear" && (x.g || 0) < 3 && !(Array.isArray(x.r) && x.r.some(Boolean));
+const synthOk = x => x && x.uid && /^g_[a-z]+_\d+$/.test(x.id) && ITEMS[x.id] && ITEMS[x.id].type === "gear" && SYNTH[x.g || 0] && !(Array.isArray(x.r) && x.r.some(Boolean));
 function synthGroups(){
   const G = {};
   for(const x of S.inv) if(synthOk(x)){ const k = ITEMS[x.id].tier + ":" + (x.g || 0); (G[k] = G[k] || []).push(x); }
@@ -16620,10 +16625,10 @@ function synthGroups(){
 function smSynth(){
   const G = synthGroups(), keys = Object.keys(G).filter(k => G[k].length >= SYNTH[+k.split(":")[1]][0])
     .sort((a, b) => { const [ta, ga] = a.split(":").map(Number), [tb, gb] = b.split(":").map(Number); return tb - ta || gb - ga; });
-  let h = `<p class="sm-note">Несколько вещей одного поколения и грейда превращаются в одну вещь следующего грейда того же поколения. Вид новой вещи выбираешь ты — из вложенных. При неудаче вложенные вещи пропадают.</p>
-    <div class="sy-rec">${[0, 1, 2].map(g => `<div><span style="color:${GRADES[g].color}">${SYNTH[g][0]} × ${GRADES[g].name.toLowerCase()}</span><i>→</i><span style="color:${GRADES[g + 1].color}">${GRADES[g + 1].name.toLowerCase()}</span><b>${SYNTH[g][1]}%</b></div>`).join("")}</div>`;
+  let h = `<p class="sm-note">Несколько вещей одного поколения и грейда превращаются в одну вещь следующего грейда того же поколения. Вид новой вещи выбираешь ты — из вложенных. При неудаче вложенные вещи пропадают. Золото синтезом не получить — только с врагов.</p>
+    <div class="sy-rec">${Object.keys(SYNTH).map(Number).map(g => `<div><span style="color:${GRADES[g].color}">${SYNTH[g][0]} × ${GRADES[g].name.toLowerCase()}</span><i>→</i><span style="color:${GRADES[g + 1].color}">${GRADES[g + 1].name.toLowerCase()}</span><b>${SYNTH[g][1]}%</b></div>`).join("")}</div>`;
   if(SY.key && !keys.includes(SY.key)){ SY.key = null; SY.uids = []; SY.fam = null; }
-  if(!keys.length) return h + `<p class="sm-note c">В сумке нет набора для синтеза. Подходят вещи, выпавшие с врагов или купленные на маркете, без рун и не надетые. Нужно ${SYNTH[0][0]} серых, ${SYNTH[1][0]} зелёных или ${SYNTH[2][0]} синих одного поколения.</p>`;
+  if(!keys.length) return h + `<p class="sm-note c">В сумке нет набора для синтеза. Подходят вещи, выпавшие с врагов или купленные на маркете, без рун и не надетые. Нужно ${SYNTH[0][0]} серых или ${SYNTH[1][0]} зелёных одного поколения. Золото синтезом не получить — только с врагов.</p>`;
   for(const k of keys){
     const [t, g] = k.split(":").map(Number), need = SYNTH[g][0], on = SY.key === k;
     h += `<div class="sm-sub">${TIERS[t - 1].adj[2]} · <span style="color:${GRADES[g].color}">${GRADES[g].name.toLowerCase()}</span> <span class="muted">(${G[k].length})</span></div><div class="sy-grid">`;

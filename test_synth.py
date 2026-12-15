@@ -26,13 +26,16 @@ def row(uid, item, g=0, e=0):
 
 class Check(unittest.TestCase):
     def test_recipes(self):
-        self.assertEqual(items.SYNTH, {0: (3, 100), 1: (3, 80), 2: (4, 50)})
+        # синие в золото не синтезируются: золото — только с врагов (не раньше чем за 2 месяца игры)
+        self.assertEqual(items.SYNTH, {0: (3, 100), 1: (3, 80)})
 
     def test_ok(self):
         rows = [row("a", "g_hammer_3"), row("b", "g_armor_3"), row("c", "g_legs_3")]
         self.assertEqual(items.synth_check(rows, "armor"), (3, 0, None))
-        rows = [row(str(i), "g_rifle_9", 2) for i in range(4)]
-        self.assertEqual(items.synth_check(rows, "rifle"), (9, 2, None))
+        rows = [row(str(i), "g_rifle_9", 1) for i in range(3)]
+        self.assertEqual(items.synth_check(rows, "rifle"), (9, 1, None))
+        blue = [row(str(i), "g_rifle_9", 2) for i in range(4)]
+        self.assertIn("только с врагов", items.synth_check(blue, "rifle")[2])
 
     def test_errors(self):
         three = lambda ids, g=0: [row(str(i), x, g) for i, x in enumerate(ids)]
@@ -42,14 +45,14 @@ class Check(unittest.TestCase):
         self.assertIn("одного поколения", items.synth_check(mixed, "hammer")[2])
         self.assertIn("высший", items.synth_check(three(["g_hammer_3"] * 3, 3), "hammer")[2])
         self.assertIn("Нужно 3", items.synth_check(three(["g_hammer_3"] * 2), "hammer")[2])
-        self.assertIn("Нужно 4", items.synth_check(three(["g_hammer_3"] * 3, 2), "hammer")[2])
+        self.assertIn("Нужно 3", items.synth_check(three(["g_hammer_3"] * 2, 1), "hammer")[2])
         self.assertIn("из вложенных", items.synth_check(three(["g_hammer_3"] * 3), "rifle")[2])
         self.assertIn("обычное", items.synth_check(three(["u_guard_head", "g_hammer_3", "g_hammer_3"]), "hammer")[2])
         self.assertIn("обычное", items.synth_check(three(["g_hammer_11", "g_hammer_11", "g_hammer_11"]), "hammer")[2])
 
     def test_cost(self):
         self.assertEqual(items.synth_cost(5, 0), {"scrap": ledger.gear_sell("g_armor_5", 1), "cores": 5})
-        self.assertEqual(items.synth_cost(10, 2), {"scrap": ledger.gear_sell("g_armor_10", 3), "cores": 60})
+        self.assertEqual(items.synth_cost(10, 1), {"scrap": ledger.gear_sell("g_armor_10", 2), "cores": 20})
 
 
 class InSave(unittest.TestCase):
