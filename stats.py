@@ -114,6 +114,8 @@ async def api_stats(request):
         import funnel
         import mobguard
         fun = await funnel.report(s, days=7)
+        import economy
+        eco = await economy.summary(s)                     # сводка экономики: деньги за сутки, неделю, сезон
         sus = mobguard.top_rejects()
         nicks = {}
         if sus:
@@ -130,6 +132,7 @@ async def api_stats(request):
                   "shop_day": g(-shop_day), "wd_pending": wd_pending[0] or 0, "wd_pending_sum": g(wd_pending[1]),
                   "stars_day": stars_day, "stars_all": stars_all, "market_day": mk_day[0] or 0, "market_day_sum": g(mk_day[1]), "pvp_kills": pvp_fights},
         "funnel": fun,
+        "economy": eco,
         "suspects": {"mode": mobguard.MODE, "list": [{"uid": str(u), "nick": nicks.get(u, ("?", 1))[0], "lvl": nicks.get(u, ("?", 1))[1], "rejects": n} for u, n in sus]},
         # проверка сохранений: последние отклонённые и исправленные (в памяти, до перезапуска) — чтобы видеть,
         # не ловит ли она честных игроков, без /metrics

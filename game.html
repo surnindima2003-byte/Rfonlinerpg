@@ -1034,6 +1034,9 @@ button.li{width:100%;font:inherit;color:inherit}
 .sm-set{border:1px solid color-mix(in srgb,var(--cc) 55%,#2B3B4E);background:color-mix(in srgb,var(--cc) 9%,#0F1720);border-radius:12px;padding:8px 10px;font-size:12px;color:#C9D1D8}
 .sm-set b{display:block;color:var(--cc);font-size:12.5px;margin-bottom:4px}
 .sm-set div{display:flex;gap:8px;margin-top:2px}.sm-set i{flex:0 0 62px;font-style:normal;color:#8A96A3}
+.spt-pool{font-size:12px;color:var(--muted);margin:-2px 0 8px}
+.eco-t{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}.eco-t th,.eco-t td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line)}
+.eco-t th:first-child,.eco-t td:first-child{text-align:left}.eco-t tr.tot td{font-weight:700;color:var(--ok)}
 .wdrep{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);display:grid;gap:5px;font-size:12px}
 .wdr-row{display:grid;grid-template-columns:1fr auto;gap:0 8px}.wdr-row small{grid-column:1/-1;color:var(--muted)}
 .wdr-bars{display:flex;align-items:flex-end;gap:4px;height:34px;padding-top:2px}.wdr-bars i{flex:1;border-radius:3px 3px 0 0}
@@ -11827,7 +11830,9 @@ codexReady = true;
 // В превью маркет работает локально с демо-лотами.
 const MK_FEE = 0.05;
 let mkTab = "lots", mkQ = "", mkCat = "all", mkSort = "new", mkGrade = "all", mkData = null, mkBusy = false, mkQT = 0;
-const MK_GEAR_LVL = 15, MK_MAX_LOTS = 20;                               // снаряжение за GRAM — с 15 ур. (webserver.MARKET_GEAR_LVL)
+const MK_GEAR_LVL = 15, MK_MAX_LOTS = 20;
+const MK_GEAR_MIN = [0.1, 0.5, 3, 3];                // нижняя цена снаряжения по грейду, GRAM (webserver.GEAR_MIN_PRICE)
+const mkGearMin = x => x && ITEMS[x.id] && ITEMS[x.id].type === "gear" ? MK_GEAR_MIN[Math.max(0, Math.min(3, x.g || 0))] : 0;                               // снаряжение за GRAM — с 15 ур. (webserver.MARKET_GEAR_LVL)
 // поиск и фильтры — на сервере (webserver.market_filter): раздел и строку поиска телефон переводит в список id
 function mkQuery(offset){
   const q = mkQ.trim().toLowerCase(), all = mkCat === "all" && !q;
@@ -11967,9 +11972,11 @@ function mkForm(i){
   const x = S.inv[i]; if(!x) return;
   const gem = !!GEMS[x.id], lim0 = mkOnline() && typeof regTradable === "function" ? regTradable(x) : x.n;
   // самоцветы — не дешевле GEM_MIN_PRICE за штуку (сервер проверяет то же самое)
-  const sug = gem ? Math.round(GEM_MIN_PRICE*Math.max(1, lim0)*100)/100 : Math.max(0.05, Math.round(sellPrice(x)/200*100)/100);
+  const gmin = mkGearMin(x);
+  const sug = gem ? Math.round(GEM_MIN_PRICE*Math.max(1, lim0)*100)/100 : Math.max(0.05, gmin, Math.round(sellPrice(x)/200*100)/100);
   $("mkForm").innerHTML = `<section class="pcard"><b>${mkItemName(x)}</b>${(() => { const lim = lim0; return lim > 1 ? `<label class="flabel">Количество (можно продать ${lim})</label><input class="field" id="mkN" type="number" min="1" max="${lim}" value="${lim}">` : ""; })()}
-    <label class="flabel">Цена за лот, GRAM</label><input class="field" id="mkP" type="number" min="${gem ? GEM_MIN_PRICE : 0.01}" step="0.01" value="${sug}">
+    <label class="flabel">Цена за лот, GRAM</label><input class="field" id="mkP" type="number" min="${gem ? GEM_MIN_PRICE : gmin || 0.01}" step="0.01" value="${sug}">
+    ${gmin ? `<p class="hint" style="margin:-4px 0 8px">${GRADES[x.g || 0].name} снаряжение — не дешевле ${String(gmin).replace(".", ",")} GRAM</p>` : ""}
     ${gem ? `<p class="hint" style="margin:-4px 0 8px">Самоцветы — не дешевле ${String(GEM_MIN_PRICE).replace(".", ",")} GRAM за штуку</p>` : ""}
     <button class="btn pri wide" type="button" data-mkcreate="${i}">Выставить</button></section>`;
   ["mkN", "mkP"].forEach(id => { const el = $(id); if(el) el.addEventListener("keydown", e => e.stopPropagation()); });
@@ -11980,6 +11987,7 @@ async function mkCreate(i){
   if(x.r && x.r.some(Boolean)){ toast("Сначала вынь руны из вещи: Персонаж → вещь → гнёзда"); return; }
   const lim = mkOnline() && typeof regTradable === "function" ? regTradable(x) : x.n;
   const n = Math.max(1, Math.min(lim, parseInt(($("mkN") || {}).value) || lim)), price = Math.round(Math.max(0.01, Math.min(100000, parseFloat($("mkP").value) || 0))*100)/100;
+  if(mkGearMin(x) && price < mkGearMin(x)){ toast(GRADES[x.g || 0].name + " снаряжение — не дешевле " + String(mkGearMin(x)).replace(".", ",") + " GRAM"); return; }
   if(GEMS[x.id] && price < Math.round(GEM_MIN_PRICE*n*100)/100){ toast("Самоцветы — не дешевле " + String(GEM_MIN_PRICE).replace(".", ",") + " GRAM за штуку · за лот от " + gramF(GEM_MIN_PRICE*n) + " GRAM"); return; }
   if(mkOnline() && x.uid && (S.level || 1) < MK_GEAR_LVL && !NET.admin){ toast("Снаряжение на маркете продаётся с " + MK_GEAR_LVL + " уровня"); return; }
   const item = {id:x.id, g:x.g || 0, e:x.e || 0, n, ...(x.uid ? {uid:x.uid} : {})};
@@ -13206,7 +13214,7 @@ function sptRatingHtml(){
       ${p.status === "approved" ? `<button class="act" type="button" data-sptclaim="1">Забрать ${gramF(p.gram)} GRAM</button>` : `<small>Ждёт подтверждения администратора</small>`}</section>`; }
   if(R.admin_pending) h += `<section class="spt-prize adm"><b>Админ: призы сезона ${R.admin_pending.season}</b><small>${R.admin_pending.count} призёров · ${R.admin_pending.usdt} USDT · ${gramF(R.admin_pending.gram)} GRAM</small>
       <button class="act" type="button" data-sptapprove="1">Подтвердить выплаты</button></section>`;
-  h += `<div class="spt-sec"><b>Топ-20</b><small>4–10 место · 10 USDT, 11–20 · 5 USDT</small></div><div class="spt-list">`;
+  h += `<div class="spt-sec"><b>Топ-20</b><small>4–10 место · ${R.prizes["4"]} USDT, 11–20 · ${R.prizes["11"]} USDT</small></div>${R.pool_max ? `<div class="spt-pool">Призовой фонд: <b>${R.pool} USDT</b> из ${R.pool_max} · ${Math.round((R.pool_share || 0)*100)}% покупок в магазине за сезон</div>` : ""}<div class="spt-list">`;
   for(const w of top.slice(3)) h += `<div class="spt-li ${w.id === String(NET.id) ? "me" : ""}"><span>${w.place}</span><b data-notr>${esc(w.nick)}</b><em>${w.pts.toLocaleString("ru-RU")}</em><i>${w.usdt} USDT</i></div>`;
   if(top.length <= 3) h += `<p class="hint">Пока в рейтинге ${top.length} пилот(ов) — выполняй задания сезона</p>`;
   h += `</div>`;
@@ -15602,6 +15610,7 @@ async function openAdminStats(){
     ${Object.entries(P.levels).map(([k, n]) => `<div class="stbar"><span>${k}</span><div><i style="width:${n/lvMax*100}%"></i></div><b>${n}</b></div>`).join("")}
     <div class="dsect">Деньги</div>
     <div class="stgrid">${card(gramF(M.gram_total), "GRAM на балансах")}${card(gramF(M.gram_locked), "из них игровые ⭐")}${card(gramF(M.dep_day), "пополнено за сутки", "var(--ok)")}${card(gramF(M.dep_all), "пополнено всего")}${card(gramF(M.shop_day), "потрачено в магазине за сутки")}${card(M.stars_day + " ⭐", "звёзд за сутки")}${card(M.stars_all + " ⭐", "звёзд всего")}${card(M.market_day, "сделок на маркете за сутки")}${card(gramF(M.market_day_sum), "оборот маркета, GRAM")}${card(M.wd_pending, "заявок на вывод", M.wd_pending ? "#F2A93B" : "")}${card(gramF(M.wd_pending_sum), "к выплате, GRAM")}${card(M.pvp_kills, "побед в PvP всего")}</div>
+    ${adEconomy(adStats.economy)}
     ${adFunnel(adStats.funnel)}${adSuspects(adStats.suspects)}${adSaves(adStats.saves)}${adLedger(adStats.ledger)}
     <div class="dsect">Ошибки у игроков (${adStats.errors.length})</div>
     ${adStats.errors.length ? adStats.errors.map(e => `<details class="sterr"><summary><b>${esc(e.msg)}</b><small>${e.count} раз · игроков ${e.users} · ${new Date(e.last).toLocaleString("ru-RU", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"})}</small></summary><pre>${esc(e.stack || "")}</pre><small>${esc(e.ua)}</small></details>`).join("") : `<div class="empty">Ошибок нет 🎉</div>`}
@@ -15609,6 +15618,22 @@ async function openAdminStats(){
     <button class="btn wide" type="button" data-adstats="1">Обновить</button>`;
 }
 $("shBody").addEventListener("click", e => { const b = e.target.closest("button[data-adstats]"); if(b) openAdminStats(); });
+// сводка экономики (economy.summary): GRAM за сутки / неделю / сезон, счета, цены снаряжения, лом, призовой фонд
+function adEconomy(E){
+  if(!E) return "";
+  const F = E.flows, P = ["day", "week", "season"], B = E.balances, gf = v => v == null ? "—" : gramF(v);
+  const card = (v, l) => `<div class="stc"><b>${v}</b><small>${l}</small></div>`;
+  const rows = [["Пополнено TON", "deposit"], ["Пополнено звёздами", "stars"], ["Потрачено в магазине", "shop"], ["Оборот маркета", "market"],
+    ["Комиссия маркета", "market_fee"], ["Заявок на вывод", "withdraw_req"], ["Выплачено", "withdraw_paid"], ["Рефералка", "ref"], ["Призы сезона", "prizes"], ["Доход игры", "house"]];
+  return `<div class="dsect">Экономика</div>
+    <div class="stgrid">${card(gf(B.total), "GRAM на счетах")}${card(gf(B.withdrawable), "можно вывести")}${card(gf(B.stars), "из звёзд (не выводятся)")}${card(B.pending_n + " · " + gf(B.pending), "ждут вывода")}</div>
+    <table class="eco-t"><thead><tr><th>GRAM</th><th>сутки</th><th>неделя</th><th>сезон</th></tr></thead><tbody>
+    ${rows.map(([t, k]) => `<tr class="${k === "house" ? "tot" : ""}"><td>${t}</td>${P.map(p => `<td>${gf(F[p][k])}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <div class="stline">Доход игры = магазин + комиссии маркета и вывода − рефералка − призы.</div>
+    <div class="stline">Призовой фонд сезона ${esc(E.season.key)}: <b>${E.season.pool} USDT</b> из ${E.season.pool_max} (${Math.round(E.season.share*100)}% выручки магазина)</div>
+    <div class="stline">Снаряжение на маркете за 7 дней, средняя цена: ${E.prices.map(p => `${p.grade} — <b>${p.avg == null ? "нет сделок" : gf(p.avg) + " GRAM"}</b>${p.deals ? ` (${p.deals})` : ""}`).join(" · ")}</div>
+    <div class="stline">Лом у ${E.scrap.players} активных за неделю: <b>${fmtK(E.scrap.scrap)}</b> (в среднем ${fmtK(E.scrap.scrap_avg)}), ядра — ${fmtK(E.scrap.cores)}</div>`;
+}
 // подтверждение: внутри Telegram — его окном (стандартный confirm() в части клиентов Telegram не показывается
 // и сразу отвечает «нет» — кнопка молча не работала), в браузере — обычным
 function askConfirm(text){
@@ -16723,10 +16748,10 @@ tapBtn($("tpBtn"), tpStart);
 
 // ---- окно Торговца ----
 const TR = {tab:"buy", q:1, ok:"", okT:0, ask:null};
+// торговец продаёт только ремкомплекты (решение владельца 16.12.2026): сферы заточки — только с врагов,
+// снаряжение — с врагов и с маркета
 const TR_SECT = [
-  ["Ремонт", ["kit_s", "kit_l"]],
-  ["Сферы заточки", ["sph_cu", "sph_ti"]],
-  ["Снаряжение", () => ["g_sensor_1", "g_armor_1", "g_legs_1", "g_module_1", "g_core_1", ...(S.cls ? [weaponId(S.cls, 1)] : [])]]
+  ["Ремонт", ["kit_s", "kit_l"]]
 ];
 const trN = (id, cur) => { const it = ITEMS[id]; if(it.type === "gear") return 1; if(TR.q === "max") return Math.max(1, Math.min(999, Math.floor(cur === "cores" ? S.cores/tpPrice() : S.scrap/it.price))); return TR.q; };
 const gramFmt = v => (+v.toFixed(2)).toLocaleString("ru-RU");
