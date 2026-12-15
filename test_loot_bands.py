@@ -24,8 +24,11 @@ class Bands(unittest.TestCase):
     def test_table_is_the_approved_one(self):
         # «как в Lineage 2M» (просьба владельца 15.12.2026)
         self.assertEqual([(n, w) for _, n, w in items.LOOT_BANDS],
-                         [(70, (88, 12, 0, 0)), (150, (40, 55, 5, 0)), (260, (30, 50, 19, 1)), (300, (25, 45, 27, 3)),
-                          (330, (22, 43, 30, 5))])
+                         [(70, (88, 12, 0, 0)), (150, (40, 55, 5, 0)), (260, (30, 50, 20, 0)), (300, (25, 45, 30, 0)),
+                          (330, (22, 43, 35, 0))])
+        # золото — отдельный сверхредкий бросок (одна золотая вещь — не раньше чем за 2 месяца игры)
+        self.assertEqual(items.GOLD_RATE, ((19, 0), (34, 1_500_000), (49, 625_000), (10 ** 6, 250_000)))
+        self.assertEqual(items.GOLD_BOSS, 25)
         self.assertEqual([top for top, _, _ in items.LOOT_BANDS[:-1]], [9, 19, 34, 49])
         for _, _, w in items.LOOT_BANDS:
             self.assertEqual(sum(w), 100)
@@ -36,7 +39,7 @@ class Bands(unittest.TestCase):
         self.assertEqual(items.gear_per(45), [0, 0, 1 / 30000, 1 / 250000])
 
     def test_l2m_shape(self):
-        # младшие грейды — часто, старшие — редкий джекпот: синего до 9 ур. и золота до 19 ур. с мобов нет совсем,
+        # младшие грейды — часто, старшие — редко: синего до 9 ур. и золота до 19 ур. с мобов нет совсем,
         # доля синего и золота растёт с уровнем, вещь вообще падает реже на старших мобах
         self.assertEqual(items.gear_per(9, True)[2:], [0, 0])
         self.assertEqual(items.gear_per(19, True)[3], 0)
@@ -48,7 +51,10 @@ class Bands(unittest.TestCase):
         total = [sum(items.gear_per(lv, True)) for lv in (5, 15, 25, 40, 55)]
         self.assertEqual(total, sorted(total, reverse=True))
         self.assertAlmostEqual(sum(items.gear_per(1, True)), 1 / 70)
-        self.assertAlmostEqual(items.gear_per(55, True)[3], 0.05 / 330)
+        self.assertEqual(items.gear_per(55, True)[3], 1 / 250_000)
+        self.assertEqual(items.gear_per(40, True)[3], 1 / 625_000)
+        for _, _, w in items.LOOT_BANDS:
+            self.assertEqual(w[3], 0)                       # в весах зон золота нет — только свой бросок
         # с главаря серое не падает, остальные веса — те же
         self.assertEqual(items.boss_weights((22, 43, 30, 5)), (0, 65, 30, 5))
 
@@ -92,6 +98,20 @@ class Roll(unittest.TestCase):
         self.assertAlmostEqual(len(got) / 4000, 0.5, delta=0.03)
         self.assertNotIn(0, {d["g"] for d in got})                     # с главаря серое не падает
         self.assertIn(0, {d["g"] for d in self.kills(5, 4000, mult=items.BOSS_LOOT)})
+
+    def test_gold_is_a_separate_jackpot(self):
+        # обычные мобы 50+: золото только своим броском, 1 на 250 000 — на 200 000 убийств его почти никогда нет
+        with mock.patch.object(items, "gold_rate", lambda lv: 0.01):
+            got = self.kills(55, 20000)
+            gold = [d for d in got if d["g"] == 3]
+            self.assertAlmostEqual(len(gold) / 20000, 0.01, delta=0.003)
+            # главарь: ×GOLD_BOSS (25), а не ×150
+            boss = [d for d in self.kills(55, 4000, mult=items.BOSS_LOOT, boss=True) if d["g"] == 3]
+            self.assertAlmostEqual(len(boss) / 4000, 0.25, delta=0.03)
+            # штраф за слабых мобов действует и на золото
+            self.assertEqual([d for d in self.kills(55, 5000, gear_mult=0.0) if d["g"] == 3], [])
+        with mock.patch.object(items, "gold_rate", lambda lv: 0.0):
+            self.assertEqual([d for d in self.kills(55, 30000, mult=items.BOSS_LOOT, boss=True) if d["g"] == 3], [])
 
     def test_gap_mult_in_roll(self):
         self.assertEqual(self.kills(30, 20000, gear_mult=0.0), [])
@@ -167,8 +187,8 @@ class Mirror(unittest.TestCase):
     def test_client_mirror(self):
         a = GAME.index("let LOOT_V2 = false;")
         b = GAME.index("\nfunction mobDrops(", a)
-        js = "let S = {level:1};\n" + GAME[a:b] + """
-const out = {bands:LOOT_BANDS, gap:LOOT_GAP, off:gearPer(5)};
+        js = "let S = {level:1}; const BOSS_LOOT = 150;\n" + GAME[a:b] + """
+const out = {bands:LOOT_BANDS, gap:LOOT_GAP, off:gearPer(5), gold:GOLD_RATE, goldBoss:GOLD_BOSS};
 LOOT_V2 = true; out.on = [1, 9, 10, 19, 20, 34, 35, 49, 50, 59].map(gearPer);
 S.level = 36; out.gaps = [lootGap(30), lootGap(29), lootGap(28), lootGap(27), lootGap(40)];
 out.boss = gearPer2(55, 150, true).map(v => +v.toFixed(9)); out.elite = gearPer2(5, 2, false).map(v => +v.toFixed(9));
@@ -177,13 +197,17 @@ console.log(JSON.stringify(out));"""
         self.assertEqual([[top, n, list(w)] for top, n, w in items.LOOT_BANDS[:-1]], r["bands"][:-1])
         self.assertEqual([r["bands"][-1][1], r["bands"][-1][2]], [items.LOOT_BANDS[-1][1], list(items.LOOT_BANDS[-1][2])])
         self.assertEqual(r["gap"], {"from": items.GAP_FROM, "curve": list(items.GAP_CURVE)})
+        self.assertEqual([list(x) for x in items.GOLD_RATE[:-1]], r["gold"][:-1])
+        self.assertEqual(r["gold"][-1][1], items.GOLD_RATE[-1][1])
+        self.assertEqual(r["goldBoss"], items.GOLD_BOSS)
         self.assertEqual(r["off"], items.gear_per(5, False))
         for lv, per in zip([1, 9, 10, 19, 20, 34, 35, 49, 50, 59], r["on"]):
             self.assertEqual([round(v * 1e9) for v in per], [round(v * 1e9) for v in items.gear_per(lv, True)], lv)
         self.assertEqual(r["gaps"], [0.8, 0.5, 0.2, 0, 1])
         p = min(0.5, 150 / 330)                              # главарь: потолок 50% — на вещь, серого нет
-        self.assertEqual(r["boss"], [round(x / 100 * p, 9) for x in items.boss_weights(items.LOOT_BANDS[-1][2])])
-        self.assertEqual(r["elite"], [round(x / 100 * 2 / 70, 9) for x in items.LOOT_BANDS[0][2]])
+        self.assertEqual(r["boss"], [round(x / 100 * p, 9) for x in items.boss_weights(items.LOOT_BANDS[-1][2])[:3]]
+                         + [round(items.GOLD_BOSS / 250_000, 9)])
+        self.assertEqual(r["elite"], [round(x / 100 * 2 / 70, 9) for x in items.LOOT_BANDS[0][2][:3]] + [0])
 
     def test_flag_comes_from_server(self):
         self.assertIn('LOOT_V2 = r.loot === 2;', GAME)
