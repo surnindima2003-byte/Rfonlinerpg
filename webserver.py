@@ -459,12 +459,14 @@ async def api_load(request):
             GameSave.tg_id == user["id"], GameSave.epoch == DATA_EPOCH
         ))).scalar_one_or_none()
         grants = (await s.execute(select(Grant).where(Grant.tg_id == user["id"], Grant.applied == False))).scalars().all()  # noqa: E712
+        born = await items.account_born(s, user["id"])          # первый вход: золото — аккаунтам старше 60 дней
         if row and (row.username != user["username"] or row.name != user["name"]):
             row.username, row.name = user["username"], user["name"]
             await s.commit()
     save = json.loads(row.data) if row and row.data else None
     return web.json_response({"ok": True, "epoch": DATA_EPOCH, "env": ENV_NAME, "admin": user["admin"], "tg": {"id": user["id"], "username": user["username"]},
-                              "save": save, "grants": [grant_dict(g) for g in grants], "loot": 2 if items.LOOT_V2 else 1})
+                              "save": save, "grants": [grant_dict(g) for g in grants], "loot": 2 if items.LOOT_V2 else 1,
+                              "born": born or 0, "gold_age": items.GOLD_MIN_AGE_DAYS})
 
 
 async def api_save(request):

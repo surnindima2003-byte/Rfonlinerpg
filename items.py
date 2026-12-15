@@ -262,132 +262,6 @@ INV_MAX_SRV = 60
 CRAFT_DAILY_MAX = env_int("CRAFT_DAILY_MAX", 20)
 
 
-# Синтез грейда у Кузнеца (решение владельца 15.12.2026): несколько вещей одного поколения и грейда → одна вещь
-# следующего грейда того же поколения, +0. Слот игрок выбирает из вложенных вещей. При неудаче вложенные вещи
-# пропадают: синтез — сток лишних серых и зелёных, он даёт им нижнюю цену на маркете. Учтённые вещи только —
-# синтез идёт по серверному реестру, нарисованные на телефоне вещи в него не попадают.
-# Зеркало SYNTH в игре (сверяет test_synth.py).
-# Синие в золото не синтезируются (просьба владельца 15.12.2026: золото — не раньше чем за 2 месяца игры; 4 синих
-# с маркета давали бы золото за минуты).
-SYNTH = {0: (3, 100), 1: (3, 80)}           # грейд вложенных: (сколько вещей, шанс успеха в %)
-SYNTH_CORES = (5, 20)                                   # ядра за операцию по грейду вложенных
-
-
-def synth_cost(tier, g):
-    """Цена синтеза: лом — как цена продажи торговцу получаемой вещи, и ядра."""
-    import ledger
-    return {"scrap": ledger.gear_sell(f"g_hammer_{tier}", g + 1), "cores": SYNTH_CORES[g]}
-
-
-def gear_parts(item_id):
-    """Вид и поколение снаряжения из выпадающего набора: ("hammer", 3) или None."""
-    m = re.fullmatch(r"g_([a-z]+)_(\d+)", str(item_id or ""))
-    if not m or str(item_id) not in GEAR_IDS:
-        return None
-    return m.group(1), int(m.group(2))
-
-
-def synth_check(rows, fam):
-    """rows — вещи из реестра [(uid, item, g, status, owner…)] уже этого игрока и в сумке. Возвращает
-    (поколение, грейд вложенных, None) или (None, None, текст ошибки)."""
-    if not rows:
-        return None, None, "Положи вещи для синтеза"
-    parts = [gear_parts(r[1]) for r in rows]
-    if any(p is None for p in parts):
-        return None, None, "Синтезировать можно только обычное снаряжение"
-    tiers, grades = {p[1] for p in parts}, {int(r[2] or 0) for r in rows}
-    if len(tiers) != 1 or len(grades) != 1:
-        return None, None, "Нужны вещи одного поколения и одного грейда"
-    g = grades.pop()
-    if g not in SYNTH:
-        return None, None, "Золотое снаряжение — высший грейд" if g >= 3 else "Синее в золото не синтезируется: золото — только с врагов"
-    if len(rows) != SYNTH[g][0]:
-        return None, None, f"Нужно {SYNTH[g][0]} вещи"
-    if fam not in {p[0] for p in parts}:
-        return None, None, "Выбери вид вещи из вложенных"
-    return tiers.pop(), g, None
-
-
-def synth_in_save(S, uids, cost):
-    """Списать вложенные вещи, лом и ядра в данных сохранения. Возвращает текст ошибки или None (S изменён)."""
-    inv = S.get("inv") or []
-    idx = []
-    for u in uids:
-        i = next((i for i, x in enumerate(inv) if isinstance(x, dict) and x.get("uid") == u), None)
-        if i is None:
-            return "Вещи для синтеза должны лежать в сумке (не надеты и не на складе)"
-        x = inv[i]
-        if isinstance(x.get("r"), list) and any(x["r"]):
-            return "В вещи вставлены руны: сначала вынь их"
-        idx.append(i)
-    for k, n in cost.items():
-        try:
-            have = int(S.get(k, 0) or 0)
-        except (TypeError, ValueError, OverflowError):
-            have = 0
-        if have < n:
-            return "Не хватает лома" if k == "scrap" else "Не хватает энергоядер"
-    for k, n in cost.items():
-        S[k] = int(S.get(k, 0) or 0) - n
-    for i in sorted(idx, reverse=True):
-        inv.pop(i)
-    return None
-
-
-async def synth_gear(s, uid, body):
-    """Кузнец → «Синтез»: проверка по реестру, списание в сохранении, бросок, новая вещь с номером."""
-    import saveguard
-    uids = list(dict.fromkeys(str(u)[:24] for u in (body.get("uids") or [])[:6]))
-    fam = str(body.get("fam", ""))[:16]
-    async with saveguard.player_lock(uid):
-        rows = (await s.execute(select(ItemInst.uid, ItemInst.item, ItemInst.g, ItemInst.e).where(
-            ItemInst.uid.in_(uids), ItemInst.owner == uid, ItemInst.status == "inv"))).all() if uids else []
-        if len(rows) != len(uids):
-            return web.json_response({"ok": False, "error": "Сервер не видит этих вещей: синтезировать можно только выпавшие с врагов или купленные"})
-        tier, g, err = synth_check(rows, fam)
-        if err:
-            return web.json_response({"ok": False, "error": err})
-        row = (await s.execute(select(GameSave).where(GameSave.tg_id == uid))).scalar_one_or_none()
-        try:
-            data = json.loads(row.data) if row and row.data else None
-        except ValueError:
-            data = None
-        S = data.get("S") if isinstance(data, dict) else None
-        if not isinstance(S, dict):
-            return web.json_response({"ok": False, "error": "Сохранение не найдено, попробуй через минуту"})
-        cost = synth_cost(tier, g)
-        err = synth_in_save(S, uids, cost)
-        if err:
-            return web.json_response({"ok": False, "error": err})
-        # вещи уходят из реестра, только если их никто не тронул с момента чтения (маркет, другая вкладка)
-        res = await s.execute(update(ItemInst).where(ItemInst.uid.in_(uids), ItemInst.owner == uid, ItemInst.status == "inv")
-                              .values(status="gone").execution_options(synchronize_session=False))
-        if res.rowcount != len(uids):
-            await s.rollback()
-            return web.json_response({"ok": False, "error": "Вещи как раз изменились, попробуй ещё раз"})
-        ok = random.random() * 100 < SYNTH[g][1]
-        item = None
-        if ok:
-            item = await mint_gear(s, uid, f"g_{fam}_{tier}", g + 1, 0, source="synth")
-            S.setdefault("inv", []).append({"id": item["id"], "n": 1, "g": g + 1, "e": 0, "uid": item["uid"]})
-        try:
-            craft_n = int(S.get("craftN", 0) or 0) + 1
-        except (TypeError, ValueError, OverflowError):
-            craft_n = 1
-        S["craftN"] = craft_n                    # сохранения, собранные до синтеза, сервер больше не примет
-        res = await s.execute(update(GameSave).where(GameSave.tg_id == uid, GameSave.updated == row.updated)
-                              .values(data=json.dumps(data, ensure_ascii=False), updated=int(time.time()))
-                              .execution_options(synchronize_session=False))
-        if res.rowcount != 1:
-            await s.rollback()
-            return web.json_response({"ok": False, "error": "Сохранение как раз обновлялось, нажми ещё раз"})
-        await s.commit()
-    metrics.inc(f"synth.g{g}." + ("ok" if ok else "fail"))
-    log.info("Синтез: игрок %s, %s × %s → %s", uid, len(uids), g, item["id"] if item else "неудача")
-    return web.json_response({"ok": True, "result": "ok" if ok else "fail", "item": item, "gone": uids,
-                              "scrap": S.get("scrap", 0), "cores": S.get("cores", 0), "craftN": craft_n})
-
-
 async def take_craft_slot(s, uid):
     """Атомарно занять одну попытку крафта на сегодня. False — лимит исчерпан (ничего не изменено)."""
     if CRAFT_DAILY_MAX <= 0:
@@ -524,11 +398,12 @@ P = lambda pct: pct / 100.0
 # не падала бы нигде. Защиты от невезения нет (решение владельца). Включается переменной LOOT_V2=1 в Railway,
 # по умолчанию — старые шансы. Зеркало LOOT_BANDS в игре.
 # Шансы подстроены «как в Lineage 2M» (просьба владельца 15.12.2026): вещи падают чаще, но в основном младших грейдов,
-# старшие — редкий «джекпот» (синего с мобов до 9 ур. нет совсем), наверх до синего ведёт синтез.
+# старшие — редкий «джекпот» (синего с мобов до 9 ур. нет совсем).
 # Золото — отдельный сверхредкий бросок (просьба владельца 15.12.2026: одна золотая вещь — не раньше чем за 2 месяца
-# игры): 1 на GOLD_RATE убийств, у главаря шанс ×GOLD_BOSS (а не ×150, как у остальной вещи), в весах зон золота нет,
-# синтеза синих в золото нет. По модели (goldsim, 3 главаря в час игры с 15 ур.), медиана до первой золотой вещи
-# своими силами: 5 ч в день — ~73 дня, 2,5 ч — ~4,5 месяца, 1 ч — ~11 месяцев; с VIP быстрее (×1,8 — ~44 дня).
+# игры): 1 на GOLD_RATE убийств, у главаря шанс ×GOLD_BOSS (а не ×150, как у остальной вещи), в весах зон золота нет.
+# И жёсткий запрет (решение владельца 16.12.2026): золото падает только аккаунтам старше GOLD_MIN_AGE_DAYS дней —
+# по первому входу в игру (first_seen, вайп его не трогает). По модели (goldsim, 3 главаря в час с 15 ур.), медиана
+# до первой золотой вещи своими силами: 5 ч в день — ~73 дня, 2,5 ч — ~4,5 месяца, 1 ч — ~11 месяцев.
 LOOT_V2 = env_int("LOOT_V2", 0) == 1
 LOOT_BANDS = (      # (до какого ур. моба включительно, 1 вещь на N убийств, веса серый/зелёный/синий/золотой в %)
     (9, 70, (88, 12, 0, 0)),
@@ -544,6 +419,29 @@ GOLD_RATE = (       # (до какого ур. моба включительно
     (10 ** 6, 250_000),
 )
 GOLD_BOSS = 25      # главарь: шанс золота ×25
+GOLD_MIN_AGE_DAYS = 60
+_born = {}          # uid -> первый вход (секунды); возраст только растёт, поэтому кэш без срока
+
+
+async def account_born(s, uid):
+    """Когда игрок впервые зашёл в игру (first_seen) или None. Ошибка базы — None: золото не выпадет (безопасная сторона)."""
+    ts = _born.get(uid)
+    if ts:
+        return ts
+    try:
+        from models import FirstSeen
+        ts = (await s.execute(select(FirstSeen.ts).where(FirstSeen.tg_id == uid))).scalar()
+    except Exception:
+        log.exception("first_seen %s", uid)
+        return None
+    if ts:
+        _born[uid] = int(ts)
+    return int(ts) if ts else None
+
+
+def gold_allowed(born, now=None):
+    """Может ли аккаунту выпасть золото: старше GOLD_MIN_AGE_DAYS дней с первого входа."""
+    return bool(born) and (time.time() if now is None else now) - born >= GOLD_MIN_AGE_DAYS * 86400
 # Штраф за слабых мобов, как в Lineage 2 (только снаряжение, только в Луте 2.0): моб на 6 ур. ниже игрока — 80%
 # шанса вещи, на 7 — 50%, на 8 — 20%, на 9 и больше — вещи не падают. Зеркало LOOT_GAP в игре
 GAP_FROM, GAP_CURVE = 6, (0.8, 0.5, 0.2)
@@ -604,11 +502,12 @@ ELITE_LOOT = 2                                   # элитный моб (el…)
 _boss_t = {}
 
 
-def roll(lv, mult=1, shard_mult=None, gear_lv=None, gear_mult=1.0, boss=False):
+def roll(lv, mult=1, shard_mult=None, gear_lv=None, gear_mult=1.0, boss=False, gold=True):
     """Бросок ценного лута за одного убитого моба (mult > 1 — главарь). shard_mult — свой множитель осколков
     (у элитных мобов осколки не умножаются), по умолчанию тот же mult. gear_lv — уровень, по которому выбираются
     вещи и их шансы (монстры Мира выше 50 ур. — как 50-й), по умолчанию уровень моба. gear_mult — ещё множитель
-    только для снаряжения (штраф за слабых мобов в Луте 2.0). boss — главарь: в Луте 2.0 с него не падает серое."""
+    только для снаряжения (штраф за слабых мобов в Луте 2.0). boss — главарь: в Луте 2.0 с него не падает серое.
+    gold=False — аккаунт моложе GOLD_MIN_AGE_DAYS дней: золото не падает совсем."""
     sm = mult if shard_mult is None else shard_mult
     out, s, gl = [], lv - 1, lv if gear_lv is None else gear_lv
     pool = [g for g, need in GEAR if gl - 10 <= need <= gl + 2]
@@ -618,8 +517,8 @@ def roll(lv, mult=1, shard_mult=None, gear_lv=None, gear_mult=1.0, boss=False):
         if boss:
             w = boss_weights(w)
         # золото — свой бросок: у главаря ×GOLD_BOSS вместо ×BOSS_LOOT, остальные множители (VIP, элита) — как есть
-        gold = gold_rate(gl) * gear_mult * (mult / BOSS_LOOT * GOLD_BOSS if boss else mult)
-        if pool and gold > 0 and random.random() < min(0.5, gold):
+        gp = gold_rate(gl) * gear_mult * (mult / BOSS_LOOT * GOLD_BOSS if boss else mult) if gold else 0.0
+        if pool and gp > 0 and random.random() < min(0.5, gp):
             out.append({"kind": "gear", "id": random.choice(pool), "g": 3})
         elif pool and gear_mult > 0 and random.random() < min(0.5, mult * gear_mult / n):
             grade = random.choices(range(4), weights=w)[0]
@@ -627,6 +526,8 @@ def roll(lv, mult=1, shard_mult=None, gear_lv=None, gear_mult=1.0, boss=False):
     else:
         for grade, per in enumerate(gear_per(gl, False)):
             # шанс — на моба, потолок 50% (главарь ×150 и бонусы не делают вещь гарантированной)
+            if grade == 3 and not gold:
+                continue
             if per and pool and random.random() < min(0.5, per * mult):
                 out.append({"kind": "gear", "id": random.choice(pool), "g": grade})
     if random.random() < min(0.9, P(0.0033 + 0.000036 * s) * mult):
@@ -1068,9 +969,6 @@ async def api_items(request):
             metrics.inc("craft." + ("drone" if item_id in DRONES else "artifact" if item_id in ARTIFACTS else "wings" if item_id in WINGS else "cloak" if item_id in CLOAKS else "rune"))
             return web.json_response({"ok": True, "id": item_id, "scrap": S.get("scrap", 0), "cores": S.get("cores", 0), "craftN": craft_n})
 
-        if op == "synth":
-            return await synth_gear(s, uid, body)
-
         if op == "salvage":
             # разборка книги: книги списываются в сохранении (учтённые — и с учёта), лом и материалы — в сохранение
             item_id = str(body.get("id", ""))
@@ -1350,8 +1248,10 @@ async def process_kills(s, uid, me, kills, exp_out=None):
             gm = gap_mult(lv, plv)
             if gm < 1:
                 metrics.inc("loot.gap_part" if gm else "loot.gap_zero")
+        # золото — только аккаунтам старше GOLD_MIN_AGE_DAYS дней (первый вход берётся из базы один раз и кэшируется)
+        gold_ok = gold_allowed(await account_born(s, uid))
         for d in roll(lv, base_mult * em, shard_mult=base_mult, gear_lv=min(lv, WORLD_GEAR_LV) if loc == WORLD_LOC else None,
-                      gear_mult=gm, boss=boss):
+                      gear_mult=gm, boss=boss, gold=gold_ok):
             item = await mint_gear(s, uid, d["id"], d["g"]) if d["kind"] == "gear" else await add_spheres(s, uid, d["id"], d["n"])
             item["i"] = i
             drops.append(item)

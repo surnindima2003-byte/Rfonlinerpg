@@ -999,19 +999,8 @@ button.li{width:100%;font:inherit;color:inherit}
 .sheet.smith .card-head .x{background:#1C2733;color:#5FD4E8}
 .sm-res{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;color:#AEB7C0;margin:-2px 0 10px}
 .sm-res b{color:#F2C14B}.sm-res .sh b{color:#C77DFF}
-.sm-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:12px}
+.sm-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:12px}
 .sm-tabs button{border:1px solid #2B3B4E;background:#121A23;color:#7FB3D9;border-radius:10px;padding:9px 1px;font-size:12px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* синтез грейда */
-.sy-rec{display:grid;gap:4px;margin:0 0 10px}
-.sy-rec div{display:grid;grid-template-columns:1fr 18px 1fr 44px;align-items:center;background:#121A23;border:1px solid #22303F;border-radius:9px;padding:6px 10px;font-size:13px}
-.sy-rec i{color:#7F95A8;font-style:normal;text-align:center}.sy-rec b{color:#E4DED1;text-align:right}
-.sy-grid{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
-.sy-it{position:relative;width:52px;height:52px;border-radius:10px;border:2px solid #34404B;background:#161E26;display:grid;place-items:center;padding:0}
-.sy-it.g1{border-color:#3E8A4A}.sy-it.g2{border-color:#2F6FB8}.sy-it.g3{border-color:#C4901C}
-.sy-it.sel{box-shadow:0 0 0 2px #5FD4E8,0 0 12px #5FD4E866;background:#1C2A36}
-.sy-it em{position:absolute;top:1px;right:4px;font:700 11px system-ui;color:#FFE08A;font-style:normal}
-.sy-out{margin:4px 0 12px;padding:10px;border:1px solid #2B3B4E;border-radius:12px;background:#111922}
-.sy-name{display:block;margin:2px 0 8px;font-size:14px}
 .sm-tabs button[aria-pressed="true"]{background:linear-gradient(180deg,#2E78B0,#215A86);border-color:#3F8CC6;color:#fff}
 .sm-h{margin:14px 0 4px;font:12px 'Russo One',sans-serif;letter-spacing:1px;text-transform:uppercase;color:#5FD4E8}
 .sm-h.gold{color:#F2C14B;margin-top:2px}
@@ -5888,6 +5877,7 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
     }
     serverEpoch = r.epoch; NET.loaded = true;
     LOOT_V2 = r.loot === 2;                              // Лут 2.0 включает сервер (переменная LOOT_V2 в Railway)
+    ACC_BORN = +r.born || 0; if(r.gold_age) GOLD_AGE = +r.gold_age;   // золото — аккаунтам старше GOLD_AGE дней
     if(typeof hdIconWarm === "function") setTimeout(hdIconWarm, 1200);   // значки своих вещей — заранее, в простое
     if(!srv) push(true);
     (r.grants || []).forEach(applyGrant);
@@ -10587,6 +10577,9 @@ const LOOT_BANDS = [[9, 70, [88, 12, 0, 0]], [19, 150, [40, 55, 5, 0]], [34, 260
 // золото — отдельный сверхредкий бросок: 1 на N убийств, у главаря ×GOLD_BOSS (зеркало items.GOLD_RATE, GOLD_BOSS):
 // одна золотая вещь своими силами — не раньше чем за ~2 месяца игры по 5 ч в день (решение владельца 15.12.2026)
 const GOLD_RATE = [[19, 0], [34, 1500000], [49, 625000], [1e6, 250000]], GOLD_BOSS = 25;
+// золото падает только аккаунтам старше GOLD_AGE дней с первого входа (items.GOLD_MIN_AGE_DAYS); ACC_BORN — с сервера
+let ACC_BORN = 0, GOLD_AGE = 60;
+function goldDaysLeft(){ if(!ACC_BORN) return GOLD_AGE; return Math.max(0, Math.ceil(GOLD_AGE - (Date.now()/1000 - ACC_BORN)/86400)); }
 function goldRate(lv){ const r = GOLD_RATE.find(b => lv <= b[0]) || GOLD_RATE[GOLD_RATE.length - 1]; return r[1] ? 1/r[1] : 0; }
 // моб ниже игрока на 6 / 7 / 8 ур. — 80 / 50 / 20% шанса вещи, на 9+ — не падают (items.GAP_FROM, GAP_CURVE)
 const LOOT_GAP = {from:6, curve:[0.8, 0.5, 0.2]};
@@ -10621,7 +10614,7 @@ function mobDrops(type, loc){
   // вещи своего уровня и до 10 ниже; у монстров Мира выше 50 ур. — как у 50-го (иначе с топ-спотов снаряжение не падало бы вовсе:
   // старшее поколение — 45 ур.), gearLv — как items.WORLD_GEAR_LV на сервере
   const gl = k.gearLv || lv, pool = GEAR_IDS.filter(id => !ITEMS[id].starter && (ITEMS[id].lvl || 1) <= gl + 2 && (ITEMS[id].lvl || 1) >= gl - 10);
-  out.gear = {pool, per:gearPer(gl), gap:LOOT_V2 ? lootGap(lv) : 1};
+  out.gear = {pool, per:gearPer(gl), gap:LOOT_V2 ? lootGap(lv) : 1, goldLock:goldDaysLeft()};
   if(out.gear.gap < 1) out.gear.per = out.gear.per.map(v => v*out.gear.gap);
   // самоцветы: в цехах, Фарм-зоне, Сезонной зоне и в Мире. Бросает их сервер (items.roll_gems), здесь — шансы для карты
   out.gems = GEM_LOCS.includes(loc) ? GEM_STONES.map(id => ({id, chance:P(GEMS[id].kind === "c" ? +(0.0033 + 0.000036*s).toFixed(6) : +(0.00033 + 0.0000036*s).toFixed(7))})) : [];
@@ -10635,6 +10628,7 @@ function mobDrops(type, loc){
     out.items.forEach(it => it.chance = Math.min(0.9, it.chance*ELITE.LOOT));
     out.gear.per = LOOT_V2 ? gearPer2(gl, ELITE.LOOT*out.gear.gap, false) : out.gear.per.map(v => Math.min(0.5, v*ELITE.LOOT));
   }
+  if(out.gear && out.gear.goldLock && out.gear.per[3] > 0){ out.gear.per[3] = 0; out.gear.goldHidden = true; }   // аккаунт моложе GOLD_AGE дней
   return out;
 }
 const POT_DROP = [["pot_hp", 1/2000], ["pot_atk", 1/3000], ["pot_xp", 1/6000]];   // зеркало items.POT_DROP на сервере
@@ -10935,6 +10929,7 @@ function mobCard(type){
     const bk = D.items.filter(i => i.sect === "book"), bp = D.items.filter(i => i.sect === "bookp");
     const lateBooks = `${bk.length ? `<div class="dsect">Книги навыков (все классы)</div>` + bk.map(bookRow).join("") : ""}${bp.length ? `<div class="dsect">Книги пассивок (все классы)</div>` + bp.map(bookRow).join("") : ""}`;
     if(D.gear && D.gear.gap < 1) h += `<div class="dsect" style="color:#F2A65A">${D.gear.gap ? "Моб слабее тебя на 6+ ур.: снаряжение падает реже (" + Math.round(D.gear.gap*100) + "% шанса)" : "Моб слабее тебя на 9+ ур.: снаряжение не падает"}</div>`;
+    if(D.gear && D.gear.goldHidden) h += `<div class="dsect" style="color:#F2C14B">Золото падает аккаунтам старше ${GOLD_AGE} дней — тебе осталось ${D.gear.goldLock} дн.</div>`;
     if(D.gear) D.gear.per.forEach((per, g) => {
       if(!per) return;
       h += `<div class="dsect">Снаряжение (${GRADES[g].name.toLowerCase()}) · ${pctF(per)} за моба</div>` + D.gear.pool.map(id => row(icon(id, g), ITEMS[id].name, "×1 · " + pctF(per/D.gear.pool.length), g ? GRADES[g].color : "")).join("");
@@ -16607,86 +16602,14 @@ function smShards(){
     <div class="sh-grid">${BP_IDS.map(id => { const c = ITEMS[id].bp, C = CLASSES[c], n = haveAll(id);
       return `<div class="sh-card bp-card" style="--sc:${C.color}"><div class="sh-ic">${bpIcon(id, true)}</div><b style="color:${C.color}">${ITEMS[id].name}</b><span class="sh-n">${fmtK(n)}</span><small>Сет «${UNIQ_SETS[c].set}»</small><small class="sh-use">Мир: ${bpSpots(c)}</small></div>`; }).join("")}</div>`;
 }
-// ---- синтез грейда (решение владельца 15.12.2026): N учтённых вещей одного поколения и грейда → одна вещь следующего
-// грейда того же поколения. Вид — по выбору из вложенных. При неудаче вещи пропадают. Решает сервер (items.synth_gear);
-// SYNTH и SYNTH_CORES — зеркало items.SYNTH / items.SYNTH_CORES, лом — как цена продажи получаемой вещи (ledger.gear_sell)
-// синие в золото не синтезируются (золото — только с врагов, не раньше чем за 2 месяца игры; решение 15.12.2026)
-const SYNTH = {0:[3, 100], 1:[3, 80]}, SYNTH_CORES = [5, 20];
-const SY = {key:null, uids:[], fam:null, busy:false};
-const synthCost = (tier, g) => ({scrap:Math.round(ITEMS["g_hammer_" + tier].sell*GRADE_SELL_K[g + 1]), cores:SYNTH_CORES[g]});
-const GRADE_SELL_K = [1, 2, 4, 10];                        // как ledger.GRADE_SELL
-// вещи, которые можно вложить: учтённое обычное снаряжение в сумке, без рун, не золотое
-const synthOk = x => x && x.uid && /^g_[a-z]+_\d+$/.test(x.id) && ITEMS[x.id] && ITEMS[x.id].type === "gear" && SYNTH[x.g || 0] && !(Array.isArray(x.r) && x.r.some(Boolean));
-function synthGroups(){
-  const G = {};
-  for(const x of S.inv) if(synthOk(x)){ const k = ITEMS[x.id].tier + ":" + (x.g || 0); (G[k] = G[k] || []).push(x); }
-  return G;
-}
-function smSynth(){
-  const G = synthGroups(), keys = Object.keys(G).filter(k => G[k].length >= SYNTH[+k.split(":")[1]][0])
-    .sort((a, b) => { const [ta, ga] = a.split(":").map(Number), [tb, gb] = b.split(":").map(Number); return tb - ta || gb - ga; });
-  let h = `<p class="sm-note">Несколько вещей одного поколения и грейда превращаются в одну вещь следующего грейда того же поколения. Вид новой вещи выбираешь ты — из вложенных. При неудаче вложенные вещи пропадают. Золото синтезом не получить — только с врагов.</p>
-    <div class="sy-rec">${Object.keys(SYNTH).map(Number).map(g => `<div><span style="color:${GRADES[g].color}">${SYNTH[g][0]} × ${GRADES[g].name.toLowerCase()}</span><i>→</i><span style="color:${GRADES[g + 1].color}">${GRADES[g + 1].name.toLowerCase()}</span><b>${SYNTH[g][1]}%</b></div>`).join("")}</div>`;
-  if(SY.key && !keys.includes(SY.key)){ SY.key = null; SY.uids = []; SY.fam = null; }
-  if(!keys.length) return h + `<p class="sm-note c">В сумке нет набора для синтеза. Подходят вещи, выпавшие с врагов или купленные на маркете, без рун и не надетые. Нужно ${SYNTH[0][0]} серых или ${SYNTH[1][0]} зелёных одного поколения. Золото синтезом не получить — только с врагов.</p>`;
-  for(const k of keys){
-    const [t, g] = k.split(":").map(Number), need = SYNTH[g][0], on = SY.key === k;
-    h += `<div class="sm-sub">${TIERS[t - 1].adj[2]} · <span style="color:${GRADES[g].color}">${GRADES[g].name.toLowerCase()}</span> <span class="muted">(${G[k].length})</span></div><div class="sy-grid">`;
-    for(const x of G[k]){ const sel = on && SY.uids.includes(x.uid);
-      h += `<button type="button" class="sy-it g${g} ${sel ? "sel" : ""}" data-sypick="${k}|${x.uid}" aria-pressed="${sel}" aria-label="${ITEMS[x.id].name}">${icon(x.id, g)}${x.e ? `<em>+${x.e}</em>` : ""}</button>`; }
-    h += `</div>`;
-    if(on && SY.uids.length === need){
-      const picked = SY.uids.map(u => S.inv.find(x => x.uid === u)).filter(Boolean), fams = [...new Set(picked.map(x => ITEMS[x.id].fam))];
-      if(!fams.includes(SY.fam)) SY.fam = fams[0];
-      const cost = synthCost(t, g), okRes = S.scrap >= cost.scrap && S.cores >= cost.cores, ench = picked.some(x => x.e);
-      h += `<div class="sy-out"><div class="sm-sub">Что получить</div><div class="sy-grid">${fams.map(f => { const id = "g_" + f + "_" + t;
-        return `<button type="button" class="sy-it g${g + 1} ${SY.fam === f ? "sel" : ""}" data-syfam="${f}" aria-pressed="${SY.fam === f}" aria-label="${ITEMS[id].name}">${icon(id, g + 1)}</button>`; }).join("")}</div>
-        <b class="sy-name" style="color:${GRADES[g + 1].color}">${ITEMS["g_" + SY.fam + "_" + t].name} · ${GRADES[g + 1].name.toLowerCase()}</b>
-        <div class="sm-reqs">${[["scrap", cost.scrap, S.scrap], ["cores", cost.cores, S.cores]].map(([r, n, v]) => `<div class="sm-req ${v >= n ? "ok" : "no"}"><span class="sm-ric">${smIcon(r)}</span><span class="sm-rn">${smName(r)}</span><b>${fmtK(Math.min(v, n))}/${fmtK(n)}</b></div>`).join("")}</div>
-        <div class="sm-chance">Шанс успеха: <b>${SYNTH[g][1]}%</b></div>
-        ${ench ? `<p class="sm-warn">Заточка вложенных вещей пропадёт: новая вещь будет +0.</p>` : ""}
-        <button type="button" class="sm-craft" data-synth="1" ${okRes && !SY.busy ? "" : "disabled"}>${SY.busy ? "…" : okRes ? "Синтезировать" : "Не хватает ресурсов"}</button></div>`;
-    } else if(on) h += `<p class="sm-note c">Выбрано ${SY.uids.length} из ${need}</p>`;
-  }
-  return h;
-}
-function synthPick(v){
-  const [k, uid] = v.split("|"), need = SYNTH[+k.split(":")[1]][0];
-  if(SY.key !== k){ SY.key = k; SY.uids = []; SY.fam = null; }
-  const i = SY.uids.indexOf(uid);
-  if(i >= 0) SY.uids.splice(i, 1); else if(SY.uids.length < need) SY.uids.push(uid); else toast("Уже выбрано " + need);
-}
-async function synthGo(){
-  if(SY.busy || !SY.key) return;
-  const [t, g] = SY.key.split(":").map(Number), cost = synthCost(t, g);
-  if(!(typeof REG !== "undefined" && REG.on && regOnline())){ toast("Синтез работает только при связи с сервером"); return; }
-  if(S.scrap < cost.scrap || S.cores < cost.cores){ toast("Не хватает ресурсов"); return; }
-  SY.busy = true; if(sheetRender) sheetRender();
-  try{
-    if(NET.push) await NET.push(true);                     // сервер должен видеть те же вещи и ресурсы, что и телефон
-    const r = await regApi("synth", {uids:SY.uids, fam:SY.fam});
-    if(!r || !r.ok){ toast((r && r.error) || "Сервер не ответил, попробуй ещё раз"); return; }
-    for(const u of r.gone || SY.uids){ const i = S.inv.findIndex(x => x.uid === u); if(i >= 0) S.inv.splice(i, 1); REG.uids.delete(u); }
-    S.scrap -= cost.scrap; S.cores -= cost.cores;
-    if(r.craftN) S.craftN = +r.craftN;
-    if(r.result === "ok" && r.item){
-      addItem(S.inv, r.item.id, 1, INV_MAX, r.item.g, 0, r.item.uid); REG.uids.add(r.item.uid);
-      toast("Синтез удался: " + ITEMS[r.item.id].name + " — " + GRADES[r.item.g].name.toLowerCase()); Sfx.play("level");
-    } else { toast("Синтез не удался: вещи рассыпались"); Sfx.play("ui"); }
-    SY.key = null; SY.uids = []; SY.fam = null;
-    if(typeof save === "function") save();
-  }catch(e){ toast("Сервер не ответил, попробуй ещё раз"); }
-  finally{ SY.busy = false; if(sheetRender) sheetRender(); }
-}
 function smBody(){
-  if(SM.tab === "synth") return smSynth();
   if(SM.tab === "items") return SM.sel ? smDetail() : smItems();
   if(SM.tab === "equip") return wingCraftHtml() + cloakCraftHtml() + artCraftHtml() + droneCraftHtml();
   if(SM.tab === "runes") return runeCraftHtml();
   return smShards();
 }
 renderCraft = function(){
-  const tabs = [["items", "Предметы"], ["synth", "Синтез"], ["equip", "Экипировка"], ["runes", "Руны"], ["shards", "Осколки"]];
+  const tabs = [["items", "Предметы"], ["equip", "Экипировка"], ["runes", "Руны"], ["shards", "Осколки"]];
   const bpn = bpTotal();
   body().innerHTML = `<div class="sm-res"><span>⚙ Лом: <b>${fmtK(S.scrap)}</b></span><span class="cr">${coreIcon("ci-s")} Ядра: <b>${fmtK(S.cores)}</b></span><span class="sh">💠 Осколки: <b>${fmtK(shardTotal())}</b></span>${bpn ? `<span class="bp">📐 Чертежи: <b>${fmtK(bpn)}</b></span>` : ""}</div>
     <div class="sm-tabs">${tabs.map(([k, n]) => `<button type="button" data-smtab="${k}" aria-pressed="${SM.tab === k}">${n}</button>`).join("")}</div>
@@ -16695,12 +16618,9 @@ renderCraft = function(){
 UI.craft = () => { SM.sel = null; if(typeof tutEv !== "undefined") tutEv.craft++; openSheet("Кузнец", "Крафт предметов", renderCraft); };
 NPC_INFO.craft.name = "Кузнец"; NPC_INFO.craft.talk = "Кузнец: крафт";
 $("shBody").addEventListener("click", e => {
-  const b = e.target.closest("[data-smtab],[data-smsel],[data-smback],[data-ucraft],[data-sypick],[data-syfam],[data-synth]"); if(!b || b.disabled) return;
+  const b = e.target.closest("[data-smtab],[data-smsel],[data-smback],[data-ucraft]"); if(!b || b.disabled) return;
   const d = b.dataset; Sfx.play("ui");
-  if(d.synth){ synthGo(); return; }
-  if(d.sypick) synthPick(d.sypick);
-  else if(d.syfam) SY.fam = d.syfam;
-  else if(d.smtab){ SM.tab = d.smtab; SM.sel = null; }
+  if(d.smtab){ SM.tab = d.smtab; SM.sel = null; }
   else if(d.smsel){ SM.sel = d.smsel; }
   else if(d.smback){ SM.sel = null; }
   else if(d.ucraft){ craftUniq(d.ucraft, b, !!d.bp); return; }

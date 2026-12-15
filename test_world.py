@@ -219,9 +219,11 @@ const out = run(`(() => {
   locKey = "scrapfields"; S.exp = 0; killEnemy(Object.assign({}, enemies[1], {type:k1.type, dead:false})); r.xp.field = S.exp; locKey = "world";
 
   // дроп: вещи с монстра 59 ур. — как с 50-го, самоцветы есть
+  ACC_BORN = Date.now()/1000 - 61*86400;               // аккаунт старше 60 дней: золото показывается
   const D = mobDrops("wm59", "world");
   r.gear59 = [...new Set(D.gear.pool.map(id => ITEMS[id].lvl))].sort((a, b) => a - b);
   r.per59 = D.gear.per;
+  ACC_BORN = Date.now()/1000 - 10*86400; r.per59young = mobDrops("wm59", "world").gear.per; ACC_BORN = 0;
   r.gems = mobDrops("wm45", "world").gems.map(g => g.id);
 
   // подписи пачек: ближние — первыми, наехавшие друг на друга и на своего робота — уходят под пачку или прячутся
@@ -337,6 +339,8 @@ process.stdout.write(out + "\n");
     def test_drops(self):
         self.assertEqual(self.r["gear59"], [40, 45])                           # вещи старших поколений
         self.assertEqual([round(v * 1e6) for v in self.r["per59"]], [round(v * 1e6) for v in items.gear_per(50)])
+        # аккаунт моложе 60 дней: золота нет, остальное — то же
+        self.assertEqual([round(v * 1e6) for v in self.r["per59young"]], [round(v * 1e6) for v in items.gear_per(50)[:3]] + [0])
         self.assertEqual(sorted(self.r["gems"]), sorted(items.GEMS))
 
     # ---- подписи ----
