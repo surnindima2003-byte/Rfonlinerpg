@@ -741,10 +741,19 @@ async def api_gram_admin(request):
     async with SessionLocal() as s:
         if op == "list":
             wds = (await s.execute(select(GramWithdrawal).where(GramWithdrawal.status == "pending").order_by(GramWithdrawal.created))).scalars().all()
+            # отчёт перед выводом (решение владельца 15.12.2026): маркет за 7 дней, убийств в сутки, часов в сети
+            import playstat
+            reps = {}
+            for uid_ in {x.tg_id for x in wds}:
+                r_ = await playstat.report(s, uid_)
+                for k in ("market_in", "market_out", "paid_in", "shop"):
+                    r_[k] = g(r_[k])
+                reps[uid_] = r_
             um = (await s.execute(select(GramTx).where(GramTx.kind == "unmatched").order_by(GramTx.ts.desc()).limit(20))).scalars().all()
             total = int((await s.execute(select(func.coalesce(func.sum(GramWallet.balance), 0)))).scalar() or 0)   # Decimal → int для JSON
             return web.json_response({"ok": True, "network": TON_NETWORK, "address": GAME_WALLET, "total": g(total),
-                                      "wds": [{"id": x.id, "nick": x.nick, "address": x.address, "amount": g(x.amount), "payout": g(x.payout), "ts": x.created * 1000} for x in wds],
+                                      "wds": [{"id": x.id, "nick": x.nick, "address": x.address, "amount": g(x.amount), "payout": g(x.payout), "ts": x.created * 1000,
+                                               "rep": reps.get(x.tg_id)} for x in wds],
                                       "unmatched": [{"amount": g(x.amount), "note": x.note, "ts": x.ts * 1000} for x in um]})
         if op == "decide":
             try:
