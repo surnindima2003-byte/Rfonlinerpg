@@ -29,6 +29,8 @@ import mobguard
 from db_atomic import insert_ignore
 import gram
 import items
+import marketq
+import playstat
 import pvp
 import pvpguard
 import pveguard
@@ -85,7 +87,8 @@ log = logging.getLogger("web")
 # Эти таблицы вайп НЕ трогает: деньги игроков (GRAM, звёзды, выводы, рефералы) и служебная статистика.
 # Всё остальное — игровой прогресс (сохранения, вещи, рейтинг, маркет) — обнуляется.
 KEEP_ON_WIPE = {"meta", "gram_wallets", "gram_tx", "gram_withdrawals", "referrals", "ref_earn", "star_payments", "season_prizes",
-                "client_errors", "funnel_events", "first_seen", "bot_notify"}
+                "client_errors", "funnel_events", "first_seen", "bot_notify",
+                "play_day"}           # убийства и часы в сети по суткам — для отчёта перед выводом GRAM, как и сами выводы
 
 
 def wipe_allowed(current, wanted, wipe_token, confirm):
@@ -461,7 +464,7 @@ async def api_load(request):
             await s.commit()
     save = json.loads(row.data) if row and row.data else None
     return web.json_response({"ok": True, "epoch": DATA_EPOCH, "env": ENV_NAME, "admin": user["admin"], "tg": {"id": user["id"], "username": user["username"]},
-                              "save": save, "grants": [grant_dict(g) for g in grants]})
+                              "save": save, "grants": [grant_dict(g) for g in grants], "loot": 2 if items.LOOT_V2 else 1})
 
 
 async def api_save(request):
@@ -1382,7 +1385,12 @@ async def api_name(request):
 
 # ---------- маркет: торговля между игроками за лом ----------
 MARKET_FEE = 0.05
-MARKET_MAX_LOTS = 10         # лотов одного продавца одновременно
+MARKET_MAX_LOTS = 20         # лотов одного продавца одновременно (было 10; решение владельца 15.12.2026)
+# Снаряжение (вещь с номером из реестра) за GRAM — с 15 ур. по подтверждённому сервером опыту: отсекает однодневные
+# аккаунты, а настоящий новичок доходит до 15-го за первые 1–2 дня (решение владельца 15.12.2026)
+MARKET_GEAR_LVL = 15
+def lot_view_d(r):
+    return {"id": r["id"], "seller_id": r["seller_id"], "seller": r["seller"], "item": r["item"], "price": gram.g(r["price"]), "ts": r["created"] * 1000}
 # Позывные проверяются на занятость и записываются под одним замком (сервер — один процесс): раньше два игрока,
 # нажавшие «сохранить» с одним и тем же ником одновременно, оба проходили проверку и получали одинаковый позывной.
 NICK_LOCK = asyncio.Lock()
@@ -1408,8 +1416,15 @@ async def api_market(request):
     uid = user["id"]
     async with SessionLocal() as s:
         if op == "list":
-            rows = (await s.execute(select(MarketLot).order_by(MarketLot.created.desc()).limit(200))).scalars().all()
-            return web.json_response({"ok": True, "lots": [lot_view(r) for r in rows]})
+            rows = await marketq.market_rows(s)
+            page, total = marketq.market_filter(rows, body)
+            avg = await marketq.market_avg(s)
+            counts = {}
+            for r in rows:                                     # сколько лотов каждого предмета — для счётчиков разделов
+                counts[r["item"].get("id")] = counts.get(r["item"].get("id"), 0) + 1
+            keys = {f'{r["item"].get("id")}:{int(r["item"].get("g", 0) or 0)}' for r in page}
+            return web.json_response({"ok": True, "lots": [lot_view_d(r) for r in page], "total": total, "all": len(rows),
+                                      "counts": counts, "avg": {k: [gram.g(avg[k][0]), avg[k][1]] for k in keys if k in avg}})
         if op == "mine":
             rows = (await s.execute(select(MarketLot).where(MarketLot.seller_id == uid).order_by(MarketLot.created.desc()))).scalars().all()
             hist = (await s.execute(select(MarketHist).where(MarketHist.tg_id == uid).order_by(MarketHist.ts.desc()).limit(60))).scalars().all()
@@ -1429,6 +1444,11 @@ async def api_market(request):
                 return web.json_response({"ok": False, "error": f"Самоцветы — не дешевле {gmin} GRAM за штуку"})
             if isinstance(body.get("item"), dict) and body["item"].get("uid"):
                 item["uid"] = str(body["item"]["uid"])[:24]
+            if item.get("uid") and not user.get("admin"):
+                # снаряжение за GRAM — с 15 ур.: уровень по опыту, который подтвердил сервер, без запаса
+                import progress
+                if progress.floor_lvl(await progress.prog_of(s, uid)) < MARKET_GEAR_LVL:
+                    return web.json_response({"ok": False, "error": f"Снаряжение на маркете продаётся с {MARKET_GEAR_LVL} уровня"})
             # выставление лотов одного продавца — по очереди: раньше одновременные запросы все видели «меньше лимита»
             async with saveguard.player_lock(("market", uid)):
                 count = (await s.execute(select(func.count()).select_from(MarketLot).where(MarketLot.seller_id == uid))).scalar()
@@ -1441,6 +1461,7 @@ async def api_market(request):
                 nick = public_name(save_row.nick if save_row else "", user["name"])
                 s.add(MarketLot(seller_id=uid, seller_nick=nick, item=json.dumps(real), price=price, created=int(time.time())))
                 await s.commit()
+            marketq.lots_dirty()
             return web.json_response({"ok": True})
         if op in ("buy", "cancel"):
             try:
@@ -1458,6 +1479,7 @@ async def api_market(request):
                     return web.json_response({"ok": False, "error": "Лот уже продан или снят"})
                 await items.market_transfer(s, item, uid)                 # вещь возвращается продавцу
                 await s.commit()
+                marketq.lots_dirty()
                 return web.json_response({"ok": True, "item": item})
             if lot.seller_id == uid:
                 return web.json_response({"ok": False, "error": "Нельзя купить свой лот"})
@@ -1488,6 +1510,7 @@ async def api_market(request):
             s.add(MarketHist(tg_id=uid, kind="buy", item=lot.item, price=lot.price, other="@" + lot.seller_nick, ts=now_))
             s.add(MarketHist(tg_id=lot.seller_id, kind="sell", item=lot.item, price=lot.price, other="@" + buyer_nick, ts=now_))
             await s.commit()
+            marketq.lots_dirty()
             funnel.mark(uid, "market")
             funnel.mark(lot.seller_id, "market")
             gram_amt = lot.price / gram.NANO                              # задания сезона: покупки и продажи на маркете
@@ -3552,6 +3575,7 @@ async def cleanup_loop():
             guildlevels.cleanup(online_ids)
             special_quests.cleanup()
             await save_event_days()                            # попытки и минуты событий — на случай перезапуска
+            await playstat.tick(online_ids)                    # минута в сети и убийства — для отчёта перед выводом
             metrics.gauge("mem.dicts", {"invites": len(invites), "last_seen": len(last_seen), "chat_limits": len(chat_limits),
                                         "parties": len(parties), "pvp_pairs": len(pvp._pair_t), "pvp_hits": len(pvp._hits)})
         except Exception:

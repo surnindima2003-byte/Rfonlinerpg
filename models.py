@@ -266,6 +266,17 @@ class LootDay(Base):
     kills: Mapped[int] = mapped_column(Integer, default=0)        # взвешенно: главарь считается за 10
 
 
+class PlayDay(Base):
+    """Сколько игрок за сутки (UTC) убил мобов и сколько секунд был в сети — для отчёта перед выводом GRAM.
+    Пишет playstat.tick раз в минуту."""
+    __tablename__ = "play_day"
+
+    tg_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    day: Mapped[int] = mapped_column(Integer, primary_key=True)    # номер суток от 1970-01-01 (UTC)
+    kills: Mapped[int] = mapped_column(Integer, default=0)
+    secs: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class CraftDay(Base):
     """Сколько вещей игрок собрал на сервере за сутки (UTC): учтённые вещи продаются за GRAM, поэтому крафт ограничен."""
     __tablename__ = "craft_day"
