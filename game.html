@@ -882,7 +882,7 @@ button.li{width:100%;font:inherit;color:inherit}
 
 /* кнопка NPC/портала: под карточкой персонажа, ниже рамки цели, если та открыта */
 #tframe:not([hidden]) ~ .talk{top:calc(var(--hb, 120px) + 84px)}
-.talk{font-size:13px !important;padding:9px 14px !important}
+.talk{font-size:13px !important;padding:9px 14px !important;z-index:8}
 
 /* ---- гильдия: присутствие ---- */
 .mem .seen{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:12px;margin-top:2px}
@@ -1035,6 +1035,12 @@ button.li{width:100%;font:inherit;color:inherit}
 .sm-set b{display:block;color:var(--cc);font-size:12.5px;margin-bottom:4px}
 .sm-set div{display:flex;gap:8px;margin-top:2px}.sm-set i{flex:0 0 62px;font-style:normal;color:#8A96A3}
 .spt-pool{font-size:12px;color:var(--muted);margin:-2px 0 8px}
+#shNpc{flex:0 0 auto;width:58px;height:58px;border-radius:14px;overflow:hidden;border:1px solid var(--nc,#F2A93B);box-shadow:0 0 0 3px rgba(0,0,0,.25),0 0 14px color-mix(in srgb,var(--nc,#F2A93B) 35%,transparent);margin-right:2px;align-self:center}
+#shNpc[hidden]{display:none}
+#shNpc canvas{width:58px;height:58px;display:block}
+#kbTip{position:fixed;left:50%;top:38%;transform:translateX(-50%);z-index:60;pointer-events:none;padding:10px 18px;border-radius:12px;background:rgba(12,16,22,.86);border:1px solid rgba(242,169,59,.55);color:#F2E6CF;font:600 15px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45);animation:kbTipP 1.6s ease-in-out infinite}
+#kbTip[hidden]{display:none}
+@keyframes kbTipP{0%,100%{opacity:.85}50%{opacity:1}}
 .eco-t{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}.eco-t th,.eco-t td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line)}
 .eco-t th:first-child,.eco-t td:first-child{text-align:left}.eco-t tr.tot td{font-weight:700;color:var(--ok)}
 .wdrep{margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);display:grid;gap:5px;font-size:12px}
@@ -2967,7 +2973,7 @@ function travel(key){
   setTimeout(() => {
     releaseKeys();                                     // отпущенное во время затемнения могло не дойти (фокус на окне портала)
     const s = buildLoc(key);
-    p = {x:s.x, y:s.y, r:20, ang:-Math.PI/2, aim:-Math.PI/2, fireCd:0, dashCd:0, kitCd:0, dashT:0, dx:0, dy:0, inv:0.8, dead:false, deadT:0, flash:0, moving:false, target:null};
+    p = {x:s.x, y:s.y, r:20, ang:-Math.PI/2, aim:-Math.PI/2, fireCd:0, kitCd:0, dashT:0, dx:0, dy:0, inv:0.8, dead:false, deadT:0, flash:0, moving:false, target:null};
     // первый вход в игру: робот встаёт там, где пилот вышел (не дальше краёв карты и не внутри камня)
     if(typeof resumeAt !== "undefined" && resumeAt && resumeAt.loc === key){ p.x = resumeAt.x; p.y = resumeAt.y; pushOut(p, p.r); resumeAt = null; }
     const L = LOCS[key]; $("locName").textContent = L.name;
@@ -2989,6 +2995,7 @@ travel = function(key){
 
 // ---- управление ----
 gameEl.addEventListener("pointerdown", e => {
+  if(e.target === cv && typeof npcTap === "function" && npcTap(e)) return;
   if(e.target === cv && typeof tryTarget === "function" && tryTarget(e)) return;
   if(e.target === cv && typeof joyFloatStart === "function") joyFloatStart(e);
 });
@@ -3032,6 +3039,78 @@ function autoPick(radius){
 }
 function autoDrop(e, sec){ if(e) autoS.bad.set(e, performance.now()/1000 + sec); if(tgt && tgt.kind === "enemy" && tgt.e === e) clearTarget(); autoS.tgt = null; autoS.stuckT = 0; autoS.losT = 0; }
 $("talkBtn").addEventListener("click", () => { if(nearNpc) UI[nearNpc.kind](); });
+// ---- NPC открываются касанием (16.12.2026) ----
+// Жалоба: «склад не открывается, а если открывается — очень редко». Окно NPC открывала только маленькая кнопка
+// под панелью пилота (на телефоне её легко не заметить или накрыть баннером), а касание самого NPC ничего не делало —
+// оно запускало джойстик. Теперь касание или клик по NPC открывает его окно; если робот далеко — сам подъезжает
+// и открывает окно по прибытии. Любое ручное движение (стик, WASD) отменяет подъезд. Радиус разговора — 110 (был 95).
+const NPC_TALK_R = 110, NPC_GO = {n:null, t:0, lastD:Infinity, stuck:0};
+function npcAt(ev){
+  const r = gameEl.getBoundingClientRect(), wx = (window.camX || 0) + ev.clientX - r.left, wy = (window.camY || 0) + ev.clientY - r.top;
+  // попадание — в столбик фигуры от ног до головы (служащие ростом ~80 px) с запасом 34 px вокруг
+  let best = null, bd = 34;
+  for(const n of npcs){ if(PORTAL_KINDS.includes(n.kind) || !UI[n.kind]) continue;
+    const dy = wy - n.y, d = Math.hypot(n.x - wx, dy - Math.max(-80, Math.min(4, dy))); if(d < bd){ bd = d; best = n; } }
+  return best;
+}
+// Окно открывается по click, а не по pointerdown: на телефоне click после касания приходит в точку касания —
+// на подложку уже открытого окна, и та сразу закрывала его (окно мелькало и пропадало).
+let NPC_PEND = null;
+function npcTap(ev){
+  if(!running || paused || !p || p.dead || window.layEditing) return false;
+  const n = npcAt(ev); if(!n) return false;
+  NPC_PEND = {n, t:performance.now()};                  // касание по NPC не запускает джойстик и не берёт цель
+  return true;
+}
+function npcAct(n){
+  Sfx.play("ui");
+  if(Math.hypot(n.x - p.x, n.y - p.y) < NPC_TALK_R){ NPC_GO.n = null; UI[n.kind](); return; }
+  NPC_GO.n = n; NPC_GO.t = now; NPC_GO.lastD = Infinity; NPC_GO.stuck = 0; NPC_GO.loc = locKey; NPC_GO.det = null;
+}
+cv.addEventListener("click", e => {
+  const pend = NPC_PEND; NPC_PEND = null;
+  if(!pend || performance.now() - pend.t > 900 || !running || paused || !p || p.dead) return;
+  if(npcAt(e) === pend.n) npcAct(pend.n);
+});
+{ const _upNpc = update;
+  update = function(dt){
+    const g = NPC_GO.n; let drove = false;
+    if(g){
+      const manual = keys.KeyW || keys.KeyS || keys.KeyA || keys.KeyD || keys.ArrowUp || keys.ArrowDown || keys.ArrowLeft || keys.ArrowRight || stick.id !== null;
+      if(manual || !p || p.dead || NPC_GO.loc !== locKey || !npcs.includes(g) || now - NPC_GO.t > 12) NPC_GO.n = null;
+      else if(running && !paused){
+        const [tx, ty] = npcDetour(g.x, g.y), dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy);
+        if(d > 1){ stick.x = dx/d; stick.y = dy/d; drove = true; }
+      }
+    }
+    _upNpc(dt);
+    if(drove && stick.id === null){ stick.x = 0; stick.y = 0; }
+    if(NPC_GO.n && p && !p.dead){
+      const n = NPC_GO.n, d = Math.hypot(n.x - p.x, n.y - p.y);
+      if(d < NPC_TALK_R - 12){ NPC_GO.n = null; if(running && !paused) UI[n.kind](); }
+      else if(drove){
+        if(d < NPC_GO.lastD - 1){ NPC_GO.lastD = d; NPC_GO.stuck = 0; }
+        else if((NPC_GO.stuck += dt) > 1.2){ NPC_GO.n = null; toast("Подойди ближе — путь к NPC перекрыт"); }
+      }
+    }
+  }; }
+// путь к NPC: если прямая упирается в круглое препятствие (энергоядро в центре площади, бочки, ящики) — сначала
+// к точке сбоку от него, с той стороны, куда ближе обойти
+function npcDetour(x, y){
+  const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy); if(d < 1) return [x, y];
+  const ux = dx/d, uy = dy/d; let best = null, bt = Infinity;
+  for(const r of rocks){ if(r.rw || !r.r) continue;
+    const cx = r.x - p.x, cy = r.y - p.y, t = cx*ux + cy*uy; if(t <= 0 || t >= d) continue;
+    const off = cx*uy - cy*ux, need = r.r + p.r + 6; if(Math.abs(off) >= need || t >= bt) continue;
+    bt = t; best = {r, side:off > 0 ? -1 : 1}; }
+  if(!best){ NPC_GO.det = null; return [x, y]; }
+  // сторону обхода выбираем один раз: иначе на оси препятствия робот дёргался бы влево-вправо
+  if(NPC_GO.det && NPC_GO.det.r === best.r) best.side = NPC_GO.det.side; else NPC_GO.det = best;
+  const R = best.r.r + p.r + 26, nx = -uy*best.side, ny = ux*best.side;
+  return [best.r.x + nx*R, best.r.y + ny*R];
+}
+// на компьютере курсор-рука над NPC
+cv.addEventListener("pointermove", e => { if(e.pointerType !== "mouse") return; const on = running && !paused && !!npcAt(e); if(cv._npcCur !== on){ cv._npcCur = on; cv.style.cursor = on ? "pointer" : ""; } });
 // ---- порталы открываются касанием ----
 // Раньше выбор локации открывался кнопкой «Открыть портал» / «Вернуться в ангар» вверху экрана. Теперь окно
 // портала открывается, как только робот наезжает на кольцо портала. Чтобы окно не выскакивало сразу после
@@ -3078,7 +3157,6 @@ function openBackPortal(){
 window.addEventListener("keydown", e => {
   if(paused || !running) return; keys[e.code] = true;
   if(e.code === "Space"){ firing = true; e.preventDefault(); }
-  if(e.code === "ShiftLeft") dash();
   if(e.code === "KeyE"){ const np = nearestPortal(); if(nearNpc) UI[nearNpc.kind](); else if(np && np.d < PORTAL_KEY) openPortalNpc(np.n); }
   if(e.code === "KeyR") useKit();
   if(e.code === "KeyQ") $("skAuto").click();
@@ -3107,7 +3185,7 @@ window.addEventListener("keydown", e => {
   if($("scrGame").hidden) showTab("game");
 });
 
-function dash(){ if(!p || p.dead || p.dashCd > 0) return; p.dashCd = 5; p.dashT = 0.18; p.dx = Math.cos(p.ang); p.dy = Math.sin(p.ang); p.inv = 0.3; }
+// рывок на Shift убран (решение владельца 16.12.2026); dashT остался — им двигают умения «Реактивный скачок» и «Телепорт»
 function useKit(){
   if(!p || p.dead || p.kitCd > 0) return;
   const mh = stat().maxhp;
@@ -3223,7 +3301,7 @@ function update(dt){
     if(p.deadT <= 0){ $("death").classList.remove("show"); S.hp = st.maxhp; p.deadT = 99; travel("lobby"); }
     updateEnemies(dt, st); return;
   }
-  p.fireCd -= dt; p.dashCd = Math.max(0, p.dashCd-dt); p.kitCd = Math.max(0, p.kitCd-dt); p.inv -= dt; p.flash -= dt;
+  p.fireCd -= dt; p.kitCd = Math.max(0, p.kitCd-dt); p.inv -= dt; p.flash -= dt;
   if(S.hp > st.maxhp) S.hp = st.maxhp;
 
   // ctl — игрок может управлять роботом: открыт экран боя и поверх нет окна. Иначе мир живёт, а робот стоит
@@ -3269,10 +3347,12 @@ function update(dt){
 
   // ближайший NPC для кнопки «Поговорить» (порталы открываются касанием — для них кнопки нет)
   nearNpc = null;
-  for(const n of npcs) if(!PORTAL_KINDS.includes(n.kind) && Math.hypot(n.x-p.x, n.y-p.y) < 95){ nearNpc = n; break; }
+  for(const n of npcs) if(!PORTAL_KINDS.includes(n.kind) && Math.hypot(n.x-p.x, n.y-p.y) < NPC_TALK_R){ nearNpc = n; break; }
   portalTouch();
   const tb = $("talkBtn");
-  if(nearNpc){ tb.hidden = false; tb.textContent = NPC_INFO[nearNpc.kind].talk; } else tb.hidden = true;
+  // текст меняем только при смене NPC: раньше он переписывался каждый кадр (и каждый кадр — перевод страницы)
+  if(nearNpc){ if(tb.hidden) tb.hidden = false; if(tb.dataset.k !== nearNpc.kind){ tb.dataset.k = nearNpc.kind; tb.textContent = NPC_INFO[nearNpc.kind].talk; } }
+  else if(!tb.hidden) tb.hidden = true;
 
   // бой: дальность, частота и вид атаки зависят от класса
   classUpdate(dt);
@@ -4493,7 +4573,7 @@ $("navProfile").addEventListener("click", () => showTab("profile"));
 document.querySelectorAll("[data-soon]").forEach(b => b.addEventListener("click", () => toast("Раздел появится на следующих шагах")));
 
 document.documentElement.style.setProperty("--faction", FACTIONS.aegis.color);
-{ const s = buildLoc("lobby"); p = {x:s.x, y:s.y, r:20, ang:-Math.PI/2, aim:-Math.PI/2, fireCd:0, dashCd:0, kitCd:0, dashT:0, dx:0, dy:0, inv:0, dead:false, deadT:0, flash:0, moving:false, target:null}; }
+{ const s = buildLoc("lobby"); p = {x:s.x, y:s.y, r:20, ang:-Math.PI/2, aim:-Math.PI/2, fireCd:0, kitCd:0, dashT:0, dx:0, dy:0, inv:0, dead:false, deadT:0, flash:0, moving:false, target:null}; }
 S.hp = Math.max(1, Math.min(S.hp, stat().maxhp));
 // ---- вход там, где вышел: локация и точка (S.lastSpot) запоминаются каждые 3 с и при выходе из игры ----
 // Только обычные локации. Из событий и экземпляров («Страх», башня, логово босса, элитная зона, «Сотрудничество»)
@@ -4897,7 +4977,6 @@ function fsSettingsCards(sw){
       <kbd>Пробел</kbd><span>Атака — держи нажатым</span>
       <kbd>1 2 3 4</kbd><span>Умения</span>
       <kbd>Tab</kbd><span>Сменить цель</span>
-      <kbd>Shift</kbd><span>Рывок</span>
       <kbd>E</kbd><span>Говорить с NPC, войти в портал</span>
       <kbd>R</kbd><span>Ремкомплект</span>
       <kbd>Q</kbd><span>АВТО (с VIP 2)</span>
@@ -5693,6 +5772,39 @@ var FS = (() => {
     }, 5000);
   }
   return api;
+})();
+// ---- клавиатура сразу после входа (16.12.2026) ----
+// На компьютере WASD не работали, пока не дёрнешь стик: окно Telegram (отдельное окно Telegram Desktop, рамка
+// Telegram Web) открывает игру без фокуса клавиатуры, а переход на весь экран при входе фокус ещё и сбрасывает.
+// Клавиши уходили мимо игры, а касание стика просто давало окну фокус. Теперь игра сама забирает фокус при входе,
+// после смены полного экрана и при возврате в окно. Если Telegram не отдаёт фокус без клика, над полем боя
+// появляется подсказка «Кликни по игре» — исчезает, как только окно получило фокус.
+const KBF = (() => {
+  if(!FS.desktop) return {grab(){}};
+  cv.tabIndex = -1; cv.style.outline = "none";
+  const grab = () => {
+    try{ window.focus(); }catch(_){}
+    const a = document.activeElement;
+    if(!a || a === document.body || a === document.documentElement){ try{ cv.focus({preventScroll:true}); }catch(_){} }
+  };
+  const tip = document.createElement("div"); tip.id = "kbTip"; tip.hidden = true;
+  tip.textContent = "Кликни по игре — и управляй с клавиатуры (WASD)";
+  document.body.appendChild(tip);
+  let since = 0;
+  const tick = () => {
+    const need = running && !paused && !document.hidden && !document.hasFocus();
+    const spl = document.getElementById("splash"), onSplash = spl && getComputedStyle(spl).display !== "none";
+    if(!need || onSplash){ since = 0; if(!tip.hidden) tip.hidden = true; return; }
+    if(!since){ since = performance.now(); grab(); return; }
+    if(performance.now() - since > 1200 && tip.hidden){ tip.textContent = T("Кликни по игре — и управляй с клавиатуры (WASD)"); tip.hidden = false; }
+  };
+  setInterval(tick, 500);
+  window.addEventListener("focus", () => { since = 0; tip.hidden = true; });
+  document.addEventListener("visibilitychange", () => { if(!document.hidden) setTimeout(grab, 50); });
+  document.addEventListener("fullscreenchange", () => setTimeout(grab, 80));
+  try{ if(TG && TG.onEvent){ TG.onEvent("fullscreenChanged", () => setTimeout(grab, 80)); TG.onEvent("activated", () => setTimeout(grab, 50)); } }catch(_){}
+  setTimeout(grab, 0); setTimeout(grab, 600); setTimeout(grab, 1500);
+  return {grab};
 })();
 // ===================== СЕРВЕР: СОХРАНЕНИЯ, АДМИНКА, ЖИВОЙ МИР =====================
 // Работает только внутри Telegram (есть подпись initData). В превью этот блок молчит.
@@ -9526,7 +9638,139 @@ const MECH3D = (() => {
     const P = itemPal(spec.tier, spec.grade), put = bone => (b, faces, col, mat) => parts.push({bone, faces, col, mat});
     W(put("wR"), P, "wR"); if(pair) W(put("wL"), P, "wL");
   }
-  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I,
+  // ===================== СЛУЖАЩИЕ БАЗЫ HD =====================
+  // 16.12.2026: торговец, кузнец и кладовщик ангара собраны из тех же деталей, света и контура, что роботы игроков
+  // (просьба владельца «довести торговцев до идеала»). Торговец и кузнец — человекоподобные роботы на общем теле
+  // и скелете Стража без оружия; кладовщик — погрузчик на гусеницах со своими костями.
+  // Цикл анимации: торговец машет рукой и листает голопланшет, кузнец бьёт кувалдой по заготовке на наковальне,
+  // кладовщик поднимает ящик на вилах и сканирует его.
+  const NPC_PAL = {
+    trader:{steel:"#8E9AA6", steelD:"#4B5561", dark:"#2C333B", paint:"#4F7A5A", paintD:"#36573F", paintL:"#79A884", trim:"#C9A24A",
+      glow:"#7BC98A", eye:"#FFD27A", core:"#7BC98A", wpn:"#7BC98A", arm:"#79A884", legs:"#3A453E", gun:"#3A434E", rub:"#23282F", void:"#05070A"},
+    craft:{steel:"#8C9198", steelD:"#4E535A", dark:"#2C2A2A", paint:"#9A5E3C", paintD:"#6A3E28", paintL:"#C07A50", trim:"#C9A24A",
+      glow:"#FF9A3A", eye:"#FF8A3A", core:"#FF7A2A", wpn:"#FF9A3A", arm:"#C07A50", legs:"#3E2E26", gun:"#3A3634", rub:"#23201E", void:"#05070A"},
+    storage:{steel:"#8E9CAA", steelD:"#4B5866", dark:"#2B333C", paint:"#4E6A88", paintD:"#344A62", paintL:"#7898BA", trim:"#C9A24A",
+      glow:"#5FD4E8", eye:"#5FD4E8", core:"#5FD4E8", wpn:"#5FD4E8", arm:"#7898BA", legs:"#2B333C", gun:"#3A434E", rub:"#1E2329", void:"#05070A"}
+  };
+  // поза человекоподобного служащего: торговец машет левой рукой, правой держит планшет; кузнец — замах и удар
+  function npcPose(kind, ph){
+    if(kind === "craft"){
+      const c = ph % 1;
+      if(c < 0.62) return pose("guard", "attack", c/0.62);                    // замах и удар
+      return pose("guard", "attack", 0);                                         // пауза: та же стойка, что в начале замаха
+    }
+    const p = pose("guard", "idle", ph), S = Math.sin, TAU = Math.PI*2;
+    const w = S(ph*TAU*2);
+    p.armAbdL = 0.55; p.upperL = 2.55 + w*0.06; p.foreL = -0.25 - w*0.55;      // рука поднята над головой, машет
+    p.upperR = 0.75; p.foreR = -1.15; p.armAbdR = 0.25; p.wR = -Math.PI/2 + 0.25;
+    p.headZ = -0.06 + S(ph*TAU)*0.03;
+    return p;
+  }
+  function npcBones(kind, ph){
+    if(kind !== "storage"){
+      const B = bones("guard", npcPose(kind, ph)); B.anvil = I(); return B;
+    }
+    const S = Math.sin, TAU = Math.PI*2, a = ph*TAU, B = {}, s = 1.45;
+    const root = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0];
+    B.base = root;
+    B.body = mul(root, T(0, S(a*2)*0.25, 0));
+    B.head = mul(B.body, mul(T(-4, 26, 0), RY(S(a)*0.5)));
+    B.fork = mul(root, T(0, (1 - Math.cos(a))*3.2, 0));
+    return B;
+  }
+  const npcModels = new Map();
+  function npcModel(kind, lod = 0){
+    const k = kind + "|" + lod; let m = npcModels.get(k); if(m) return m;
+    const C = NPC_PAL[kind] || NPC_PAL.trader, parts = [], add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
+    let hit = null;
+    LOD = lod;
+    try{
+      if(kind === "storage"){
+        // гусеницы: резина, катки, траки
+        for(const z of [-7.6, 7.6]){
+          add("base", box(-1, 3.6, z, 22, 7, 5, {bevel:1.8}), C.rub, "rubber");
+          for(const x of [-8, 0, 8]) add("base", cyl(x, 3.6, z + Math.sign(z)*2.6, 2.6, 0.8, 2, 10), C.steelD, "metal");
+          for(let x = -10; x <= 9; x += 3.2) add("base", box(x, 7.25, z, 1.6, .5, 5.2, {bevel:0}), C.dark, "dark");
+        }
+        // шасси с жёлто-чёрной кромкой спереди
+        add("body", box(-1.5, 10, 0, 21, 5, 13, {tx:.96, tz:.96}), C.paint, "paint");
+        add("body", box(-1.5, 12.7, 0, 21.4, 1, 13.4, {bevel:0}), C.steelD, "metal");
+        for(let i = 0; i < 6; i++) add("body", box(9.2, 10, -5.4 + i*2.16, .5, 3.4, 2.16, {bevel:0}), i % 2 ? C.dark : C.trim, i % 2 ? "dark" : "paint");
+        // кабина: корпус, боковые панели, стекло, фара
+        add("body", box(-4.5, 19.5, 0, 12, 13, 12, {tx:.9, tz:.88}), C.paint, "paint");
+        for(const z of [-6.2, 6.2]) add("body", box(-4.5, 18.5, z, 9, 9, .8), C.steelD, "metal");
+        add("body", box(1.6, 21, 0, .7, 5, 8.6), C.glow, "glow");
+        add("body", box(1.7, 21, 0, .5, 5.8, 9.4, {bevel:0}), C.dark, "dark");
+        add("body", box(-11, 18, 0, 2.4, 9, 9), C.steelD, "metal");                     // противовес сзади
+        for(let i = 0; i < 3; i++) add("body", box(-12.3, 15 + i*3, 0, .4, 1, 7.6, {bevel:0}), C.dark, "dark");
+        // голова-сенсор с маячком
+        add("head", box(0, 0, 0, 6, 3.6, 6.4, {tx:.8, tz:.8}), C.steel, "metal");
+        add("head", box(3, 0.2, 0, .5, 1.2, 4.4), C.eye, "glow");
+        add("head", cyl(-0.6, 3.2, 0, 1.4, 2.4, 1, 8), "#F2A93B", "glow");
+        add("head", cyl(-0.6, 1.9, 0, 1.8, .6, 1, 8), C.dark, "dark");
+        // мачта погрузчика
+        for(const z of [-4.6, 4.6]) add("body", box(8.6, 15, z, 1.6, 22, 1.6, {bevel:0}), C.steelD, "metal");
+        add("body", box(8.6, 26, 0, 1.6, 1.4, 10.8, {bevel:0}), C.steelD, "metal");
+        // вилы и ящик (поднимаются)
+        add("fork", box(9.6, 3, 0, 1.4, 6, 9.4, {bevel:0}), C.dark, "dark");
+        for(const z of [-3.4, 3.4]) add("fork", box(15, .9, z, 10, .9, 1.6, {bevel:0}), C.steel, "metal");
+        add("fork", box(15.4, 6.8, 0, 9.4, 9.6, 11, {bevel:.8}), "#7A6040", "paint");
+        add("fork", box(15.4, 6.8, 0, 9.8, 1, 11.4, {bevel:0}), "#4E3E2A", "dark");
+        for(const z of [-5.7, 5.7]) add("fork", box(15.4, 6.8, z, 9.8, 9.8, .3, {bevel:0}), "#5E4A32", "paint");
+        add("fork", box(20.2, 8.6, 0, .3, 1.4, 6.4), C.glow, "glow");
+        add("fork", box(20.2, 5.6, 0, .3, 2.4, 2.4), "#E8E4DA", "paint");
+      } else {
+        const trader = kind === "trader";
+        body(add, C, trader ? {w:1, pauld:"round", legPaint:true} : {w:1.16, pauld:"dome", armW:1.15});
+        helm(add, C, {t:!trader});
+        if(trader){
+          // ранец снабжения: рама, два ящика с зелёными крестами, антенна
+          add("torso", box(-6.6, 10, 0, 3, 12, 12), C.steelD, "metal");
+          add("torso", box(-9.6, 13.5, -2.6, 5, 6, 6), "#7A6040", "paint");
+          add("torso", box(-9.4, 7.6, 2.6, 5.4, 5, 6.4), C.steel, "metal");
+          add("torso", box(-12.2, 13.5, -2.6, .3, 3.4, 1), C.glow, "glow"); add("torso", box(-12.2, 13.5, -2.6, .3, 1, 3.4), C.glow, "glow");
+          add("torso", cyl(-8, 22, 4.2, .35, 8, 1, 5), C.gun, "dark"); add("torso", box(-8, 26.4, 4.2, .9, .9, .9), C.glow, "glow");
+          // крест на груди и подсумки на поясе
+          add("torso", box(6.15, 10.4, 0, .4, 3.6, 1.2), C.glow, "glow"); add("torso", box(6.15, 10.4, 0, .4, 1.2, 3.6), C.glow, "glow");
+          for(const z of [-6.4, 6.4]) add("pelvis", box(1.2, -1.2, z, 4, 3.4, 2.2), "#5E4A32", "paint");
+          // голопланшет в правой руке
+          add("handR", box(2.6, -2.2, 0, 1, 5, 7, {bevel:.3}), C.dark, "dark");
+          add("handR", box(3.15, -2.2, 0, .3, 4.2, 6.2), "#1E3A2A", "dark");
+          add("handR", box(4.2, 2.6, 0, .3, 6.4, 8.4), C.glow, "holo");
+          add("handR", box(4.4, 2.8, 0, .3, 3.4, 1), "#DFFFE6", "glow"); add("handR", box(4.4, 2.8, 0, .3, 1, 3.4), "#DFFFE6", "glow");
+        } else {
+          // маска сварщика, кожаный фартук, топка в груди
+          add("head", box(4.1, 2.8, 0, 1.2, 4.6, 7.2, {tx:.9}), C.dark, "dark");
+          add("head", box(4.75, 3.3, 0, .3, .9, 4.6), C.eye, "glow");
+          add("head", box(-0.6, 7.2, 0, 5, 1, 3), C.trim, "trim");
+          add("pelvis", box(5.2, -4.6, 0, 1.2, 12, 11, {tx:1.05, bx:.9}), "#5A3A26", "paint");
+          add("pelvis", box(5.9, -0.6, 0, .3, 1, 10.6, {bevel:0}), C.trim, "trim");
+          add("torso", box(5.9, 9.2, 0, 1.2, 5, 6), "#1A0F0A", "dark");
+          for(let i = 0; i < 3; i++) add("torso", box(6.6, 8.4 + i*1.4, 0, .3, .7, 4.6), C.core, "glow");
+          add("torso", cyl(-6.4, 20, 3.4, 1.2, 6, 1, 8), C.gun, "dark");                     // выхлоп на спине
+          add("torso", cyl(-6.4, 23.4, 3.4, 1.5, .8, 1, 8), C.dark, "dark");
+          // кувалда: рукоять вдоль +Y от кисти, поперечный боёк
+          add("wR", cyl(0, 6, 0, .7, 16, 1, 8), "#5A3A26", "paint");
+          add("wR", box(0, 15.5, 0, 4.4, 4.6, 9.6, {bevel:.8}), C.steel, "metal");
+          for(const z of [-4.9, 4.9]) add("wR", box(0, 15.5, z, 4.8, 5, .6, {bevel:0}), "#C9D1D8", "trim");
+          add("wR", box(0, 15.5, 0, 4.8, 1, 9.8, {bevel:0}), C.dark, "dark");
+          // наковальня там, куда приходит удар (по позе удара), с раскалённой заготовкой
+          const B = bones("guard", pose("guard", "attack", 0.55)), hd = ap(B.wR, [0, 15.5, 0]);
+          const ax = hd[0], az = hd[2], top = Math.max(7, hd[1] - 2.6);
+          add("anvil", box(ax, 1.4, az, 10, 2.8, 8, {tx:.8, tz:.8}), C.dark, "dark");
+          add("anvil", box(ax, (top - 3.2)/2 + 2.4, az, 5.6, top - 5.6, 5, {tx:1.25, tz:1.15, bx:1.1, bz:1.05}), C.steelD, "metal");
+          add("anvil", box(ax, top - 1.6, az, 11, 3.2, 6.6, {tx:1.05, tz:1.05}), C.steel, "metal");
+          add("anvil", box(ax + 7.4, top - 1.2, az, 4.4, 2, 3.4, {tx:.15, tz:.4, bx:1, bz:.8}), C.steel, "metal");
+          add("anvil", box(ax - 6.2, top - 1.4, az, 1.8, 2.6, 5.4), C.steelD, "metal");
+          add("anvil", box(ax - .6, top + .2, az, 4.2, .9, 2.2), C.core, "glow");
+          hit = [ax, top + .4, az];
+        }
+      }
+    } finally { LOD = 0; }
+    m = {parts, kind, rim:C.glow, hit};
+    npcModels.set(k, m); return m;
+  }
+  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I, npcModel, npcBones, npcPose,
     itemParts, itemBones, itemIcon, itemPal, WPN, ARM, MISC, TIER_M, GRADE_C};
 })();
 // ---- HD-роботы в игре ----
@@ -12908,141 +13152,402 @@ renderTargetFrame = function(){
     prevPvp2(d);
   };
 }
-// ===================== СПАВН: НОЧНАЯ КОЛОНИЯ =====================
-// Центральный ангар перестроен в ночной городок: круглая площадь из стальной брусчатки с реактором,
-// четыре улицы, мшистые сквера с энергосветлячками, фонари, дома с горящими окнами,
-// рынок торговца, склад и кузница. Статичная часть рисуется один раз в куски по 400 px.
-const TOWN = {W:1600, H:1600, cx:800, cy:800, R:300, chunks:new Map(), flies:[], sparks:[]};
+// ===================== СПАВН: БАЗА КОЛОНИИ =====================
+// 16.12.2026 (просьба владельца «дизайн спавна под тематику игры»): Центральный ангар — база колонии мехов, а не
+// деревня. Бетонный плац с разметкой, стальные улицы с жёлто-чёрными кромками, круглая посадочная площадка
+// с энергоядром в центре, модули казарм и мастерских вместо домов, бочки, ящики, лом и генераторы вместо деревьев,
+// прожекторы вместо фонарей, по краю — бетонные блоки и шлагбаумы на выездах.
+// Планировка не менялась: препятствия, точка входа (800, 930) и места NPC прежние — на них опираются сервер
+// (pvpguard, loadtest) и обучение. Статичная часть рисуется один раз в куски по 400 px в чёткости экрана (≤ ×2).
+const TOWN = {W:1600, H:1600, cx:800, cy:800, R:300, chunks:new Map(), k:0, sparks:[], beacons:[]};
 const TWN_NPC = [{kind:"storage", x:800, y:535}, {kind:"craft", x:1065, y:800}, {kind:"trader", x:535, y:800}, {kind:"portal", x:800, y:1075}];
-// дома: x, y, w, h, цвет крыши, окна
+// модули базы: x, y, w, h (последнее поле — прежний цвет крыши, больше не нужен)
 const TWN_HOUSES = [
   [90, 120, 220, 150, "#3A2E3E"], [360, 90, 180, 130, "#2E3A48"], [1060, 90, 190, 130, "#3A2E3E"], [1300, 130, 210, 150, "#2E3A48"],
   [90, 1330, 210, 160, "#2E3A48"], [1290, 1320, 220, 170, "#3A2E3E"], [1080, 1380, 170, 120, "#2E3A48"], [360, 1390, 170, 110, "#3A2E3E"],
   [90, 360, 150, 140, "#2E3A48"], [1360, 380, 150, 130, "#3A2E3E"], [90, 1090, 150, 140, "#3A2E3E"], [1360, 1080, 150, 140, "#2E3A48"]
 ];
 const TWN_SHOPS = {storage:[685, 330, 230, 150], craft:[1130, 725, 230, 150], trader:[240, 725, 230, 150]};
+// бывшие деревья — теперь грузы и техника базы (препятствие то же: круг r 14 на y + 14)
 const TWN_TREES = [[250, 560], [170, 640], [320, 630], [620, 250], [560, 180], [1360, 640], [1260, 560], [1470, 650], [990, 230], [1050, 280],
   [230, 960], [330, 980], [1300, 980], [1420, 980], [1250, 1250], [660, 1350], [950, 1350], [560, 1440]];
 const TWN_LAMPS = [];
 for(let k = 160; k <= 1440; k += 160){ if(Math.abs(k - 800) > 320){ TWN_LAMPS.push([720, k], [880, k], [k, 720], [k, 880]); } }
 for(let i = 0; i < 8; i++){ const a = i*Math.PI/4 + Math.PI/8; TWN_LAMPS.push([800 + Math.cos(a)*(TOWN.R + 22), 800 + Math.sin(a)*(TOWN.R + 22)]); }
-// фонари не должны стоять внутри зданий лавок
+// прожекторы не должны стоять внутри зданий лавок
 for(let i = TWN_LAMPS.length - 1; i >= 0; i--){ const [lx, ly] = TWN_LAMPS[i];
   if(Object.values(TWN_SHOPS).some(([x, y, w, h]) => lx > x - 12 && lx < x + w + 12 && ly > y - 12 && ly < y + h + 40)) TWN_LAMPS.splice(i, 1); }
+const TWN_C = {amber:"#F2A93B", cyan:"#5FD4E8", green:"#7BC98A", red:"#E0694A", ink:"#0B1015"};
+const twnHash = (x, y) => { let h = (x*374761393 + y*668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
 
 function twnStreet(x, y){ return (Math.abs(x - 800) < 80 || Math.abs(y - 800) < 80); }
 function twnPlaza(x, y){ return Math.hypot(x - 800, y - 800) < TOWN.R; }
-// ---- статичный слой: земля, улицы, площадь, дома, деревья (один раз на кусок) ----
+// мигающие огни на мачтах и крышах (рисуются поверх, в оверлее) — один раз, по тем же зёрнам, что и модули
+function twnInitBeacons(){
+  if(TOWN.beacons.length) return;
+  TWN_HOUSES.forEach(([x, y, w, h], i) => { if(i % 3 !== 1) TOWN.beacons.push({x:x + (i % 2 ? w - 18 : 18), y:y + 6, c:i % 2 ? "#FF4A3A" : "#F2A93B", ph:i*0.7}); });
+  const [sx, sy, sw] = TWN_SHOPS.storage; TOWN.beacons.push({x:sx + 30, y:sy + 64, c:"#F2A93B", ph:0, rot:true}, {x:sx + sw - 30, y:sy + 64, c:"#F2A93B", ph:1.6, rot:true});
+}
+// ---- статичный слой (один раз на кусок 400×400) ----
 function twnChunk(ix, iy){
+  const k = Math.max(1, Math.min(2, Math.round((window.devicePixelRatio || 1)*2)/2));
+  if(TOWN.k !== k){ TOWN.k = k; TOWN.chunks.clear(); }
   const key = ix + "," + iy; if(TOWN.chunks.has(key)) return TOWN.chunks.get(key);
-  const S0 = 400, c = document.createElement("canvas"); c.width = S0; c.height = S0;
-  const g = c.getContext("2d"), ox = ix*S0, oy = iy*S0, rnd = seeded(ix*7919 + iy*104729 + 11);
-  g.translate(-ox, -oy);
-  // мох и трава
-  g.fillStyle = "#14261C"; g.fillRect(ox, oy, S0, S0);
-  for(let i = 0; i < 900; i++){ const x = ox + rnd()*S0, y = oy + rnd()*S0; g.fillStyle = rnd() < .5 ? "#1A3324" : "#102017"; g.fillRect(x|0, y|0, 2 + (rnd()*3|0), 2); }
-  for(let i = 0; i < 70; i++){ const x = ox + rnd()*S0, y = oy + rnd()*S0; g.fillStyle = rnd() < .5 ? "#2E5A3A" : "#3B6E45";
-    g.fillRect(x|0, y|0, 2, 4); g.fillRect((x|0) - 2, (y|0) + 2, 2, 2); g.fillRect((x|0) + 2, (y|0) + 1, 2, 2); }
-  // улицы — стальные плиты
-  g.save(); g.beginPath(); g.rect(720, 0, 160, TOWN.H); g.rect(0, 720, TOWN.W, 160); g.clip();
-  g.fillStyle = "#1E252D"; g.fillRect(ox, oy, S0, S0);
-  for(let y = Math.floor(oy/20)*20; y < oy + S0; y += 20) for(let x = Math.floor(ox/32)*32 - ((y/20) % 2)*16; x < ox + S0; x += 32){
-    const sh = 26 + (((x*13 + y*7) % 9)); g.fillStyle = `rgb(${sh},${sh + 6},${sh + 14})`; g.fillRect(x + 1, y + 1, 30, 18);
-    g.fillStyle = "rgba(255,255,255,.04)"; g.fillRect(x + 1, y + 1, 30, 2); }
-  g.restore();
-  g.fillStyle = "#0B1015"; for(const v of [716, 880]){ g.fillRect(v, oy, 4, S0); g.fillRect(ox, v, S0, 4); }
-  // круглая площадь: кольца брусчатки
-  g.save(); g.beginPath(); g.arc(800, 800, TOWN.R, 0, Math.PI*2); g.clip();
-  g.fillStyle = "#181E25"; g.fillRect(ox, oy, S0, S0);
-  for(let r = 18; r < TOWN.R; r += 18){ const n = Math.max(6, Math.round(2*Math.PI*r/26));
-    for(let k = 0; k < n; k++){ const a0 = k/n*Math.PI*2 + (r % 36 ? .5/n*Math.PI*2 : 0), a1 = a0 + Math.PI*2/n*0.86;
-      const sh = 30 + ((k*7 + r) % 11); g.strokeStyle = `rgb(${sh},${sh + 5},${sh + 12})`; g.lineWidth = 14;
-      g.beginPath(); g.arc(800, 800, r, a0, a1); g.stroke(); } }
-  g.restore();
-  g.strokeStyle = "#B9862E"; g.lineWidth = 4; g.beginPath(); g.arc(800, 800, TOWN.R - 2, 0, Math.PI*2); g.stroke();
-  g.strokeStyle = "#0B1015"; g.lineWidth = 6; g.beginPath(); g.arc(800, 800, TOWN.R + 4, 0, Math.PI*2); g.stroke();
-  // дорожки к лавкам от площади
-  g.strokeStyle = "#20272F"; g.lineCap = "round"; g.lineWidth = 46;
-  for(const [k, [x, y, w, h]] of Object.entries(TWN_SHOPS)){ const n = TWN_NPC.find(q => q.kind === k); g.beginPath(); g.moveTo(n.x, n.y); g.lineTo(x + w/2, y + h/2); g.stroke(); }
-  // дома
-  for(const [x, y, w, h, roof] of TWN_HOUSES) twnHouse(g, x, y, w, h, roof, rnd);
-  // здания лавок
+  const S0 = 400, c = document.createElement("canvas"); c.width = S0*k; c.height = S0*k;
+  const g = c.getContext("2d"), ox = ix*S0, oy = iy*S0;
+  g.scale(k, k); g.translate(-ox, -oy);
+  twnGround(g, ox, oy, S0);
+  twnStreets(g, ox, oy, S0);
+  twnPlazaPad(g);
+  twnFence(g);
+  twnPortalPad(g);
+  // подъезды к лавкам от площади — разметка погрузочных зон
+  twnLoadZone(g, 742, 484, 116, 30); twnLoadZone(g, 474, 742, 30, 116); twnLoadZone(g, 1096, 742, 30, 116);
+  TWN_HOUSES.forEach((hs, i) => twnModule(g, hs[0], hs[1], hs[2], hs[3], i));
   twnShop(g, "trader"); twnShop(g, "storage"); twnShop(g, "craft");
-  // деревья (кроны тёмные, блики мха)
-  for(const [x, y] of TWN_TREES){ g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(x + 6, y + 30, 34, 12, 0, 0, Math.PI*2); g.fill();
-    g.fillStyle = "#3A2A1E"; g.fillRect(x - 4, y, 8, 30);
-    for(const [dx, dy, r, c] of [[0, -6, 30, "#16331F"], [-14, 4, 22, "#1C3F27"], [14, 2, 22, "#1C3F27"], [0, -14, 18, "#24502F"], [-6, -20, 8, "#2F6A3C"]]){ g.fillStyle = c; g.beginPath(); g.arc(x + dx, y + dy, r, 0, Math.PI*2); g.fill(); } }
+  TWN_TREES.forEach(([x, y], i) => twnProp(g, x, y + 14, i));
   TOWN.chunks.set(key, c); return c;
 }
-function twnHouse(g, x, y, w, h, roof, rnd){
-  g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(x + 8, y + 10, w, h);
-  g.fillStyle = "#2A2F36"; g.fillRect(x, y + h*0.38, w, h*0.62);                               // стена
-  g.fillStyle = "#353B44"; for(let yy = y + h*0.38 + 8; yy < y + h; yy += 12) g.fillRect(x, yy, w, 2);
-  g.fillStyle = roof; g.fillRect(x - 6, y, w + 12, h*0.42);                                    // крыша
-  g.fillStyle = "rgba(255,255,255,.06)"; for(let xx = x - 6; xx < x + w + 6; xx += 14) g.fillRect(xx, y, 2, h*0.42);
-  g.fillStyle = "#1A1E24"; g.fillRect(x - 6, y + h*0.4, w + 12, 5);
-  const nw = Math.max(2, Math.floor(w/48));
-  for(let i = 0; i < nw; i++){ const wx = x + 16 + i*(w - 32)/(nw - 1 || 1) - 7, wy = y + h*0.55;
-    const lit = rnd() < .75; g.fillStyle = lit ? "#F2C14B" : "#1B232C"; g.fillRect(wx, wy, 14, 16);
-    g.fillStyle = "#2A2F36"; g.fillRect(wx + 6, wy, 2, 16); g.fillRect(wx, wy + 7, 14, 2); }
-  g.fillStyle = "#4A3424"; g.fillRect(x + w/2 - 10, y + h - 26, 20, 26);                        // дверь
-  g.fillStyle = "#F2A93B"; g.fillRect(x + w/2 + 5, y + h - 14, 3, 3);
+// бетонный плац: плиты 80×80 разного оттенка, швы, трещины, пятна масла, следы гусениц
+function twnGround(g, ox, oy, S0){
+  g.fillStyle = "#0E1318"; g.fillRect(ox, oy, S0, S0);
+  for(let y = Math.floor(oy/80)*80; y < oy + S0; y += 80) for(let x = Math.floor(ox/80)*80; x < ox + S0; x += 80){
+    const h = twnHash(x, y), r = seeded(h), sh = 27 + (h % 6);
+    g.fillStyle = `rgb(${sh},${sh + 4},${sh + 8})`; g.fillRect(x + 1, y + 1, 78, 78);
+    g.fillStyle = "rgba(255,255,255,.035)"; g.fillRect(x + 1, y + 1, 78, 1); g.fillRect(x + 1, y + 1, 1, 78);
+    for(let i = 0; i < 22; i++){ g.fillStyle = r() < .5 ? "rgba(255,255,255,.03)" : "rgba(0,0,0,.12)"; g.fillRect(x + 2 + (r()*74 | 0), y + 2 + (r()*74 | 0), 1 + (r()*2 | 0), 1 + (r()*2 | 0)); }
+    if(h % 9 === 0){ g.strokeStyle = "rgba(0,0,0,.45)"; g.lineWidth = 1; g.beginPath(); let px = x + 10 + r()*60, py = y + 10 + r()*20; g.moveTo(px, py);
+      for(let s = 0; s < 5; s++){ px += r()*16 - 8; py += 6 + r()*8; g.lineTo(px, py); } g.stroke(); }
+    if(h % 7 === 3){ g.fillStyle = "rgba(4,6,8,.35)"; g.beginPath(); g.ellipse(x + 20 + r()*40, y + 20 + r()*40, 8 + r()*10, 5 + r()*6, r()*3, 0, Math.PI*2); g.fill();
+      g.fillStyle = "rgba(90,110,140,.06)"; g.beginPath(); g.ellipse(x + 30 + r()*20, y + 30 + r()*20, 4, 2, 0, 0, Math.PI*2); g.fill(); }
+    if(h % 23 === 5){ g.fillStyle = "#1B2128"; g.fillRect(x + 30, y + 30, 20, 14); g.fillStyle = "#0B0F13"; for(let q = 0; q < 5; q++) g.fillRect(x + 32 + q*4, y + 32, 2, 10); }   // решётка ливнёвки
+  }
+  // следы гусениц и колёс по плацу (тянутся от улиц)
+  g.strokeStyle = "rgba(0,0,0,.16)"; g.lineWidth = 5; g.setLineDash([3, 4]);
+  for(const [a, b, c2, d] of [[420, 560, 650, 640], [440, 580, 670, 660], [1000, 980, 1210, 1060], [1020, 1000, 1230, 1080], [560, 1180, 690, 1000], [960, 480, 1120, 380]]){
+    g.beginPath(); g.moveTo(a, b); g.quadraticCurveTo((a + c2)/2 + 30, (b + d)/2 - 40, c2, d); g.stroke(); }
+  g.setLineDash([]);
 }
-function twnShop(g, kind){
-  const [x, y, w, h] = TWN_SHOPS[kind];
+// улицы — рифлёные стальные плиты, жёлто-чёрные кромки и пунктир по центру
+function twnStreets(g, ox, oy, S0){
+  g.save(); g.beginPath(); g.rect(720, 0, 160, TOWN.H); g.rect(0, 720, TOWN.W, 160); g.clip();
+  g.fillStyle = "#171D23"; g.fillRect(ox, oy, S0, S0);
+  for(let y = Math.floor(oy/40)*40; y < oy + S0; y += 40) for(let x = Math.floor(ox/40)*40; x < ox + S0; x += 40){
+    const sh = 31 + (twnHash(x, y) % 5); g.fillStyle = `rgb(${sh},${sh + 5},${sh + 11})`; g.fillRect(x + 1, y + 1, 38, 38);
+    g.fillStyle = "rgba(255,255,255,.05)"; g.fillRect(x + 1, y + 1, 38, 1);
+    g.fillStyle = "rgba(0,0,0,.18)";                                                  // рифление «ёлочкой»
+    for(let q = 0; q < 4; q++) for(let w2 = 0; w2 < 4; w2++){ const px = x + 5 + q*9, py = y + 5 + w2*9; if((q + w2) % 2) g.fillRect(px, py, 5, 2); else g.fillRect(px + 2, py - 1, 2, 5); }
+    g.fillStyle = "#4A535D"; for(const [a, b] of [[3, 3], [35, 3], [3, 35], [35, 35]]) g.fillRect(x + a, y + b, 2, 2);   // заклёпки
+  }
+  g.restore();
+  // кромки: жёлто-чёрные полосы вдоль улиц (кроме площади)
+  const edge = (x, y, w, h, vert) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = "#16160F"; g.fillRect(x, y, w, h);
+    g.fillStyle = "#9A7626"; const L = vert ? h : w; for(let s = -12; s < L + 12; s += 16){ g.beginPath();
+      if(vert){ g.moveTo(x, y + s); g.lineTo(x + w, y + s - w); g.lineTo(x + w, y + s - w + 8); g.lineTo(x, y + s + 8); }
+      else { g.moveTo(x + s, y + h); g.lineTo(x + s + h, y); g.lineTo(x + s + h + 8, y); g.lineTo(x + s + 8, y + h); } g.fill(); }
+    g.restore(); };
+  for(const x of [716, 876]){ edge(x, 0, 8, 520, true); edge(x, 1080, 8, 520, true); }
+  for(const y of [716, 876]){ edge(0, y, 520, 8, false); edge(1080, y, 520, 8, false); }
+  // осевой пунктир
+  g.fillStyle = "rgba(242,169,59,.5)";
+  for(let y = 10; y < 500; y += 40){ g.fillRect(798, y, 4, 22); g.fillRect(798, 1100 + y, 4, 22); }
+  for(let x = 10; x < 500; x += 40){ g.fillRect(x, 798, 22, 4); g.fillRect(1100 + x, 798, 22, 4); }
+}
+// круглая посадочная площадка мехов: стальные сегменты, опасная кромка, стрелки к лавкам и порталу
+function twnPlazaPad(g){
+  const R = TOWN.R;
+  g.save(); g.beginPath(); g.arc(800, 800, R, 0, Math.PI*2); g.clip();
+  g.fillStyle = "#151B21"; g.fillRect(800 - R, 800 - R, 2*R, 2*R);
+  for(let r0 = 0; r0 < R; r0 += 42){
+    const n = Math.max(6, Math.round(2*Math.PI*(r0 + 21)/70));
+    for(let k = 0; k < n; k++){
+      const a0 = k/n*Math.PI*2 + (r0/42 % 2)*Math.PI/n, a1 = a0 + Math.PI*2/n, sh = 33 + (twnHash(k, r0) % 7);
+      g.fillStyle = `rgb(${sh},${sh + 5},${sh + 11})`;
+      g.beginPath(); g.arc(800, 800, r0 + 40, a0 + .008, a1 - .008); g.arc(800, 800, Math.max(0, r0 + 2), a1 - .008, a0 + .008, true); g.closePath(); g.fill();
+      g.fillStyle = "rgba(255,255,255,.04)"; g.beginPath(); g.arc(800, 800, r0 + 40, a0 + .008, a1 - .008); g.arc(800, 800, r0 + 38, a1 - .008, a0 + .008, true); g.closePath(); g.fill();
+      if(r0 > 40){ const am = (a0 + a1)/2; g.fillStyle = "#4A535D"; g.fillRect(800 + Math.cos(am)*(r0 + 34) - 1, 800 + Math.sin(am)*(r0 + 34) - 1, 2, 2); }
+    }
+  }
+  // разметка: пунктирный круг посадки и стрелки к выходам
+  g.strokeStyle = "rgba(242,169,59,.28)"; g.lineWidth = 4; g.setLineDash([16, 14]); g.beginPath(); g.arc(800, 800, 205, 0, Math.PI*2); g.stroke(); g.setLineDash([]);
+  g.strokeStyle = "rgba(242,169,59,.16)"; g.lineWidth = 2; g.beginPath(); g.arc(800, 800, 120, 0, Math.PI*2); g.stroke();
+  for(const [a, col] of [[-Math.PI/2, TWN_C.cyan], [Math.PI, TWN_C.green], [0, TWN_C.amber], [Math.PI/2, "#9B7BFF"]]){
+    for(let q = 0; q < 3; q++){ const rr0 = 228 + q*18, cx = 800 + Math.cos(a)*rr0, cy = 800 + Math.sin(a)*rr0;
+      g.save(); g.translate(cx, cy); g.rotate(a); g.globalAlpha = .22 + q*.1; g.fillStyle = col;
+      g.beginPath(); g.moveTo(-6, -12); g.lineTo(4, 0); g.lineTo(-6, 12); g.lineTo(-1, 12); g.lineTo(9, 0); g.lineTo(-1, -12); g.closePath(); g.fill(); g.restore(); }
+  }
+  g.restore();
+  // опасная кромка
+  const n = 120;
+  for(let k = 0; k < n; k++){ const a0 = k/n*Math.PI*2, a1 = a0 + Math.PI*2/n;
+    g.strokeStyle = k % 2 ? "#16160F" : "#9A7626"; g.lineWidth = 9; g.beginPath(); g.arc(800, 800, R - 7, a0, a1 + .004); g.stroke(); }
+  g.strokeStyle = TWN_C.ink; g.lineWidth = 5; g.beginPath(); g.arc(800, 800, R + 1, 0, Math.PI*2); g.stroke();
+  g.strokeStyle = "rgba(255,255,255,.06)"; g.lineWidth = 1; g.beginPath(); g.arc(800, 800, R - 15, 0, Math.PI*2); g.stroke();
+}
+// бетонные блоки по краю базы и шлагбаумы на выездах
+function twnFence(g){
+  const blk = (x, y, w, h) => { g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x + 3, y + 4, w, h);
+    g.fillStyle = "#3A424B"; g.fillRect(x, y, w, h); g.fillStyle = "#4A535D"; g.fillRect(x, y, w, 4); g.fillStyle = "#2A3138"; g.fillRect(x, y + h - 3, w, 3);
+    g.fillStyle = "#C99A2E"; for(let s = 4; s < w - 6; s += 14) g.fillRect(x + s, y + 6, 6, h - 10); };
+  for(let s = 0; s < 1600; s += 40){
+    if(Math.abs(s + 20 - 800) > 90){ blk(s + 1, 0, 38, 16); blk(s + 1, 1584, 38, 16); }
+  }
+  for(let s = 16; s < 1584; s += 40){ if(Math.abs(s + 20 - 800) > 90){ blk(0, s + 1, 16, 38); blk(1584, s + 1, 16, 38); } }
+  // шлагбаумы (поперёк выездов, на самой границе — дальше карты всё равно не уехать)
+  const gate = (x, y, vert) => { g.fillStyle = "#2A3138"; if(vert){ g.fillRect(x - 6, y - 84, 12, 12); g.fillRect(x - 6, y + 72, 12, 12); }
+    else { g.fillRect(x - 84, y - 6, 12, 12); g.fillRect(x + 72, y - 6, 12, 12); }
+    for(let s = -74; s < 74; s += 12){ g.fillStyle = (s/12 | 0) % 2 ? "#E8E4DA" : "#C0392B"; if(vert) g.fillRect(x - 2, y + s, 4, 12); else g.fillRect(x + s, y - 2, 12, 4); } };
+  gate(800, 6, false); gate(800, 1594, false); gate(6, 800, true); gate(1594, 800, true);
+}
+// платформа портала: кольцо с разметкой и два излучателя (свет — в оверлее)
+function twnPortalPad(g){
+  const [x, y] = [800, 1075];
+  g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(x, y + 6, 92, 40, 0, 0, Math.PI*2); g.fill();
+  g.fillStyle = "#1E252D"; g.beginPath(); g.ellipse(x, y, 88, 38, 0, 0, Math.PI*2); g.fill();
+  g.strokeStyle = "#3A434D"; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, 88, 38, 0, 0, Math.PI*2); g.stroke();
+  g.strokeStyle = "rgba(155,123,255,.35)"; g.lineWidth = 2; g.setLineDash([10, 8]); g.beginPath(); g.ellipse(x, y, 72, 30, 0, 0, Math.PI*2); g.stroke(); g.setLineDash([]);
+  for(const sx of [-1, 1]){ const px = x + sx*102;
+    g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(px - 9, y - 2, 22, 14);
+    g.fillStyle = "#2E3640"; g.fillRect(px - 10, y - 48, 20, 56); g.fillStyle = "#3E4752"; g.fillRect(px - 10, y - 48, 20, 5);
+    g.fillStyle = "#1B232C"; g.fillRect(px - 5, y - 40, 10, 34); g.fillStyle = "#C99A2E"; g.fillRect(px - 10, y + 2, 20, 4); }
+}
+function twnLoadZone(g, x, y, w, h){
+  g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip();
+  g.strokeStyle = "rgba(242,169,59,.22)"; g.lineWidth = 3;
+  for(let s = -h; s < w + h; s += 12){ g.beginPath(); g.moveTo(x + s, y + h); g.lineTo(x + s + h, y); g.stroke(); }
+  g.restore(); g.strokeStyle = "rgba(242,169,59,.45)"; g.lineWidth = 2; g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+}
+// модуль базы: плоская стальная крыша с вентиляцией, профнастил стены, ворота или дверь, светящиеся окна, номер
+function twnModule(g, x, y, w, h, i){
+  const r = seeded(9001 + i*31), rh = Math.round(h*0.42), wy = y + rh, wh = h - rh;
+  const roofC = ["#2C343D", "#30383F", "#2A3139"][i % 3], wallC = ["#252C33", "#262E35", "#232A30"][i % 3];
   g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(x + 10, y + 12, w, h);
-  g.fillStyle = "#262C34"; g.fillRect(x, y + 40, w, h - 40);
-  g.fillStyle = "#31384200"; 
-  if(kind === "trader"){                                                                   // рынок: полосатый навес и ящики
-    for(let i = 0; i < 8; i++){ g.fillStyle = i % 2 ? "#E8E2D4" : "#3F8A5A"; g.fillRect(x - 8 + i*(w + 16)/8, y + 22, (w + 16)/8 + 1, 34); }
-    g.fillStyle = "#1F5A3A"; for(let i = 0; i < 8; i++){ g.beginPath(); g.arc(x - 8 + (i + .5)*(w + 16)/8, y + 56, (w + 16)/16, 0, Math.PI); g.fill(); }
-    g.fillStyle = "#5A4230"; g.fillRect(x + 14, y + 92, w - 28, 22); g.fillStyle = "#6E5238"; g.fillRect(x + 14, y + 92, w - 28, 5);
-    for(let i = 0; i < 6; i++){ g.fillStyle = ["#E0694A", "#7BC98A", "#F2C14B", "#5FD4E8", "#B07CFF", "#E0694A"][i]; g.beginPath(); g.arc(x + 34 + i*30, y + 90, 7, 0, Math.PI*2); g.fill(); }
-    for(const [bx, by] of [[x - 30, y + 110], [x - 18, y + 132], [x + w + 6, y + 120]]){ g.fillStyle = "#6B5236"; g.fillRect(bx, by, 28, 24); g.strokeStyle = "rgba(0,0,0,.4)"; g.lineWidth = 2; g.strokeRect(bx + 3, by + 3, 22, 18); }
-  } else if(kind === "storage"){                                                           // склад: ворота ангара и контейнеры
-    g.fillStyle = "#3A4652"; g.fillRect(x - 6, y + 10, w + 12, 36); g.fillStyle = "#F2A93B"; g.fillRect(x - 6, y + 42, w + 12, 4);
-    g.fillStyle = "#1B232C"; g.fillRect(x + 40, y + 62, w - 80, h - 62);
-    g.fillStyle = "#2E3A46"; for(let yy = y + 66; yy < y + h; yy += 9) g.fillRect(x + 42, yy, w - 84, 5);
-    for(const [cx2, cy2, c] of [[x - 34, y + 70, "#7A3A2E"], [x - 34, y + 104, "#2E5A7A"], [x + w + 4, y + 86, "#7A6A2E"]]){ g.fillStyle = c; g.fillRect(cx2, cy2, 30, 30); g.fillStyle = "rgba(255,255,255,.12)"; for(let k = 3; k < 30; k += 6) g.fillRect(cx2 + k, cy2 + 2, 2, 26); }
-  } else {                                                                                  // кузница: каменная печь, наковальня, труба
-    g.fillStyle = "#3B3330"; g.fillRect(x - 6, y + 14, w + 12, 32); g.fillStyle = "#4C413C"; for(let xx = x - 6; xx < x + w + 6; xx += 18) g.fillRect(xx, y + 14, 16, 14);
-    g.fillStyle = "#2A2421"; g.fillRect(x + w - 50, y - 20, 30, 40);
-    g.fillStyle = "#4C413C"; g.fillRect(x + 20, y + 60, 80, 80); g.fillStyle = "#140C08"; g.fillRect(x + 34, y + 84, 52, 40);
-    g.fillStyle = "#56616D"; g.fillRect(x + 130, y + 112, 56, 12); g.fillRect(x + 146, y + 124, 24, 16); g.fillStyle = "#6E7A86"; g.fillRect(x + 126, y + 106, 64, 8);
+  // стена: профнастил
+  g.fillStyle = wallC; g.fillRect(x, wy, w, wh);
+  for(let xx = x; xx < x + w; xx += 6){ g.fillStyle = "rgba(255,255,255,.035)"; g.fillRect(xx, wy, 2, wh); g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(xx + 4, wy, 1, wh); }
+  g.fillStyle = "#1A1F25"; g.fillRect(x, y + h - 8, w, 8);                                       // цоколь
+  g.fillStyle = "#C99A2E"; for(let s = x + 2; s < x + w - 6; s += 14) g.fillRect(s, y + h - 6, 7, 4);
+  // ворота (широкие модули) или дверь с окнами
+  if(w >= 180){
+    const gw = Math.min(110, w*0.48), gx = x + (i % 2 ? w - gw - 16 : 16), gy = wy + 10, gh = wh - 18;
+    g.fillStyle = "#14191E"; g.fillRect(gx - 3, gy - 3, gw + 6, gh + 3);
+    g.fillStyle = "#2D353D"; g.fillRect(gx, gy, gw, gh);
+    for(let yy = gy + 3; yy < gy + gh; yy += 6){ g.fillStyle = "#38414A"; g.fillRect(gx, yy, gw, 3); }
+    g.fillStyle = "rgba(0,0,0,.25)"; g.fillRect(gx, gy + gh - 6, gw, 6);
+    // окна-полосы на свободной части стены
+    const wx0 = i % 2 ? x + 14 : gx + gw + 14, wx1 = i % 2 ? gx - 14 : x + w - 14;
+    for(let wx = wx0; wx + 26 <= wx1; wx += 34) twnWindow(g, wx, wy + 14, 26, 10, r());
+  } else {
+    const dx = x + w/2 - 12;
+    g.fillStyle = "#14191E"; g.fillRect(dx - 2, y + h - 40, 28, 32); g.fillStyle = "#39434D"; g.fillRect(dx, y + h - 38, 24, 30);
+    g.fillStyle = "#1B232C"; g.fillRect(dx + 4, y + h - 34, 16, 8); g.fillStyle = TWN_C.green; g.fillRect(dx + 19, y + h - 22, 3, 3);
+    for(const wx of [x + 12, x + w - 38]) twnWindow(g, wx, wy + 12, 26, 10, r());
+  }
+  // номер модуля по трафарету
+  const code = "ABCD"[(x > 800 ? 1 : 0) + (y > 800 ? 2 : 0)] + "-" + String(i + 1).padStart(2, "0");
+  g.font = "bold 11px Rubik, monospace"; g.textAlign = "left"; g.fillStyle = "rgba(242,169,59,.75)"; g.fillText(code, x + 6, wy + 11);
+  // крыша: листы со швами, кромка, вентиляция, трубы, антенна
+  g.fillStyle = roofC; g.fillRect(x - 6, y, w + 12, rh);
+  for(let xx = x - 6; xx < x + w + 6; xx += 18){ g.fillStyle = "rgba(255,255,255,.05)"; g.fillRect(xx, y, 1, rh); g.fillStyle = "rgba(0,0,0,.15)"; g.fillRect(xx + 9, y, 1, rh); }
+  g.fillStyle = "rgba(255,255,255,.07)"; g.fillRect(x - 6, y, w + 12, 2);
+  g.fillStyle = "#171C22"; g.fillRect(x - 6, wy - 4, w + 12, 5);
+  g.fillStyle = "#C99A2E"; g.fillRect(x - 6, wy - 4, w + 12, 1);
+  const vents = w >= 180 ? 2 : 1;
+  for(let v = 0; v < vents; v++){ const vx = x + 18 + v*(w - 70) + (r()*16 | 0), vy = y + 8 + (r()*Math.max(1, rh - 40) | 0);
+    g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(vx + 3, vy + 4, 34, 26);
+    g.fillStyle = "#3E4752"; g.fillRect(vx, vy, 34, 26); g.fillStyle = "#4C5661"; g.fillRect(vx, vy, 34, 3);
+    g.fillStyle = "#1A2027"; g.beginPath(); g.arc(vx + 17, vy + 14, 9, 0, Math.PI*2); g.fill();
+    g.strokeStyle = "#56616D"; g.lineWidth = 2; g.beginPath(); for(let b = 0; b < 3; b++){ const a = b*Math.PI*2/3 + i; g.moveTo(vx + 17, vy + 14); g.lineTo(vx + 17 + Math.cos(a)*8, vy + 14 + Math.sin(a)*8); } g.stroke(); }
+  for(let q = 0; q < 2; q++){ const px = x + w - 30 - q*16 - (r()*20 | 0), py = y + rh - 18;                   // вытяжные трубы
+    g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.arc(px + 2, py + 2, 5, 0, Math.PI*2); g.fill();
+    g.fillStyle = "#56616D"; g.beginPath(); g.arc(px, py, 5, 0, Math.PI*2); g.fill(); g.fillStyle = "#14191E"; g.beginPath(); g.arc(px, py, 3, 0, Math.PI*2); g.fill(); }
+  if(i % 3 !== 1){ const ax = x + (i % 2 ? w - 18 : 18);                                                     // мачта с огнём (огонь — в оверлее)
+    g.strokeStyle = "#56616D"; g.lineWidth = 2; g.beginPath(); g.moveTo(ax, y + 22); g.lineTo(ax, y + 6); g.stroke();
+    g.fillStyle = "#2E3640"; g.fillRect(ax - 4, y + 20, 8, 5); }
+  if(i % 4 === 0){ const dx = x + w/2 + 10, dy = y + 18;                                                        // тарелка связи
+    g.fillStyle = "rgba(0,0,0,.3)"; g.beginPath(); g.ellipse(dx + 3, dy + 4, 13, 8, 0, 0, Math.PI*2); g.fill();
+    g.fillStyle = "#6E7A86"; g.beginPath(); g.ellipse(dx, dy, 13, 8, -.4, 0, Math.PI*2); g.fill();
+    g.fillStyle = "#3E4752"; g.beginPath(); g.ellipse(dx + 1, dy + 1, 9, 5, -.4, 0, Math.PI*2); g.fill(); g.fillStyle = "#9AA6B2"; g.fillRect(dx - 1, dy - 1, 3, 3); }
+}
+function twnWindow(g, x, y, w, h, v){
+  g.fillStyle = "#11161B"; g.fillRect(x - 2, y - 2, w + 4, h + 4);
+  if(v < .72){ const warm = v < .3; g.fillStyle = warm ? "#E8B65A" : "#9CD6EE"; g.fillRect(x, y, w, h);
+    g.fillStyle = warm ? "#F6D79A" : "#D2F1FF"; g.fillRect(x, y, w, 2); g.fillStyle = "rgba(0,0,0,.25)"; for(let s = x + 8; s < x + w; s += 9) g.fillRect(s, y, 1, h); }
+  else { g.fillStyle = "#1B232C"; g.fillRect(x, y, w, h); }
+}
+// грузы и техника на месте прежних деревьев: бочки, штабель ящиков, куча лома, генератор
+function twnProp(g, x, y, i){
+  const kind = i % 4, r = seeded(777 + i*13);
+  g.fillStyle = "rgba(0,0,0,.4)"; g.beginPath(); g.ellipse(x + 6, y + 10, 28, 11, 0, 0, Math.PI*2); g.fill();
+  if(kind === 0){                                                                            // три бочки
+    const cols = [["#7A3A2E", "#9A4A3A"], ["#3E5A3A", "#4E704A"], ["#2E4A6A", "#3E5E84"]];
+    for(const [dx, dy, ci] of [[-12, -2, 0], [10, -4, 1], [-1, 8, 2]]){ const [c1, c2] = cols[(ci + i) % 3], bx = x + dx, by = y + dy;
+      g.fillStyle = c1; g.fillRect(bx - 9, by - 14, 18, 16); g.fillStyle = "rgba(255,255,255,.12)"; g.fillRect(bx - 6, by - 14, 3, 16);
+      g.fillStyle = "#C99A2E"; g.fillRect(bx - 9, by - 8, 18, 3);
+      g.fillStyle = c2; g.beginPath(); g.ellipse(bx, by - 14, 9, 4, 0, 0, Math.PI*2); g.fill();
+      g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.ellipse(bx + 3, by - 14, 2, 1.2, 0, 0, Math.PI*2); g.fill(); }
+  } else if(kind === 1){                                                                     // штабель ящиков
+    const box = (bx, by, s, c) => { g.fillStyle = c; g.fillRect(bx, by, s, s*0.8); g.fillStyle = shade(c, 1.25); g.fillRect(bx, by - s*0.35, s, s*0.35);
+      g.strokeStyle = "rgba(0,0,0,.35)"; g.lineWidth = 2; g.strokeRect(bx + 2, by + 2, s - 4, s*0.8 - 4);
+      g.beginPath(); g.moveTo(bx + 2, by + 2); g.lineTo(bx + s - 2, by + s*0.8 - 2); g.moveTo(bx + s - 2, by + 2); g.lineTo(bx + 2, by + s*0.8 - 2); g.stroke(); };
+    box(x - 24, y - 12, 24, "#5A4A34"); box(x + 2, y - 10, 22, "#4A5560"); box(x - 13, y - 34, 22, "#5A4A34");
+  } else if(kind === 2){                                                                     // куча лома: листы, балка, шестерня
+    for(let q = 0; q < 9; q++){ const a = r()*Math.PI*2, d = r()*16, px = x + Math.cos(a)*d, py = y - 6 + Math.sin(a)*d*0.6;
+      g.fillStyle = ["#4B5561", "#5A646F", "#6B4A3A", "#3E4752"][q % 4];
+      g.beginPath(); g.moveTo(px - 10, py + 4); g.lineTo(px - 4 + r()*4, py - 8 - r()*6); g.lineTo(px + 10, py - 4 + r()*4); g.lineTo(px + 6, py + 6); g.closePath(); g.fill(); }
+    g.strokeStyle = "#7A848F"; g.lineWidth = 4; g.beginPath(); g.moveTo(x - 20, y - 2); g.lineTo(x + 14, y - 22); g.stroke();
+    g.fillStyle = "#56616D"; g.beginPath(); g.arc(x + 12, y - 4, 9, 0, Math.PI*2); g.fill(); g.fillStyle = "#2E3640"; g.beginPath(); g.arc(x + 12, y - 4, 4, 0, Math.PI*2); g.fill();
+    g.fillStyle = "#56616D"; for(let q = 0; q < 8; q++){ const a = q*Math.PI/4; g.fillRect(x + 12 + Math.cos(a)*10 - 2, y - 4 + Math.sin(a)*10 - 2, 4, 4); }
+  } else {                                                                                   // генератор
+    g.fillStyle = "#3A4350"; g.fillRect(x - 22, y - 16, 44, 24); g.fillStyle = "#4A5563"; g.fillRect(x - 22, y - 26, 44, 10);
+    g.fillStyle = "#1B232C"; for(let q = 0; q < 6; q++) g.fillRect(x - 18 + q*6, y - 12, 3, 14);
+    g.fillStyle = "#C99A2E"; g.fillRect(x - 22, y + 4, 44, 3);
+    g.fillStyle = "#2A3139"; g.fillRect(x + 12, y - 34, 6, 10);
+    g.strokeStyle = "#1A1F25"; g.lineWidth = 3; g.beginPath(); g.moveTo(x - 22, y); g.quadraticCurveTo(x - 36, y + 6, x - 40, y - 4); g.stroke();
   }
 }
-// ---- живые детали: светлячки, огонь, пар, мигание окон, свет фонарей ----
-function twnInitFlies(){ if(TOWN.flies.length) return; const r = seeded(42);
-  for(let i = 0; i < 70; i++){ let x, y; do { x = 60 + r()*1480; y = 60 + r()*1480; } while(twnStreet(x, y) || twnPlaza(x, y));
-    TOWN.flies.push({x, y, p:r()*10, s:.5 + r()}); } }
+// здания лавок: склад (север), снабжение (запад), мастерская (восток)
+function twnShop(g, kind){
+  const [x, y, w, h] = TWN_SHOPS[kind];
+  g.fillStyle = "rgba(0,0,0,.5)"; g.fillRect(x + 12, y + 14, w, h);
+  if(kind === "storage"){
+    // ангар с арочной крышей и большими воротами
+    const ry = y, rh = 70, fy = y + rh, fh = h - rh;
+    g.fillStyle = "#29313A"; g.fillRect(x, fy, w, fh);
+    for(let xx = x; xx < x + w; xx += 6){ g.fillStyle = "rgba(255,255,255,.03)"; g.fillRect(xx, fy, 2, fh); }
+    const gw = w - 70, gx = x + 35, gy = fy + 12, gh = fh - 12;
+    g.fillStyle = "#14191E"; g.fillRect(gx - 6, gy - 6, gw + 12, gh + 6);
+    for(let s = -6; s < gh; s += 12){ g.fillStyle = (s/12 | 0) % 2 ? "#C99A2E" : "#1A1A14"; g.fillRect(gx - 6, gy + s, 6, 6); g.fillRect(gx + gw, gy + s, 6, 6); }
+    g.fillStyle = "#323B44"; g.fillRect(gx, gy, gw, gh);
+    for(let yy = gy + 2; yy < gy + gh; yy += 7){ g.fillStyle = "#3D4751"; g.fillRect(gx, yy, gw, 4); g.fillStyle = "rgba(0,0,0,.2)"; g.fillRect(gx, yy + 4, gw, 1); }
+    g.fillStyle = "#1B232C"; g.fillRect(gx + gw/2 - 22, gy + gh - 14, 44, 6);
+    // табличка над воротами: ящик голубым
+    g.fillStyle = "#11161B"; g.fillRect(x + w/2 - 26, fy - 2, 52, 14); g.fillStyle = TWN_C.cyan;
+    g.fillRect(x + w/2 - 6, fy + 1, 12, 8); g.fillStyle = "#11161B"; g.fillRect(x + w/2 - 5, fy + 4, 10, 1); g.fillRect(x + w/2 - 1, fy + 1, 2, 3);
+    g.fillStyle = "rgba(95,212,232,.6)"; g.fillRect(x + w/2 - 22, fy + 4, 10, 2); g.fillRect(x + w/2 + 12, fy + 4, 10, 2);
+    // арочная крыша: рёбра и блик посередине
+    const gr = g.createLinearGradient(x - 8, 0, x + w + 8, 0);
+    gr.addColorStop(0, "#1E252C"); gr.addColorStop(.5, "#46505B"); gr.addColorStop(1, "#1E252C");
+    g.fillStyle = gr; g.beginPath(); g.moveTo(x - 8, fy); g.lineTo(x - 8, ry + 14); g.quadraticCurveTo(x + w/2, ry - 18, x + w + 8, ry + 14); g.lineTo(x + w + 8, fy); g.closePath(); g.fill();
+    g.strokeStyle = "rgba(0,0,0,.28)"; g.lineWidth = 2;
+    for(let xx = x + 6; xx < x + w; xx += 16){ const t0 = (xx - x)/w, top = ry + 14 - Math.sin(t0*Math.PI)*24; g.beginPath(); g.moveTo(xx, top); g.lineTo(xx, fy - 2); g.stroke(); }
+    g.fillStyle = "#14191E"; g.fillRect(x - 8, fy - 3, w + 16, 4); g.fillStyle = "#C99A2E"; g.fillRect(x - 8, fy - 3, w + 16, 1);
+    g.fillStyle = "rgba(155,220,240,.16)"; g.fillRect(x + w/2 - 30, ry + 14, 60, 30);                     // световой люк
+    g.strokeStyle = "rgba(0,0,0,.4)"; g.lineWidth = 2; g.strokeRect(x + w/2 - 30, ry + 14, 60, 30); g.beginPath(); g.moveTo(x + w/2, ry + 14); g.lineTo(x + w/2, ry + 44); g.stroke();
+    // контейнеры сбоку и палета с ящиками
+    for(const [cx2, cy2, c] of [[x - 40, y + 66, "#7A3A2E"], [x - 40, y + 102, "#2E5A7A"], [x + w + 8, y + 84, "#7A6A2E"]]){
+      g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(cx2 + 4, cy2 + 5, 32, 34);
+      g.fillStyle = c; g.fillRect(cx2, cy2, 32, 32); g.fillStyle = shade(c, 1.3); g.fillRect(cx2, cy2, 32, 4);
+      g.fillStyle = "rgba(0,0,0,.2)"; for(let s = 3; s < 32; s += 5) g.fillRect(cx2 + s, cy2 + 5, 2, 26);
+      g.fillStyle = "rgba(255,255,255,.5)"; g.fillRect(cx2 + 4, cy2 + 8, 8, 2); }
+  } else if(kind === "trader"){
+    // пункт снабжения: два контейнера, откинутый щит-навес над прилавком, полки с ремкомплектами
+    const rh = 58, fy = y + rh, fh = h - rh;
+    g.fillStyle = "#2B3A30"; g.fillRect(x, fy, w, fh);
+    for(let xx = x; xx < x + w; xx += 6){ g.fillStyle = "rgba(255,255,255,.035)"; g.fillRect(xx, fy, 2, fh); g.fillStyle = "rgba(0,0,0,.15)"; g.fillRect(xx + 4, fy, 1, fh); }
+    const cx2 = x + 20, cw = w - 40, cy2 = fy + 16, ch = 46;
+    g.fillStyle = "#0F1418"; g.fillRect(cx2, cy2, cw, ch);                                               // проём прилавка
+    for(const sy of [cy2 + 12, cy2 + 30]){ g.fillStyle = "#3A434D"; g.fillRect(cx2 + 4, sy + 10, cw - 8, 3);
+      for(let bx = cx2 + 8; bx + 14 < cx2 + cw - 4; bx += 18){ const big = ((bx - cx2)/18 | 0) % 3 === 0;
+        g.fillStyle = big ? "#6B7480" : "#C9CDD2"; g.fillRect(bx, sy + (big ? -4 : 0), 14, big ? 14 : 10);
+        g.fillStyle = big ? TWN_C.red : TWN_C.green; g.fillRect(bx + 5, sy + (big ? -1 : 2), 4, 6); g.fillRect(bx + 3, sy + (big ? 1 : 4), 8, 2); } }
+    g.fillStyle = "#4A3A2A"; g.fillRect(cx2 - 6, cy2 + ch, cw + 12, 10); g.fillStyle = "#5E4A36"; g.fillRect(cx2 - 6, cy2 + ch, cw + 12, 3);   // прилавок
+    g.fillStyle = "#3E5A43"; g.beginPath(); g.moveTo(cx2 - 12, cy2 - 2); g.lineTo(cx2 + cw + 12, cy2 - 2); g.lineTo(cx2 + cw + 4, cy2 - 16); g.lineTo(cx2 - 4, cy2 - 16); g.closePath(); g.fill();   // щит-навес
+    g.fillStyle = "#C99A2E"; g.fillRect(cx2 - 12, cy2 - 3, cw + 24, 3);
+    g.fillStyle = "#11161B"; g.fillRect(x + w - 54, fy + 70, 40, 18); g.fillStyle = "rgba(123,201,138,.85)";      // экран с ремкомплектом
+    g.fillRect(x + w - 39, fy + 73, 10, 12); g.fillStyle = "#11161B"; g.fillRect(x + w - 35, fy + 75, 2, 8); g.fillRect(x + w - 38, fy + 78, 8, 2);
+    // крыша: два контейнера рёбрами
+    for(const [rx, rw, c] of [[x - 6, w/2 + 4, "#3C5240"], [x + w/2 - 2, w/2 + 8, "#3A4550"]]){
+      g.fillStyle = c; g.fillRect(rx, y, rw, rh);
+      for(let s = rx + 3; s < rx + rw; s += 7){ g.fillStyle = "rgba(255,255,255,.06)"; g.fillRect(s, y, 2, rh); g.fillStyle = "rgba(0,0,0,.18)"; g.fillRect(s + 4, y, 1, rh); }
+      g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(rx, y + rh - 4, rw, 4); g.fillStyle = shade(c, 1.35); g.fillRect(rx, y, rw, 2); }
+    g.fillStyle = "#C99A2E"; g.fillRect(x - 6, fy - 1, w + 12, 2);
+    // ящики и бочка у входа
+    for(const [bx, by, s] of [[x - 34, y + 104, 26], [x - 22, y + 128, 22], [x + w + 6, y + 118, 24]]){
+      g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(bx + 3, by + 4, s, s);
+      g.fillStyle = "#4A5560"; g.fillRect(bx, by, s, s); g.fillStyle = "#5A6672"; g.fillRect(bx, by, s, 4);
+      g.fillStyle = TWN_C.green; g.fillRect(bx + s/2 - 2, by + 7, 4, s - 12); g.fillRect(bx + 5, by + s/2, s - 10, 3); }
+  } else {
+    // мастерская: открытый цех — горн, гидропресс, наковальня, таль с рукой меха; на крыше труба и окно-фонарь
+    const rh = 52, fy = y + rh, fh = h - rh;
+    g.fillStyle = "#2E2A28"; g.fillRect(x, fy, w, fh);
+    for(let xx = x; xx < x + w; xx += 6){ g.fillStyle = "rgba(255,255,255,.03)"; g.fillRect(xx, fy, 2, fh); }
+    g.fillStyle = "#120E0C"; g.fillRect(x + 12, fy + 10, w - 24, fh - 10);                                  // открытый проём цеха
+    for(let s = 0; s < fh - 10; s += 12){ g.fillStyle = (s/12 | 0) % 2 ? "#C99A2E" : "#1A1A14"; g.fillRect(x + 6, fy + 10 + s, 6, 6); g.fillRect(x + w - 12, fy + 10 + s, 6, 6); }
+    // горн (огонь — в объектах)
+    g.fillStyle = "#4C413C"; g.fillRect(x + 22, y + 62, 80, 76); g.fillStyle = "#5C504A"; g.fillRect(x + 22, y + 62, 80, 6);
+    g.fillStyle = "#140C08"; g.fillRect(x + 34, y + 84, 52, 40);
+    g.fillStyle = "#3A302C"; for(let s = 0; s < 4; s++) g.fillRect(x + 26 + s*20, y + 70, 16, 8);
+    // гидропресс
+    g.fillStyle = "#3E4752"; g.fillRect(x + 118, y + 64, 8, 52); g.fillRect(x + 172, y + 64, 8, 52); g.fillRect(x + 114, y + 60, 70, 12);
+    g.fillStyle = "#56616D"; g.fillRect(x + 138, y + 72, 22, 18); g.fillStyle = "#C99A2E"; g.fillRect(x + 114, y + 60, 70, 3);
+    // наковальня
+    g.fillStyle = "#56616D"; g.fillRect(x + 130, y + 112, 56, 12); g.fillRect(x + 146, y + 124, 24, 16); g.fillStyle = "#6E7A86"; g.fillRect(x + 126, y + 106, 64, 8);
+    // таль с рукой меха и стойка инструментов
+    g.strokeStyle = "#6E7A86"; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 204, y + 56); g.lineTo(x + 204, y + 92); g.stroke();
+    g.fillStyle = "#56616D"; g.fillRect(x + 196, y + 92, 16, 22); g.fillStyle = "#3E4752"; g.fillRect(x + 198, y + 114, 5, 10); g.fillRect(x + 206, y + 114, 5, 10);
+    // крыша: металл с окном-фонарём и трубой
+    g.fillStyle = "#3A3330"; g.fillRect(x - 6, y, w + 12, rh);
+    for(let xx = x - 6; xx < x + w + 6; xx += 18){ g.fillStyle = "rgba(255,255,255,.05)"; g.fillRect(xx, y, 1, rh); }
+    g.fillStyle = "rgba(255,170,90,.16)"; g.fillRect(x + 40, y + 12, 90, 22); g.strokeStyle = "rgba(0,0,0,.45)"; g.lineWidth = 2; g.strokeRect(x + 40, y + 12, 90, 22);
+    for(let s = x + 58; s < x + 130; s += 18){ g.beginPath(); g.moveTo(s, y + 12); g.lineTo(s, y + 34); g.stroke(); }
+    g.fillStyle = "#14191E"; g.fillRect(x - 6, fy - 3, w + 12, 4); g.fillStyle = "#C99A2E"; g.fillRect(x - 6, fy - 3, w + 12, 1);
+    g.fillStyle = "rgba(0,0,0,.4)"; g.fillRect(x + w - 46, y - 16, 32, 40); g.fillStyle = "#2A2421"; g.fillRect(x + w - 50, y - 20, 30, 40);
+    g.fillStyle = "#3A322E"; g.fillRect(x + w - 52, y - 22, 34, 6); g.fillStyle = "#0B0908"; g.fillRect(x + w - 46, y - 20, 22, 4);
+    // ящик с деталями у входа
+    g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(x - 30, y + 116, 26, 22); g.fillStyle = "#4A5560"; g.fillRect(x - 32, y + 112, 26, 22);
+    g.fillStyle = "#6E7A86"; for(let q = 0; q < 3; q++){ g.beginPath(); g.arc(x - 26 + q*7, y + 112, 3, 0, Math.PI*2); g.fill(); }
+  }
+}
+// ---- живые детали поверх статичного слоя ----
 function drawLobby(cx, cy, t){
-  ctx.fillStyle = "#0A1210"; ctx.fillRect(cx, cy, vw, vh);
-  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = "#0B0F13"; ctx.fillRect(cx, cy, vw, vh);
+  ctx.imageSmoothingEnabled = true;
   for(let iy = Math.max(0, Math.floor(cy/400)); iy <= Math.min(3, Math.floor((cy + vh)/400)); iy++)
-    for(let ix = Math.max(0, Math.floor(cx/400)); ix <= Math.min(3, Math.floor((cx + vw)/400)); ix++) ctx.drawImage(twnChunk(ix, iy), ix*400, iy*400);
+    for(let ix = Math.max(0, Math.floor(cx/400)); ix <= Math.min(3, Math.floor((cx + vw)/400)); ix++) ctx.drawImage(twnChunk(ix, iy), ix*400, iy*400, 400, 400);
+  ctx.imageSmoothingEnabled = false;
   drawLobbyObjects(t);
 }
 function drawLobbyObjects(t){
-  // реактор-памятник в центре площади
-  const pulse = (Math.sin(t*2) + 1)/2;
-  ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.beginPath(); ctx.ellipse(806, 816, 70, 26, 0, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle = "#2A323C"; rr(740, 770, 120, 50, 10); ctx.fill(); ctx.fillStyle = "#B9862E"; ctx.fillRect(740, 790, 120, 4);
-  ctx.fillStyle = "#1B232C"; rr(770, 700, 60, 84, 8); ctx.fill();
-  ctx.save(); ctx.globalCompositeOperation = "lighter";
-  const gr = ctx.createRadialGradient(800, 730, 4, 800, 730, 90); gr.addColorStop(0, `rgba(95,212,232,${.45 + pulse*.25})`); gr.addColorStop(1, "rgba(95,212,232,0)");
-  ctx.fillStyle = gr; circle(800, 730, 90); ctx.fill();
-  ctx.strokeStyle = "rgba(95,212,232,.8)"; ctx.lineWidth = 2;
-  for(let i = 0; i < 3; i++){ ctx.beginPath(); ctx.ellipse(800, 730, 26, 9, t*.9 + i*Math.PI/3, 0, Math.PI*2); ctx.stroke(); }
-  ctx.fillStyle = "#E8FCFF"; circle(800, 730, 6 + pulse*2); ctx.fill();
+  // энергоядро колонии: восьмигранный постамент, колонна-капсула с плазмой, кольца удержания, трубы охлаждения
+  const pulse = (Math.sin(t*2) + 1)/2, X = 800, Y = 780;
+  ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.beginPath(); ctx.ellipse(X + 6, Y + 40, 78, 26, 0, 0, Math.PI*2); ctx.fill();
+  for(const [dx, dy] of [[-58, 10], [58, 10], [-34, 32], [34, 32]]){                                      // баки охлаждения
+    ctx.strokeStyle = "#3E4752"; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(X + dx, Y + dy - 6); ctx.lineTo(X + dx*0.35, Y + 4); ctx.stroke();
+    ctx.fillStyle = "#2E3640"; rr(X + dx - 9, Y + dy - 16, 18, 22, 4); ctx.fill(); ctx.fillStyle = "#4A5563"; rr(X + dx - 9, Y + dy - 16, 18, 5, 2); ctx.fill();
+    ctx.fillStyle = `rgba(95,212,232,${.5 + pulse*.3})`; ctx.fillRect(X + dx - 2, Y + dy - 8, 4, 8); }
+  ctx.fillStyle = "#232B33"; ctx.beginPath();
+  for(let k = 0; k < 8; k++){ const a = k*Math.PI/4 + Math.PI/8; ctx.lineTo(X + Math.cos(a)*56, Y + 18 + Math.sin(a)*22); } ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#2E3740"; ctx.beginPath();
+  for(let k = 0; k < 8; k++){ const a = k*Math.PI/4 + Math.PI/8; ctx.lineTo(X + Math.cos(a)*48, Y + 10 + Math.sin(a)*18); } ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#C99A2E"; ctx.fillRect(X - 46, Y + 12, 92, 3);
+  ctx.fillStyle = "#1B232C"; rr(X - 24, Y - 70, 48, 84, 6); ctx.fill();                                    // корпус колонны
+  ctx.fillStyle = "#3E4752"; rr(X - 28, Y - 78, 56, 12, 4); ctx.fill(); rr(X - 28, Y + 2, 56, 12, 4); ctx.fill();
+  const gl = ctx.createLinearGradient(X - 16, 0, X + 16, 0);                                                // капсула с плазмой
+  gl.addColorStop(0, "rgba(40,120,140,.9)"); gl.addColorStop(.5, `rgba(190,250,255,${.85 + pulse*.15})`); gl.addColorStop(1, "rgba(40,120,140,.9)");
+  ctx.fillStyle = gl; rr(X - 15, Y - 66, 30, 68, 8); ctx.fill();
+  ctx.save(); ctx.beginPath(); rr(X - 15, Y - 66, 30, 68, 8); ctx.clip();
+  ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 1.5;
+  for(let q = 0; q < 3; q++){ ctx.beginPath(); for(let s = 0; s <= 10; s++){ const yy = Y - 66 + s*6.8; ctx.lineTo(X + Math.sin(t*5 + s*1.3 + q*2)*8, yy); } ctx.stroke(); }
   ctx.restore();
-  // фонари (столб; свет — в оверлее)
-  for(const [x, y] of TWN_LAMPS){ ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(x - 2, y + 2, 8, 6); ctx.fillStyle = "#2E3640"; ctx.fillRect(x - 2, y - 30, 4, 32);
-    ctx.fillStyle = "#3E4752"; ctx.fillRect(x - 6, y - 36, 12, 7); ctx.fillStyle = "#FFD27A"; ctx.fillRect(x - 4, y - 34, 8, 4); }
-  // кузнечный горн
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(X - 11, Y - 62, 3, 58);
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  const gr = ctx.createRadialGradient(X, Y - 30, 4, X, Y - 30, 120); gr.addColorStop(0, `rgba(95,212,232,${.32 + pulse*.18})`); gr.addColorStop(1, "rgba(95,212,232,0)");
+  ctx.fillStyle = gr; circle(X, Y - 30, 120); ctx.fill();
+  ctx.strokeStyle = `rgba(120,230,250,${.55 + pulse*.25})`; ctx.lineWidth = 2;                             // кольца удержания
+  for(let i = 0; i < 2; i++){ const yy = Y - 46 + i*30 + Math.sin(t*1.5 + i)*3; ctx.beginPath(); ctx.ellipse(X, yy, 30, 8, 0, 0, Math.PI*2); ctx.stroke(); }
+  ctx.restore();
+  // прожекторы на столбиках (свет — в оверлее)
+  for(const [x, y] of TWN_LAMPS){ ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(x - 2, y + 2, 9, 6);
+    ctx.fillStyle = "#2A323B"; ctx.fillRect(x - 3, y - 30, 6, 32); ctx.fillStyle = "#C99A2E"; ctx.fillRect(x - 3, y - 6, 6, 3);
+    ctx.fillStyle = "#3E4752"; rr(x - 8, y - 38, 16, 9, 2); ctx.fill(); ctx.fillStyle = "#E6F3FF"; ctx.fillRect(x - 6, y - 31, 12, 2); }
+  // огонь горна и пар из трубы мастерской
   const [fx, fy] = [TWN_SHOPS.craft[0] + 60, TWN_SHOPS.craft[1] + 104];
   for(let i = 0; i < 6; i++){ const h = 10 + Math.sin(t*9 + i*1.7)*6 + i%2*4; ctx.fillStyle = i % 2 ? "#F2A93B" : "#E0463A"; ctx.fillRect(fx - 22 + i*8, fy + 18 - h, 7, h); }
   if(Math.random() < .2) TOWN.sparks.push({x:fx + Math.random()*30 - 15, y:fy, vx:Math.random()*40 - 20, vy:-60 - Math.random()*60, life:.8});
   if(Math.random() < .12) steam.push({x:TWN_SHOPS.craft[0] + TWN_SHOPS.craft[2] - 35, y:TWN_SHOPS.craft[1] - 22, vx:Math.random()*10 - 5, r:5, life:2.2, max:2.2});
+  // излучатели портала
+  for(const sx of [-1, 1]){ const px = 800 + sx*102, py = 1075; ctx.fillStyle = `rgba(155,123,255,${.55 + Math.sin(t*3 + sx)*.25})`; ctx.fillRect(px - 3, py - 38, 6, 30); }
 }
 function drawLobbyOverlay(t, dt){
   for(const s of steam){ s.y -= 22*dt; s.x += s.vx*dt; s.r += 8*dt; s.life -= dt; }
@@ -13052,61 +13557,119 @@ function drawLobbyOverlay(t, dt){
   TOWN.sparks = TOWN.sparks.filter(s => s.life > 0);
   ctx.save(); ctx.globalCompositeOperation = "lighter";
   for(const s of TOWN.sparks){ ctx.fillStyle = `rgba(255,190,90,${s.life})`; ctx.fillRect(s.x, s.y, 2, 2); }
-  // тёплые пятна фонарей (с лёгким мерцанием)
   const x0 = camX - 140, x1 = camX + vw + 140, y0 = camY - 140, y1 = camY + vh + 140;
+  // холодный свет прожекторов
   for(const [x, y] of TWN_LAMPS){ if(x < x0 || x > x1 || y < y0 || y > y1) continue;
-    const f = .85 + Math.sin(t*7 + x)*.05 + (Math.random() < .01 ? -.3 : 0);
-    const g = ctx.createRadialGradient(x, y - 30, 0, x, y - 30, 110); g.addColorStop(0, `rgba(255,200,110,${.22*f})`); g.addColorStop(1, "rgba(255,200,110,0)");
-    ctx.fillStyle = g; ctx.fillRect(x - 110, y - 140, 220, 220); }
-  // свет от горна
+    const g = ctx.createRadialGradient(x, y - 20, 0, x, y - 20, 105); g.addColorStop(0, "rgba(200,225,255,.17)"); g.addColorStop(1, "rgba(200,225,255,0)");
+    ctx.fillStyle = g; ctx.fillRect(x - 105, y - 125, 210, 210); }
+  // свет из окон-фонарей и от горна
   const [fx, fy] = [TWN_SHOPS.craft[0] + 60, TWN_SHOPS.craft[1] + 104];
-  const gf = ctx.createRadialGradient(fx, fy, 0, fx, fy, 130); gf.addColorStop(0, `rgba(255,120,50,${.28 + Math.sin(t*10)*.05})`); gf.addColorStop(1, "rgba(255,120,50,0)");
+  const gf = ctx.createRadialGradient(fx, fy, 0, fx, fy, 130); gf.addColorStop(0, `rgba(255,120,50,${.26 + Math.sin(t*10)*.05})`); gf.addColorStop(1, "rgba(255,120,50,0)");
   ctx.fillStyle = gf; ctx.fillRect(fx - 130, fy - 130, 260, 260);
-  // энергосветлячки над травой
-  twnInitFlies();
-  for(const f of TOWN.flies){ const x = f.x + Math.sin(t*.7*f.s + f.p)*14, y = f.y + Math.cos(t*.5*f.s + f.p*2)*10;
-    if(x < x0 || x > x1 || y < y0 || y > y1) continue;
-    const a = .45 + Math.sin(t*3*f.s + f.p)*.4; ctx.fillStyle = `rgba(150,255,120,${a*.25})`; circle(x, y, 6); ctx.fill(); ctx.fillStyle = `rgba(200,255,170,${a})`; ctx.fillRect(x - 1, y - 1, 3, 3); }
+  // сигнальные огни на мачтах и вращающиеся маячки над воротами склада
+  twnInitBeacons();
+  for(const b of TOWN.beacons){ if(b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue;
+    if(b.rot){ const a = t*3 + b.ph, k = (Math.cos(a) + 1)/2;
+      ctx.fillStyle = `rgba(242,169,59,${.25 + k*.6})`; circle(b.x, b.y, 4); ctx.fill();
+      const g2 = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 46); g2.addColorStop(0, `rgba(242,169,59,${.12 + k*.2})`); g2.addColorStop(1, "rgba(242,169,59,0)");
+      ctx.fillStyle = g2; circle(b.x, b.y, 46); ctx.fill(); continue; }
+    const on = ((t + b.ph) % 2.4) < 0.25; if(!on) continue;
+    ctx.fillStyle = b.c; circle(b.x, b.y, 2.5); ctx.fill();
+    const g3 = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 18); g3.addColorStop(0, b.c + "88"); g3.addColorStop(1, b.c + "00"); ctx.fillStyle = g3; circle(b.x, b.y, 18); ctx.fill(); }
+  // мягкий свет излучателей портала
+  for(const sx of [-1, 1]){ const px = 800 + sx*102, py = 1052; if(px < x0 || px > x1 || py < y0 || py > y1) continue;
+    const g4 = ctx.createRadialGradient(px, py, 0, px, py, 60); g4.addColorStop(0, "rgba(155,123,255,.18)"); g4.addColorStop(1, "rgba(155,123,255,0)"); ctx.fillStyle = g4; circle(px, py, 60); ctx.fill(); }
   ctx.restore();
 }
-// ---- жители-роботы: торговец, кладовщик, кузнец (с анимацией) ----
-function drawTownBot(x, y, t, role){
-  const C = {trader:["#5F8A6A", "#3F6A4A", "#FFD27A"], storage:["#5F7A9A", "#3F5A7A", "#5FD4E8"], craft:["#8A6A5A", "#6A4A3A", "#F2A93B"]}[role];
-  const bob = Math.sin(t*2.2)*1.5, blink = (t % 3.2) < .12;
-  ctx.save(); ctx.translate(x, y); ctx.scale(NPC_K, NPC_K);
-  ctx.fillStyle = "rgba(0,0,0,.4)"; ctx.beginPath(); ctx.ellipse(0, 22, 18, 6, 0, 0, Math.PI*2); ctx.fill();
-  ctx.fillStyle = "#2A3038"; ctx.fillRect(-9, 6, 6, 16); ctx.fillRect(3, 6, 6, 16);                        // ноги
-  ctx.fillStyle = "#1B232C"; ctx.fillRect(-11, 20, 9, 4); ctx.fillRect(2, 20, 9, 4);
-  ctx.translate(0, bob);
-  ctx.fillStyle = C[1]; rr(-13, -12, 26, 22, 4); ctx.fill(); ctx.fillStyle = C[0]; rr(-11, -10, 22, 18, 3); ctx.fill();   // корпус
-  ctx.fillStyle = "#1B232C"; ctx.fillRect(-6, -4, 12, 6); ctx.fillStyle = C[2]; ctx.globalAlpha = .6 + Math.sin(t*4)*.3; ctx.fillRect(-4, -2, 3, 2); ctx.fillRect(1, -2, 3, 2); ctx.globalAlpha = 1;
-  ctx.fillStyle = C[1]; rr(-10, -30, 20, 17, 5); ctx.fill(); ctx.fillStyle = "#11171D"; rr(-7, -26, 14, 7, 2); ctx.fill();       // голова
-  if(!blink){ ctx.fillStyle = C[2]; ctx.fillRect(-5, -24, 3, 3); ctx.fillRect(2, -24, 3, 3); }
-  ctx.strokeStyle = "#56616D"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0, -30); ctx.lineTo(Math.sin(t*1.7)*3, -38); ctx.stroke();  // антенна
-  ctx.fillStyle = C[2]; circle(Math.sin(t*1.7)*3, -39, 2); ctx.fill();
-  // руки по роли
-  if(role === "craft"){                                                     // кузнец бьёт молотом по наковальне
-    const ph = (t*1.6) % 1, a = ph < .7 ? -1.6 + ph/.7*1.2 : -.4 - (ph - .7)/.3*1.6;
-    ctx.save(); ctx.translate(12, -6); ctx.rotate(a + 1.6); ctx.fillStyle = C[1]; ctx.fillRect(0, -2, 14, 4); ctx.fillStyle = "#56616D"; ctx.fillRect(12, -1, 3, 10); ctx.fillStyle = "#8A96A3"; ctx.fillRect(9, 8, 9, 6); ctx.restore();
-    if(ph > .97 && Math.random() < .9) for(let i = 0; i < 4; i++) TOWN.sparks.push({x:x + 22, y:y + 6, vx:Math.random()*80 - 40, vy:-40 - Math.random()*50, life:.5});
-    ctx.fillStyle = C[1]; ctx.fillRect(-17, -8, 5, 12);
-  } else if(role === "trader"){                                             // торговец машет рукой
-    const w = Math.sin(t*5)*.5; ctx.save(); ctx.translate(-13, -8); ctx.rotate(-2.4 + w); ctx.fillStyle = C[1]; ctx.fillRect(0, -2, 13, 4); ctx.restore();
-    ctx.fillStyle = C[1]; ctx.fillRect(12, -8, 5, 12); ctx.fillStyle = "#1B232C"; rr(13, 0, 10, 12, 2); ctx.fill(); ctx.fillStyle = "#7BC98A"; ctx.fillRect(15, 3, 6, 2);
-  } else {                                                                  // кладовщик сканирует планшетом
-    ctx.fillStyle = C[1]; ctx.fillRect(-17, -8, 5, 12); ctx.fillRect(12, -8, 5, 12);
-    ctx.fillStyle = "#1B232C"; rr(10, -2, 12, 14, 2); ctx.fill();
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = `rgba(95,212,232,${.25 + Math.sin(t*3)*.15})`;
-    ctx.beginPath(); ctx.moveTo(22, 4); ctx.lineTo(44, -6 + Math.sin(t*2)*8); ctx.lineTo(44, 14 + Math.sin(t*2)*8); ctx.fill(); ctx.restore();
-  }
+// ---- служащие базы: кладовщик (погрузчик на гусеницах), снабженец (с ранцем и голопланшетом), кузнец (с кувалдой) ----
+// Модели — в MECH3D (npcModel), рисуются HD-кадрами, как роботы игроков. Площадка под ногами — цвет службы;
+// когда робот рядом — она светится, над головой — подсказка (E на компьютере).
+const NPC_ROLE = {storage:{c:"#5FD4E8", name:"Хранилище", sub:"Кладовщик"}, trader:{c:"#7BC98A", name:"Торговец", sub:"Снабжение"}, craft:{c:"#F2A93B", name:"Кузнец", sub:"Мастерская"}};
+function npcPad(x, y, c, near, t){
+  ctx.save();
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(x, y + 4, 40, 15, 0, 0, Math.PI*2); ctx.fill();
+  ctx.strokeStyle = c; ctx.globalAlpha = near ? .9 : .4; ctx.lineWidth = near ? 3 : 2;
+  if(near){ ctx.setLineDash([10, 7]); ctx.lineDashOffset = -t*24; }
+  ctx.beginPath(); ctx.ellipse(x, y + 4, 38, 14, 0, 0, Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+  if(near){ ctx.globalAlpha = .14 + Math.sin(t*4)*.05; ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y + 4, 38, 14, 0, 0, Math.PI*2); ctx.fill(); }
   ctx.restore();
+}
+// служащий базы — HD-кадр из MECH3D (те же детали, свет и контур, что у роботов). Кадры кэшируются по
+// (кто, ракурс, кадр, масштаб ≤ ×2 экрана, ~100 КБ кадр, всего ≤ 36 МБ); новых строится по одному за кадр игры —
+// пока кадр не готов, виден прежний.
+// Торговец и кладовщик поворачиваются к пилоту, когда тот рядом (не дальше двух ракурсов от своего места),
+// кузнец работает у наковальни; в момент удара — искры с заготовки.
+const NPC_HD = {cache:new Map(), last:new Map(), bytes:0, cap:36e6, sc:1.55, FR:{trader:12, storage:12, craft:12}, T:{trader:2.6, storage:4.2, craft:1.5},
+  face:{storage:Math.PI/2, trader:Math.PI/4, craft:Math.PI*3/4}, top:{trader:96, craft:98, storage:88}, fid:-1, n:0, hitC:{}};
+function npcSprite(kind, dir, fi, dev){
+  const key = kind + "|" + dir + "|" + fi + "|" + dev; let sp = NPC_HD.cache.get(key); if(sp) return sp;
+  if(NPC_HD.fid !== now){ NPC_HD.fid = now; NPC_HD.n = 0; }
+  const lk = kind + "|" + dev, old = NPC_HD.last.get(lk);
+  if(old && NPC_HD.n >= 1) return old;                                     // не больше одного нового кадра за кадр игры (~5 мс)
+  NPC_HD.n++;
+  const m = MECH3D.npcModel(kind, 0), N = NPC_HD.FR[kind];
+  const F = MECH3D.project(m.parts, MECH3D.npcBones(kind, fi/N), dir/16*Math.PI*2, 0.25/(dev*dev));
+  sp = MECH3D.sprite(F, dev, m.rim); sp.m = m;
+  NPC_HD.cache.set(key, sp); NPC_HD.last.set(lk, sp); NPC_HD.bytes += sp.bytes;
+  while(NPC_HD.bytes > NPC_HD.cap && NPC_HD.cache.size > 1){ const k0 = NPC_HD.cache.keys().next().value, v = NPC_HD.cache.get(k0); NPC_HD.cache.delete(k0); NPC_HD.bytes -= v.bytes; }
+  return sp;
+}
+// точка модели → экран (относительно точки опоры), как в MECH3D.project: камера сверху под 30°
+function npcProj(pt, yaw, sc){
+  const c = Math.cos(yaw), s = Math.sin(yaw), x = c*pt[0] - s*pt[2], z = s*pt[0] + c*pt[2];
+  return [x*sc, (-pt[1]*Math.cos(Math.PI/6) + z*Math.sin(Math.PI/6))*sc];
+}
+function npcDir(role, x, y){
+  let a = NPC_HD.face[role];
+  if(role !== "craft" && p && !p.dead){
+    const d = Math.hypot(p.x - x, p.y - y);
+    if(d < 240 && d > 8){ let da = Math.atan2(p.y - y, p.x - x) - a; da = Math.atan2(Math.sin(da), Math.cos(da)); a += Math.max(-Math.PI/4, Math.min(Math.PI/4, da)); }
+  }
+  return ((Math.round(a/(Math.PI/8)) % 16) + 16) % 16;
+}
+function drawTownBot(x, y, t, role){
+  const dir = npcDir(role, x, y), N = NPC_HD.FR[role], T0 = NPC_HD.T[role], c = (t/T0) % 1, fi = Math.floor(c*N) % N;
+  const dr = Math.min(dpr, 2), dev = Math.round(NPC_HD.sc*dr*4)/4, sp = npcSprite(role, dir, fi, dev);
+  ctx.save(); ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(sp.c, x - sp.ax/dr, y - sp.ay/dr, sp.c.width/dr, sp.c.height/dr);
+  ctx.restore();
+  const yaw = dir/16*Math.PI*2;
+  if(role === "craft" && sp.m && sp.m.hit){                                   // искры в момент удара кувалды
+    const hitC = 0.62*0.55, prev = NPC_HD.hitC[role] ?? c;
+    if(prev < hitC && c >= hitC){ const [hx, hy] = npcProj(sp.m.hit, yaw, NPC_HD.sc);
+      for(let i = 0; i < 9; i++) TOWN.sparks.push({x:x + hx, y:y + hy, vx:Math.random()*140 - 70, vy:-40 - Math.random()*90, life:.45 + Math.random()*.3}); }
+    NPC_HD.hitC[role] = c;
+    const [hx, hy] = npcProj(sp.m.hit, yaw, NPC_HD.sc);                         // жар заготовки
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(x + hx, y + hy, 0, x + hx, y + hy, 26);
+    g.addColorStop(0, `rgba(255,140,60,${.35 + Math.sin(t*7)*.08})`); g.addColorStop(1, "rgba(255,140,60,0)"); ctx.fillStyle = g; circle(x + hx, y + hy, 26); ctx.fill(); ctx.restore();
+  } else if(role === "storage"){                                              // вращающийся маячок над сенсором
+    const [bx, by] = npcProj([-4.6*1.45, 31.6*1.45, 0], yaw, NPC_HD.sc), k = (Math.cos(t*4) + 1)/2;
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(x + bx, y + by, 0, x + bx, y + by, 22);
+    g.addColorStop(0, `rgba(242,169,59,${.15 + k*.45})`); g.addColorStop(1, "rgba(242,169,59,0)"); ctx.fillStyle = g; circle(x + bx, y + by, 22); ctx.fill(); ctx.restore();
+  }
 }
 {
   const _drawNpcT = drawNpc;
   drawNpc = function(n, t){
-    if(locKey === "lobby" && (n.kind === "trader" || n.kind === "storage" || n.kind === "craft")){
+    if(locKey === "lobby" && NPC_ROLE[n.kind]){
+      const R = NPC_ROLE[n.kind], near = nearNpc === n;
+      npcPad(n.x, n.y, R.c, near, t);
       drawTownBot(n.x, n.y, t, n.kind);
-      label({trader:"Торговец", storage:"Хранилище", craft:"Кузнец"}[n.kind], n.x, n.y - 50*NPC_K, LOBBY_PADS[n.kind] || "#F2A93B");
+      const top = n.y - NPC_HD.top[n.kind];
+      label(R.name, n.x, top, R.c);
+      ctx.save(); ctx.font = "11px Rubik, sans-serif"; ctx.textAlign = "center"; const st = T(R.sub);
+      ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillText(st, n.x + 1, top + 14); ctx.fillStyle = "rgba(220,228,236,.75)"; ctx.fillText(st, n.x, top + 13); ctx.restore();
+      // подсказка над головой: ромб (или клавиша E на компьютере, когда робот рядом)
+      const by = top - 24 + Math.sin(t*3)*3;
+      ctx.save();
+      if(near && typeof FS !== "undefined" && FS.desktop){
+        ctx.fillStyle = "rgba(14,19,24,.92)"; rr(n.x - 11, by - 11, 22, 22, 5); ctx.fill(); ctx.strokeStyle = R.c; ctx.lineWidth = 2; rr(n.x - 11, by - 11, 22, 22, 5); ctx.stroke();
+        ctx.fillStyle = "#F2E6CF"; ctx.font = "bold 13px Rubik, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("E", n.x, by + 1);
+      } else {
+        ctx.translate(n.x, by); ctx.rotate(Math.PI/4); ctx.fillStyle = near ? R.c : "rgba(14,19,24,.85)"; ctx.fillRect(-6, -6, 12, 12);
+        ctx.strokeStyle = R.c; ctx.lineWidth = 2; ctx.strokeRect(-6, -6, 12, 12);
+      }
+      ctx.restore();
       return;
     }
     return _drawNpcT(n, t);
@@ -13121,8 +13684,37 @@ function drawTownBot(x, y, t, role){
     for(const [x, y, w, h] of Object.values(TWN_SHOPS)) rocks.push({rx:x, ry:y + 20, rw:w, rh:h - 30, deco:true});
     for(const [x, y] of TWN_TREES) rocks.push({x, y:y + 14, r:14, deco:true});
     rocks.push({x:800, y:780, r:52, deco:true});
+    rocks.push({x:698, y:1066, r:12, deco:true}, {x:902, y:1066, r:12, deco:true});   // излучатели портала
     npcs = TWN_NPC.map(n => ({...n}));
     return {x:800, y:930};
+  };
+}
+// портрет служащего в шапке его окна (торговец, хранилище, кузнец): тот же HD-робот, крупно, по пояс
+{
+  const NPC_WIN = () => [[typeof renderTrader === "function" && renderTrader, "trader"], [typeof renderStorage === "function" && renderStorage, "storage"], [typeof renderCraft === "function" && renderCraft, "craft"]];
+  const port = {};
+  function npcPortrait(kind){
+    const k = kind + "|" + dpr; if(port[k]) return port[k];
+    const W = 58, H = 58, c = document.createElement("canvas"); c.width = Math.round(W*dpr); c.height = Math.round(H*dpr);
+    const g = c.getContext("2d"), m = MECH3D.npcModel(kind, 0), dev = 2.6*dpr;
+    const F = MECH3D.project(m.parts, MECH3D.npcBones(kind, kind === "craft" ? 0.9 : 0.1), (kind === "craft" ? 5 : 3)/16*Math.PI*2, 0.01);
+    const sp = MECH3D.sprite(F, dev, m.rim), col = NPC_ROLE[kind].c;
+    const gr = g.createRadialGradient(c.width/2, c.height*0.42, 2, c.width/2, c.height/2, c.width*0.7); gr.addColorStop(0, col + "55"); gr.addColorStop(1, "#0E141A");
+    g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    // по пояс: верхние ~55% кадра (кладовщик — целиком), по центру над точкой опоры
+    const part = kind === "storage" ? 0.95 : 0.56, z = c.height*0.98/(sp.c.height*part);
+    g.drawImage(sp.c, c.width/2 - sp.ax*z, c.height*0.04, sp.c.width*z, sp.c.height*z);
+    port[k] = c; return c;
+  }
+  const _osNpc = openSheet;
+  openSheet = function(t, sub, fn){
+    const r = _osNpc(t, sub, fn), head = $("shTitle").parentElement.parentElement;
+    let box = $("shNpc"); const hit = NPC_WIN().find(([f]) => f && f === fn);
+    if(!hit){ if(box) box.hidden = true; return r; }
+    if(!box){ box = document.createElement("div"); box.id = "shNpc"; head.insertBefore(box, head.firstChild); }
+    box.hidden = false; box.style.setProperty("--nc", NPC_ROLE[hit[1]].c);
+    if(box.dataset.k !== hit[1] + dpr){ box.dataset.k = hit[1] + dpr; box.textContent = ""; try{ box.appendChild(npcPortrait(hit[1])); }catch(_){ box.hidden = true; } }
+    return r;
   };
 }
 // ===================== СЕЗОН: ЗАДАНИЯ И ОЧКИ СЕЗОНА =====================
@@ -17745,6 +18337,8 @@ Object.assign(I18N, {"АВТО включено: бьёт монстров в к
 Object.assign(I18N, {"«Руины реактора»: нужен {n} уровень": ["«Reactor Ruins»: level {n} required", "«Руїни реактора»: потрібен {n} рівень", "«Ruinas del reactor»: se necesita el nivel {n}", "«Reaktör Harabeleri»: {n}. seviye gerekli", "«Ruínas do reator»: precisa do nível {n}"], "«Железный каньон»: нужен {n} уровень": ["«Iron Canyon»: level {n} required", "«Залізний каньйон»: потрібен {n} рівень", "«Cañón de Hierro»: se necesita el nivel {n}", "«Demir Kanyon»: {n}. seviye gerekli", "«Cânion de Ferro»: precisa do nível {n}"], "«Глубинные цеха»: нужен {n} уровень": ["«Deep Workshops»: level {n} required", "«Глибинні цехи»: потрібен {n} рівень", "«Talleres profundos»: se necesita el nivel {n}", "«Derin Atölyeler»: {n}. seviye gerekli", "«Oficinas profundas»: precisa do nível {n}"], "«Кровавая башня»: нужен {n} уровень": ["«Blood Tower»: level {n} required", "«Кривава вежа»: потрібен {n} рівень", "«Torre de Sangre»: se necesita el nivel {n}", "«Kan Kulesi»: {n}. seviye gerekli", "«Torre de Sangue»: precisa do nível {n}"], "«Фарм зона»: нужен {n} уровень": ["«Farm Zone»: level {n} required", "«Фарм-зона»: потрібен {n} рівень", "«Zona de farmeo»: se necesita el nivel {n}", "«Farm Bölgesi»: {n}. seviye gerekli", "«Zona de farm»: precisa do nível {n}"], "«Сезонная зона»: нужен {n} уровень": ["«Season Zone»: level {n} required", "«Сезонна зона»: потрібен {n} рівень", "«Zona de temporada»: se necesita el nivel {n}", "«Sezon Bölgesi»: {n}. seviye gerekli", "«Zona da temporada»: precisa do nível {n}"], "«Мир»: нужен {n} уровень": ["«World»: level {n} required", "«Світ»: потрібен {n} рівень", "«Mundo»: se necesita el nivel {n}", "«Dünya»: {n}. seviye gerekli", "«Mundo»: precisa do nível {n}"], "Сезонная зона: нужен билет сезона": ["Season Zone: season ticket required", "Сезонна зона: потрібен квиток сезону", "Zona de temporada: se necesita el pase", "Sezon Bölgesi: sezon bileti gerekli", "Zona da temporada: precisa do bilhete"]});
 Object.assign(I18N, {"Нужен {n} уровень": ["Level {n} required", "Потрібен {n} рівень", "Se necesita el nivel {n}", "{n}. seviye gerekli", "Precisa do nível {n}"], "Сегодня уже получены награды за три задания": ["Today's three task rewards are already claimed", "Сьогодні вже отримано нагороди за три завдання", "Hoy ya recibiste las recompensas de tres tareas", "Bugün üç görevin ödülleri zaten alındı", "Hoje você já recebeu as recompensas das três tarefas"], "Сначала забери награды трёх заданий": ["Claim the three task rewards first", "Спершу забери нагороди трьох завдань", "Primero recoge las recompensas de las tres tareas", "Önce üç görevin ödüllerini al", "Primeiro pegue as recompensas das três tarefas"], "Обнови игру: дата заданий не совпадает с сервером": ["Restart the game: task date doesn't match the server", "Онови гру: дата завдань не збігається з сервером", "Reinicia el juego: la fecha de las tareas no coincide con el servidor", "Oyunu yeniden başlat: görev tarihi sunucuyla uyuşmuyor", "Reinicie o jogo: a data das tarefas não bate com o servidor"], "Не удалось забрать награду": ["Couldn't claim the reward", "Не вдалося забрати нагороду", "No se pudo recoger la recompensa", "Ödül alınamadı", "Não foi possível pegar a recompensa"]});
 Object.assign(I18N, {"Награда откроется на {n} уровне пропуска": ["Unlocks at pass level {n}", "Нагорода відкриється на {n} рівні пропуску", "Se desbloquea en el nivel {n} del pase", "Kart seviyesi {n}'de açılır", "Desbloqueia no nível {n} do passe"], "Премиум-награды — только с билетом сезона": ["Premium rewards need a season ticket", "Преміум-нагороди — лише з квитком сезону", "Las recompensas premium requieren el pase de temporada", "Premium ödüller için sezon bileti gerekir", "Recompensas premium só com o bilhete da temporada"]});
+Object.assign(I18N, {"Кладовщик": ["Storekeeper", "Комірник", "Almacenero", "Depocu", "Almoxarife"], "Снабжение": ["Supplies", "Постачання", "Suministros", "İkmal", "Suprimentos"], "Подойди ближе — путь к NPC перекрыт": ["Get closer — the way is blocked", "Підійди ближче — шлях перекрито", "Acércate más: el camino está bloqueado", "Yaklaş — yol kapalı", "Chegue mais perto: o caminho está bloqueado"]});
+Object.assign(I18N, {"Кликни по игре — и управляй с клавиатуры (WASD)": ["Click the game to control it with the keyboard (WASD)", "Клацни по грі — і керуй з клавіатури (WASD)", "Haz clic en el juego para usar el teclado (WASD)", "Klavyeyle (WASD) oynamak için oyuna tıkla", "Clique no jogo para usar o teclado (WASD)"]});
 Object.assign(I18N, {"На весь экран": ["Full screen", "На весь екран", "Pantalla completa", "Tam ekran", "Tela cheia"], "Обычное окно": ["Windowed", "Звичайне вікно", "Ventana", "Pencere", "Janela"], "Выйти из полноэкранного режима": ["Exit full screen", "Вийти з повноекранного режиму", "Salir de pantalla completa", "Tam ekrandan çık", "Sair da tela cheia"], "Экран": ["Screen", "Екран", "Pantalla", "Ekran", "Tela"], "Полный экран при входе": ["Full screen on start", "Повний екран під час входу", "Pantalla completa al entrar", "Girişte tam ekran", "Tela cheia ao entrar"], "На компьютере игра сразу открывается на весь экран": ["On a computer the game opens full screen right away", "На комп'ютері гра одразу відкривається на весь екран", "En el ordenador el juego se abre a pantalla completa", "Bilgisayarda oyun hemen tam ekran açılır", "No computador o jogo abre direto em tela cheia"], "Клавиша F — на весь экран и обратно": ["F key toggles full screen", "Клавіша F — на весь екран і назад", "Tecla F: pantalla completa y vuelta", "F tuşu tam ekranı açar/kapatır", "Tecla F alterna a tela cheia"], "Игра займёт весь экран, без рамок Telegram": ["The game fills the whole screen, without Telegram's frame", "Гра займе весь екран, без рамок Telegram", "El juego ocupará toda la pantalla, sin el marco de Telegram", "Oyun Telegram çerçevesi olmadan tüm ekranı kaplar", "O jogo ocupa a tela inteira, sem a moldura do Telegram"], "Эта версия Telegram не умеет полный экран. Обнови Telegram или растяни окно игры мышкой за край": ["This Telegram version can't do full screen. Update Telegram or drag the game window's edge to enlarge it", "Ця версія Telegram не вміє повний екран. Онови Telegram або розтягни вікно гри мишкою за край", "Esta versión de Telegram no admite pantalla completa. Actualiza Telegram o estira la ventana del juego desde el borde", "Bu Telegram sürümü tam ekranı desteklemiyor. Telegram'ı güncelle veya oyun penceresini kenarından büyüt", "Esta versão do Telegram não suporta tela cheia. Atualize o Telegram ou estique a janela do jogo pela borda"], "Управление с клавиатуры": ["Keyboard controls", "Керування з клавіатури", "Controles de teclado", "Klavye kontrolleri", "Controles do teclado"], "Пробел": ["Space", "Пробіл", "Espacio", "Boşluk", "Espaço"], "Движение (или стрелки)": ["Move (or arrow keys)", "Рух (або стрілки)", "Moverse (o flechas)", "Hareket (veya ok tuşları)", "Mover (ou setas)"], "Атака — держи нажатым": ["Attack — hold down", "Атака — тримай натиснутим", "Atacar: mantén pulsado", "Saldırı — basılı tut", "Atacar — segure"], "Умения": ["Skills", "Уміння", "Habilidades", "Yetenekler", "Habilidades"], "Сменить цель": ["Switch target", "Змінити ціль", "Cambiar objetivo", "Hedef değiştir", "Trocar alvo"], "Рывок": ["Dash", "Ривок", "Embestida", "Atılma", "Investida"], "Говорить с NPC, войти в портал": ["Talk to NPC, enter a portal", "Говорити з NPC, увійти в портал", "Hablar con PNJ, entrar en un portal", "NPC ile konuş, portala gir", "Falar com NPC, entrar no portal"], "Ремкомплект": ["Repair kit", "Ремкомплект", "Kit de reparación", "Tamir kiti", "Kit de reparo"], "АВТО (с VIP 2)": ["AUTO (from VIP 2)", "АВТО (з VIP 2)", "AUTO (desde VIP 2)", "OTO (VIP 2'den)", "AUTO (a partir do VIP 2)"], "Клавиши не слушаются — кликни по полю игры: курсор, скорее всего, остался в чате.": ["Keys not responding? Click the game field — the cursor is probably still in the chat.", "Клавіші не слухаються — клікни по полю гри: курсор, найпевніше, лишився в чаті.", "¿Las teclas no responden? Haz clic en el campo de juego: el cursor seguramente sigue en el chat.", "Tuşlar çalışmıyorsa oyun alanına tıkla: imleç büyük ihtimalle sohbette kaldı.", "As teclas não respondem? Clique no campo do jogo: o cursor provavelmente ficou no chat."], "На компьютере: WASD — движение, Пробел — атака, 1–4 — умения, F — весь экран. Все клавиши: Профиль → Настройки": ["On a computer: WASD — move, Space — attack, 1–4 — skills, F — full screen. All keys: Profile → Settings", "На комп'ютері: WASD — рух, Пробіл — атака, 1–4 — уміння, F — весь екран. Усі клавіші: Профіль → Налаштування", "En el ordenador: WASD — moverse, Espacio — atacar, 1–4 — habilidades, F — pantalla completa. Todas las teclas: Perfil → Ajustes", "Bilgisayarda: WASD — hareket, Boşluk — saldırı, 1–4 — yetenekler, F — tam ekran. Tüm tuşlar: Profil → Ayarlar", "No computador: WASD — mover, Espaço — atacar, 1–4 — habilidades, F — tela cheia. Todas as teclas: Perfil → Configurações"], "На компьютере: WASD — движение, Пробел — атака, 1–4 — умения. Все клавиши: Профиль → Настройки": ["On a computer: WASD — move, Space — attack, 1–4 — skills. All keys: Profile → Settings", "На комп'ютері: WASD — рух, Пробіл — атака, 1–4 — уміння. Усі клавіші: Профіль → Налаштування", "En el ordenador: WASD — moverse, Espacio — atacar, 1–4 — habilidades. Todas las teclas: Perfil → Ajustes", "Bilgisayarda: WASD — hareket, Boşluk — saldırı, 1–4 — yetenekler. Tüm tuşlar: Profil → Ayarlar", "No computador: WASD — mover, Espaço — atacar, 1–4 — habilidades. Todas as teclas: Perfil → Configurações"]});
 Object.assign(I18N, {"Добыча с прошлой локации — в сумке:": ["Loot from the previous location is in your bag:", "Здобич з попередньої локації — у сумці:", "Botín de la ubicación anterior en tu bolsa:", "Önceki bölgenin ganimeti çantada:", "Saque do local anterior está na bolsa:"], "и ещё": ["and", "і ще", "y", "ve", "e mais"], "Сумка и склад заполнены:": ["Bag and storage are full:", "Сумка і склад заповнені:", "Bolsa y almacén llenos:", "Çanta ve depo dolu:", "Bolsa e armazém cheios:"], "с прошлой локации потерян(а)": ["from the previous location is lost", "з попередньої локації втрачено", "de la ubicación anterior se perdió", "önceki bölgeden kayboldu", "do local anterior foi perdido"]});
 Object.assign(I18N, {"Разобрать все": ["Salvage all", "Розібрати всі", "Desmontar todo", "Hepsini sök", "Desmontar tudo"], "Разобрать": ["Salvage", "Розібрати", "Desmontar", "Sök", "Desmontar"], "Книга другого класса: разбери на {n} лома за штуку (с шансом {n}% — ещё материал) или продай на маркете за GRAM": ["Another class's book: salvage it for {n} scrap each ({n}% chance of a material too) or sell it on the market for GRAM", "Книга іншого класу: розбери на {n} брухту за штуку (з шансом {n}% — ще матеріал) або продай на маркеті за GRAM", "Libro de otra clase: desmóntalo por {n} de chatarra cada uno ({n}% de probabilidad de un material) o véndelo en el mercado por GRAM", "Başka sınıfın kitabı: tanesi {n} hurdaya sök (%{n} şansla bir de malzeme) ya da pazarda GRAM karşılığı sat", "Livro de outra classe: desmonte por {n} de sucata cada ({n}% de chance de um material) ou venda no mercado por GRAM"], "Разобрано:": ["Salvaged:", "Розібрано:", "Desmontado:", "Söküldü:", "Desmontado:"], "Разобрать можно только книгу": ["Only books can be salvaged", "Розібрати можна лише книгу", "Solo se pueden desmontar libros", "Yalnızca kitaplar sökülebilir", "Só livros podem ser desmontados"], "Книги": ["Books", "Книги", "Libros", "Kitaplar", "Livros"]});
@@ -18273,8 +18867,6 @@ setInterval(() => autoTurn(() => medAuto()), 400);      // и под откры�
     if(p && !p.dead && p.stunT > now){ if(now > (p._stunWarn || 0)){ p._stunWarn = now + 0.6; toast("Оглушение: умения недоступны"); } return; }
     return _useStun(i);
   };
-  const _dashStun = dash;
-  dash = function(){ if(p && p.stunT > now) return; return _dashStun(); };
 }
 
 // ===================== ЭФФЕКТЫ УМЕНИЙ ДРУГИХ ИГРОКОВ (sfx) =====================
