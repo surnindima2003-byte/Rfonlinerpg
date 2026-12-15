@@ -11,7 +11,7 @@ Telegram WebApp MMORPG: Python-сервер (aiohttp + aiogram + SQLAlchemy, Pos
 | `webserver.py` | HTTP API (`/api/...`), авторизация по Telegram initData, сохранения, админка |
 | `realtime.py`, `mobworld.py` | WebSocket-мир: позиции игроков, общие мобы, рассылка снимков |
 | `saveguard.py`, `mobguard.py`, `pvpguard.py`, `bossguard.py`, `ledger.py`, `pveguard.py` | серверные проверки от читов (режимы `off` / `shadow` / `on`) |
-| `gram.py`, `items.py`, `db_atomic.py` | валюта GRAM, предметы (лут, Лут 2.0 за `LOOT_V2`, синтез грейда), атомарные операции с базой |
+| `gram.py`, `items.py`, `db_atomic.py` | валюта GRAM, предметы (лут, Лут 2.0 за `LOOT_V2`, золото — аккаунтам старше 60 дней), атомарные операции с базой |
 | `marketq.py`, `playstat.py` | поиск и фильтры маркета, средняя цена за 7 дней; убийства и часы в сети по суткам для отчёта перед выводом |
 | `backup.py`, `tools/restore.py` | резервные копии и восстановление |
 | `game.html`, `bootpage.py` | клиент и загрузчик, который отдаёт его частями |

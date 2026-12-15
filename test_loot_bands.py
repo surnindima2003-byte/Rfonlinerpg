@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import types
 import unittest
 from pathlib import Path
@@ -113,6 +114,30 @@ class Roll(unittest.TestCase):
         with mock.patch.object(items, "gold_rate", lambda lv: 0.0):
             self.assertEqual([d for d in self.kills(55, 30000, mult=items.BOSS_LOOT, boss=True) if d["g"] == 3], [])
 
+    def test_gold_gate_in_roll(self):
+        with mock.patch.object(items, "gold_rate", lambda lv: 0.05):
+            self.assertTrue([d for d in self.kills(55, 3000) if d["g"] == 3])
+            self.assertEqual([d for d in self.kills(55, 3000, gold=False) if d["g"] == 3], [])
+            self.assertEqual([d for d in self.kills(55, 3000, mult=items.BOSS_LOOT, boss=True, gold=False) if d["g"] == 3], [])
+        # старая таблица (LOOT_V2 выключен) — тоже без золота для молодых аккаунтов
+        random.seed(5)
+        with mock.patch.object(items, "LOOT_V2", False), mock.patch.object(items, "gear_per", lambda lv, v2=None: [0, 0, 0, 0.3]):
+            self.assertEqual([d for _ in range(500) for d in items.roll(45, gold=False) if d.get("g") == 3], [])
+            self.assertTrue([d for _ in range(500) for d in items.roll(45) if d.get("g") == 3])
+
+    def test_account_age(self):
+        self.assertFalse(items.gold_allowed(None))
+        self.assertFalse(items.gold_allowed(0))
+        self.assertFalse(items.gold_allowed(1000, now=1000 + 60 * 86400 - 1))
+        self.assertTrue(items.gold_allowed(1000, now=1000 + 60 * 86400))
+        self.assertEqual(items.GOLD_MIN_AGE_DAYS, 60)
+
+        class Broken:
+            async def execute(self, *a, **k):
+                raise RuntimeError("база недоступна")
+        items._born.pop(4242, None)
+        self.assertIsNone(asyncio.run(items.account_born(Broken(), 4242)))   # ошибка базы — без золота
+
     def test_gap_mult_in_roll(self):
         self.assertEqual(self.kills(30, 20000, gear_mult=0.0), [])
         half = len(self.kills(30, 60000, gear_mult=0.5))
@@ -128,7 +153,7 @@ class Roll(unittest.TestCase):
 class GapInKills(unittest.TestCase):
     """Штраф считается от уровня игрока, который подтвердил сервер: телефон не «прикинется» новичком."""
 
-    def run_kill(self, mob, floor, said):
+    def run_kill(self, mob, floor, said, born=None):
         async def a_none(*a, **k):
             return None
 
@@ -143,9 +168,15 @@ class GapInKills(unittest.TestCase):
 
         seen = []
 
-        def roll(lv, mult=1, shard_mult=None, gear_lv=None, gear_mult=1.0, boss=False):
+        self.gold_seen = []
+
+        def roll(lv, mult=1, shard_mult=None, gear_lv=None, gear_mult=1.0, boss=False, gold=True):
             seen.append(gear_mult)
+            self.gold_seen.append(gold)
             return []
+
+        async def account_born(s, uid):
+            return born
 
         fake = {
             "progress": types.SimpleNamespace(cap_of=lambda s, u: a_val(55), add_kill=lambda *a, **k: a_val(55),
@@ -164,9 +195,20 @@ class GapInKills(unittest.TestCase):
         with mock.patch.dict(sys.modules, fake), mock.patch.object(items, "LOOT_V2", True), \
                 mock.patch.object(items, "roll", roll), mock.patch.object(mobguard, "allow_kill", lambda *a: True), \
                 mock.patch.object(items, "count_loot_kill", count_loot_kill), mock.patch.object(items, "dropup_mult", dropup_mult), \
-                mock.patch.object(items, "roll_soft", lambda *a, **k: []), mock.patch.object(items, "roll_pots", lambda *a, **k: []):
+                mock.patch.object(items, "roll_soft", lambda *a, **k: []), mock.patch.object(items, "roll_pots", lambda *a, **k: []), \
+                mock.patch.object(items, "account_born", account_born):
             asyncio.run(items.process_kills(session, 77, me, [{"mob": mob, "loc": "iron_canyon"}]))
         return seen
+
+    def test_gold_only_for_old_accounts(self):
+        mob = next(iter(mobguard.BASE_MOBS))
+        now = time.time()
+        self.run_kill(mob, 6, 6, born=None)                  # первого входа нет — золота нет
+        self.assertEqual(self.gold_seen, [False])
+        self.run_kill(mob, 6, 6, born=now - 59 * 86400)
+        self.assertEqual(self.gold_seen, [False])
+        self.run_kill(mob, 6, 6, born=now - 60 * 86400 - 5)
+        self.assertEqual(self.gold_seen, [True])
 
     def test_levels(self):
         mob = next(iter(mobguard.BASE_MOBS))                 # мобы Железного каньона — 6 ур.
@@ -213,6 +255,10 @@ console.log(JSON.stringify(out));"""
         self.assertIn('LOOT_V2 = r.loot === 2;', GAME)
         src = (Path(__file__).resolve().parent / "webserver.py").read_text(encoding="utf-8")
         self.assertIn('"loot": 2 if items.LOOT_V2 else 1', src)
+        self.assertIn('"born": born or 0, "gold_age": items.GOLD_MIN_AGE_DAYS', src)
+        self.assertIn("ACC_BORN = +r.born || 0;", GAME)
+        self.assertIn("if(out.gear && out.gear.goldLock && out.gear.per[3] > 0){ out.gear.per[3] = 0;", GAME)
+        self.assertNotIn('"synth"', GAME)                          # синтеза больше нет (решение владельца 16.12.2026)
         self.assertTrue(re.search(r"if\(out\.gear\.gap < 1\) out\.gear\.per = out\.gear\.per\.map", GAME))
 
 
