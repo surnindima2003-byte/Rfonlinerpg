@@ -431,6 +431,25 @@ def pass_claim(uid, st, lv, prem, ticket):
 # админ подтверждает выплату, затем победитель забирает приз в GRAM кнопкой «Забрать».
 PRIZES_USDT = {1: 100, 2: 50, 3: 50, **{p: 10 for p in range(4, 11)}, **{p: 5 for p in range(11, 21)}}
 TOP_N = 20
+# Призовой фонд (решение владельца 16.12.2026): 20% выручки магазина за сезон, но не больше прежней таблицы
+# (320 USDT). Места делят фонд в тех же долях, что в PRIZES_USDT: при полном фонде — ровно как раньше.
+PRIZE_SHARE = 0.20
+PRIZE_MAX = sum(PRIZES_USDT.values())
+
+
+async def prize_pool(s, key):
+    """Призовой фонд сезона в USDT: PRIZE_SHARE от покупок в магазине за сезон, не больше PRIZE_MAX."""
+    from sqlalchemy import func
+    from config import GRAM_USD
+    spent = (await s.execute(select(func.coalesce(func.sum(GramTx.amount), 0)).where(
+        GramTx.kind == "shop", GramTx.ts >= season_start(key), GramTx.ts < season_end(key)))).scalar() or 0
+    usdt = max(0, -int(spent)) / 1e9 * GRAM_USD
+    return round(min(PRIZE_MAX, usdt * PRIZE_SHARE), 2)
+
+
+def place_usdt(place, pool):
+    """Приз места при фонде pool: доля места в PRIZES_USDT, в USDT с центами."""
+    return round(PRIZES_USDT.get(place, 0) * pool / PRIZE_MAX, 2) if PRIZE_MAX else 0.0
 
 
 def prev_season(key):
@@ -457,15 +476,17 @@ def _public(nick, tg_name=""):
     return public_name(nick, tg_name)
 
 
-async def top(s, key, limit=TOP_N):
-    """Лучшие по очкам: при равенстве выше тот, кто набрал раньше."""
+async def top(s, key, limit=TOP_N, pool=None):
+    """Лучшие по очкам: при равенстве выше тот, кто набрал раньше. Призы — от фонда сезона (prize_pool)."""
+    if pool is None:
+        pool = await prize_pool(s, key)
     from sqlalchemy import func
     # при равенстве — кто раньше набрал эти очки (pts_t); у старых строк его нет — тогда по updated, как раньше
     reached = func.coalesce(func.nullif(SeasonPts.pts_t, 0), SeasonPts.updated)
     rows = (await s.execute(select(SeasonPts.tg_id, SeasonPts.pts).where(SeasonPts.season == key, SeasonPts.pts > 0)
                             .order_by(SeasonPts.pts.desc(), reached.asc()).limit(limit))).all()
     names = await _nicks(s, [r[0] for r in rows])
-    return [{"place": i + 1, "id": str(uid), "nick": names.get(uid, "Пилот"), "pts": pts, "usdt": PRIZES_USDT.get(i + 1, 0)}
+    return [{"place": i + 1, "id": str(uid), "nick": names.get(uid, "Пилот"), "pts": pts, "usdt": place_usdt(i + 1, pool)}
             for i, (uid, pts) in enumerate(rows)]
 
 
@@ -484,7 +505,7 @@ async def finalize(key):
         now = int(time.time())
         for w in winners:
             s.add(SeasonPrize(season=key, tg_id=int(w["id"]), place=w["place"], pts=w["pts"], nick=w["nick"][:40],
-                              usdt=w["usdt"], nano=int(w["usdt"] / GRAM_USD * gram.NANO), status="wait", created=now))
+                              usdt=int(round(w["usdt"])), nano=int(w["usdt"] / GRAM_USD * gram.NANO), status="wait", created=now))
         if not winners:                                    # пустой сезон — отметка, чтобы не проверять снова
             s.add(SeasonPrize(season=key, tg_id=0, place=0, status="none", created=now))
         await s.commit()
@@ -523,7 +544,8 @@ def setup_rating(app, read_auth, push_to_player):
         await flush()
         st = await _load(user["id"])
         async with SessionLocal() as s:
-            rows = await top(s, key)
+            pool = await prize_pool(s, key)
+            rows = await top(s, key, pool=pool)
             mine = next((r for r in rows if r["id"] == str(user["id"])), None)
             if not mine and st["pts"] > 0:
                 higher = (await s.execute(select(SeasonPts.tg_id).where(SeasonPts.season == key, SeasonPts.pts > st["pts"]))).all()
@@ -543,7 +565,8 @@ def setup_rating(app, read_auth, push_to_player):
         from config import GRAM_USD
         return web.json_response({"ok": True, "season": key, "top": rows, "me": mine, "rate": GRAM_USD,
                                   "history": [{"season": k, "top": v} for k, v in history.items()],
-                                  "prizes": {str(k): v for k, v in PRIZES_USDT.items()},
+                                  "prizes": {str(k): place_usdt(k, pool) for k in PRIZES_USDT},
+                                  "pool": pool, "pool_max": PRIZE_MAX, "pool_share": PRIZE_SHARE,
                                   "prize": {"season": prize.season, "place": prize.place, "usdt": prize.usdt, "gram": gram.g(prize.nano),
                                             "status": prize.status} if prize else None, "admin_pending": pending})
 

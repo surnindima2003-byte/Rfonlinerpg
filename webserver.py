@@ -1389,6 +1389,13 @@ MARKET_MAX_LOTS = 20         # лотов одного продавца одно
 # Снаряжение (вещь с номером из реестра) за GRAM — с 15 ур. по подтверждённому сервером опыту: отсекает однодневные
 # аккаунты, а настоящий новичок доходит до 15-го за первые 1–2 дня (решение владельца 15.12.2026)
 MARKET_GEAR_LVL = 15
+# Нижняя цена снаряжения на маркете по грейду, GRAM за вещь (решение владельца 16.12.2026). Зеркало MK_GEAR_MIN в игре
+GEAR_MIN_PRICE = (0.1, 0.5, 3.0, 3.0)
+
+
+def gear_min_error(g):
+    g = max(0, min(3, int(g or 0)))
+    return f"{('Серое', 'Зелёное', 'Синее', 'Золотое')[g]} снаряжение — не дешевле {GEAR_MIN_PRICE[g]:g} GRAM".replace(".", ",")
 def lot_view_d(r):
     return {"id": r["id"], "seller_id": r["seller_id"], "seller": r["seller"], "item": r["item"], "price": gram.g(r["price"]), "ts": r["created"] * 1000}
 # Позывные проверяются на занятость и записываются под одним замком (сервер — один процесс): раньше два игрока,
@@ -1444,6 +1451,8 @@ async def api_market(request):
                 return web.json_response({"ok": False, "error": f"Самоцветы — не дешевле {gmin} GRAM за штуку"})
             if isinstance(body.get("item"), dict) and body["item"].get("uid"):
                 item["uid"] = str(body["item"]["uid"])[:24]
+            if item.get("uid") and price < round(GEAR_MIN_PRICE[item["g"]] * gram.NANO):
+                return web.json_response({"ok": False, "error": gear_min_error(item["g"])})
             if item.get("uid") and not user.get("admin"):
                 # снаряжение за GRAM — с 15 ур.: уровень по опыту, который подтвердил сервер, без запаса
                 import progress
@@ -1457,6 +1466,9 @@ async def api_market(request):
                 real, err = await items.escrow_for_market(s, uid, item)     # только вещи из реестра сервера
                 if err:
                     return web.json_response({"ok": False, "error": err})
+                if real.get("uid") and price < round(GEAR_MIN_PRICE[max(0, min(3, int(real.get("g", 0) or 0)))] * gram.NANO):
+                    await s.rollback()                                       # грейд — по реестру, а не по словам телефона
+                    return web.json_response({"ok": False, "error": gear_min_error(real.get("g", 0))})
                 save_row = (await s.execute(select(GameSave).where(GameSave.tg_id == uid))).scalar_one_or_none()
                 nick = public_name(save_row.nick if save_row else "", user["name"])
                 s.add(MarketLot(seller_id=uid, seller_nick=nick, item=json.dumps(real), price=price, created=int(time.time())))
