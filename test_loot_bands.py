@@ -255,9 +255,13 @@ console.log(JSON.stringify(out));"""
         self.assertIn('LOOT_V2 = r.loot === 2;', GAME)
         src = (Path(__file__).resolve().parent / "webserver.py").read_text(encoding="utf-8")
         self.assertIn('"loot": 2 if items.LOOT_V2 else 1', src)
-        self.assertIn('"born": born or 0, "gold_age": items.GOLD_MIN_AGE_DAYS', src)
-        self.assertIn("ACC_BORN = +r.born || 0;", GAME)
-        self.assertIn("if(out.gear && out.gear.goldLock && out.gear.per[3] > 0){ out.gear.per[3] = 0;", GAME)
+        # запрет на золото для молодых аккаунтов игра не видит и не показывает (решение владельца 16.12.2026):
+        # возраст аккаунта в игру не уходит, точный шанс золота не показан никому
+        self.assertNotIn('"born"', src)
+        self.assertNotIn("gold_age", src)
+        for t in ("ACC_BORN", "goldLock", "goldHidden", "старше 60", "GOLD_MIN_AGE"):
+            self.assertNotIn(t, GAME, t)
+        self.assertIn('gold ? "редкая находка" : pctF(per) + " за моба"', GAME)
         self.assertNotIn('"synth"', GAME)                          # синтеза больше нет (решение владельца 16.12.2026)
         self.assertTrue(re.search(r"if\(out\.gear\.gap < 1\) out\.gear\.per = out\.gear\.per\.map", GAME))
 
