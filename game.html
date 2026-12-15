@@ -1035,6 +1035,9 @@ button.li{width:100%;font:inherit;color:inherit}
 .sm-set b{display:block;color:var(--cc);font-size:12.5px;margin-bottom:4px}
 .sm-set div{display:flex;gap:8px;margin-top:2px}.sm-set i{flex:0 0 62px;font-style:normal;color:#8A96A3}
 .spt-pool{font-size:12px;color:var(--muted);margin:-2px 0 8px}
+#shNpc{flex:0 0 auto;width:58px;height:58px;border-radius:14px;overflow:hidden;border:1px solid var(--nc,#F2A93B);box-shadow:0 0 0 3px rgba(0,0,0,.25),0 0 14px color-mix(in srgb,var(--nc,#F2A93B) 35%,transparent);margin-right:2px;align-self:center}
+#shNpc[hidden]{display:none}
+#shNpc canvas{width:58px;height:58px;display:block}
 #kbTip{position:fixed;left:50%;top:38%;transform:translateX(-50%);z-index:60;pointer-events:none;padding:10px 18px;border-radius:12px;background:rgba(12,16,22,.86);border:1px solid rgba(242,169,59,.55);color:#F2E6CF;font:600 15px/1.3 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.45);animation:kbTipP 1.6s ease-in-out infinite}
 #kbTip[hidden]{display:none}
 @keyframes kbTipP{0%,100%{opacity:.85}50%{opacity:1}}
@@ -3044,9 +3047,10 @@ $("talkBtn").addEventListener("click", () => { if(nearNpc) UI[nearNpc.kind](); }
 const NPC_TALK_R = 110, NPC_GO = {n:null, t:0, lastD:Infinity, stuck:0};
 function npcAt(ev){
   const r = gameEl.getBoundingClientRect(), wx = (window.camX || 0) + ev.clientX - r.left, wy = (window.camY || 0) + ev.clientY - r.top;
-  let best = null, bd = 46;
+  // попадание — в столбик фигуры от ног до головы (служащие ростом ~80 px) с запасом 34 px вокруг
+  let best = null, bd = 34;
   for(const n of npcs){ if(PORTAL_KINDS.includes(n.kind) || !UI[n.kind]) continue;
-    const d = Math.min(Math.hypot(n.x - wx, n.y - 34 - wy), Math.hypot(n.x - wx, n.y - wy)); if(d < bd){ bd = d; best = n; } }
+    const dy = wy - n.y, d = Math.hypot(n.x - wx, dy - Math.max(-80, Math.min(4, dy))); if(d < bd){ bd = d; best = n; } }
   return best;
 }
 // Окно открывается по click, а не по pointerdown: на телефоне click после касания приходит в точку касания —
@@ -9634,7 +9638,139 @@ const MECH3D = (() => {
     const P = itemPal(spec.tier, spec.grade), put = bone => (b, faces, col, mat) => parts.push({bone, faces, col, mat});
     W(put("wR"), P, "wR"); if(pair) W(put("wL"), P, "wL");
   }
-  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I,
+  // ===================== СЛУЖАЩИЕ БАЗЫ HD =====================
+  // 16.12.2026: торговец, кузнец и кладовщик ангара собраны из тех же деталей, света и контура, что роботы игроков
+  // (просьба владельца «довести торговцев до идеала»). Торговец и кузнец — человекоподобные роботы на общем теле
+  // и скелете Стража без оружия; кладовщик — погрузчик на гусеницах со своими костями.
+  // Цикл анимации: торговец машет рукой и листает голопланшет, кузнец бьёт кувалдой по заготовке на наковальне,
+  // кладовщик поднимает ящик на вилах и сканирует его.
+  const NPC_PAL = {
+    trader:{steel:"#8E9AA6", steelD:"#4B5561", dark:"#2C333B", paint:"#4F7A5A", paintD:"#36573F", paintL:"#79A884", trim:"#C9A24A",
+      glow:"#7BC98A", eye:"#FFD27A", core:"#7BC98A", wpn:"#7BC98A", arm:"#79A884", legs:"#3A453E", gun:"#3A434E", rub:"#23282F", void:"#05070A"},
+    craft:{steel:"#8C9198", steelD:"#4E535A", dark:"#2C2A2A", paint:"#9A5E3C", paintD:"#6A3E28", paintL:"#C07A50", trim:"#C9A24A",
+      glow:"#FF9A3A", eye:"#FF8A3A", core:"#FF7A2A", wpn:"#FF9A3A", arm:"#C07A50", legs:"#3E2E26", gun:"#3A3634", rub:"#23201E", void:"#05070A"},
+    storage:{steel:"#8E9CAA", steelD:"#4B5866", dark:"#2B333C", paint:"#4E6A88", paintD:"#344A62", paintL:"#7898BA", trim:"#C9A24A",
+      glow:"#5FD4E8", eye:"#5FD4E8", core:"#5FD4E8", wpn:"#5FD4E8", arm:"#7898BA", legs:"#2B333C", gun:"#3A434E", rub:"#1E2329", void:"#05070A"}
+  };
+  // поза человекоподобного служащего: торговец машет левой рукой, правой держит планшет; кузнец — замах и удар
+  function npcPose(kind, ph){
+    if(kind === "craft"){
+      const c = ph % 1;
+      if(c < 0.62) return pose("guard", "attack", c/0.62);                    // замах и удар
+      return pose("guard", "attack", 0);                                         // пауза: та же стойка, что в начале замаха
+    }
+    const p = pose("guard", "idle", ph), S = Math.sin, TAU = Math.PI*2;
+    const w = S(ph*TAU*2);
+    p.armAbdL = 0.55; p.upperL = 2.55 + w*0.06; p.foreL = -0.25 - w*0.55;      // рука поднята над головой, машет
+    p.upperR = 0.75; p.foreR = -1.15; p.armAbdR = 0.25; p.wR = -Math.PI/2 + 0.25;
+    p.headZ = -0.06 + S(ph*TAU)*0.03;
+    return p;
+  }
+  function npcBones(kind, ph){
+    if(kind !== "storage"){
+      const B = bones("guard", npcPose(kind, ph)); B.anvil = I(); return B;
+    }
+    const S = Math.sin, TAU = Math.PI*2, a = ph*TAU, B = {}, s = 1.45;
+    const root = [s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0];
+    B.base = root;
+    B.body = mul(root, T(0, S(a*2)*0.25, 0));
+    B.head = mul(B.body, mul(T(-4, 26, 0), RY(S(a)*0.5)));
+    B.fork = mul(root, T(0, (1 - Math.cos(a))*3.2, 0));
+    return B;
+  }
+  const npcModels = new Map();
+  function npcModel(kind, lod = 0){
+    const k = kind + "|" + lod; let m = npcModels.get(k); if(m) return m;
+    const C = NPC_PAL[kind] || NPC_PAL.trader, parts = [], add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
+    let hit = null;
+    LOD = lod;
+    try{
+      if(kind === "storage"){
+        // гусеницы: резина, катки, траки
+        for(const z of [-7.6, 7.6]){
+          add("base", box(-1, 3.6, z, 22, 7, 5, {bevel:1.8}), C.rub, "rubber");
+          for(const x of [-8, 0, 8]) add("base", cyl(x, 3.6, z + Math.sign(z)*2.6, 2.6, 0.8, 2, 10), C.steelD, "metal");
+          for(let x = -10; x <= 9; x += 3.2) add("base", box(x, 7.25, z, 1.6, .5, 5.2, {bevel:0}), C.dark, "dark");
+        }
+        // шасси с жёлто-чёрной кромкой спереди
+        add("body", box(-1.5, 10, 0, 21, 5, 13, {tx:.96, tz:.96}), C.paint, "paint");
+        add("body", box(-1.5, 12.7, 0, 21.4, 1, 13.4, {bevel:0}), C.steelD, "metal");
+        for(let i = 0; i < 6; i++) add("body", box(9.2, 10, -5.4 + i*2.16, .5, 3.4, 2.16, {bevel:0}), i % 2 ? C.dark : C.trim, i % 2 ? "dark" : "paint");
+        // кабина: корпус, боковые панели, стекло, фара
+        add("body", box(-4.5, 19.5, 0, 12, 13, 12, {tx:.9, tz:.88}), C.paint, "paint");
+        for(const z of [-6.2, 6.2]) add("body", box(-4.5, 18.5, z, 9, 9, .8), C.steelD, "metal");
+        add("body", box(1.6, 21, 0, .7, 5, 8.6), C.glow, "glow");
+        add("body", box(1.7, 21, 0, .5, 5.8, 9.4, {bevel:0}), C.dark, "dark");
+        add("body", box(-11, 18, 0, 2.4, 9, 9), C.steelD, "metal");                     // противовес сзади
+        for(let i = 0; i < 3; i++) add("body", box(-12.3, 15 + i*3, 0, .4, 1, 7.6, {bevel:0}), C.dark, "dark");
+        // голова-сенсор с маячком
+        add("head", box(0, 0, 0, 6, 3.6, 6.4, {tx:.8, tz:.8}), C.steel, "metal");
+        add("head", box(3, 0.2, 0, .5, 1.2, 4.4), C.eye, "glow");
+        add("head", cyl(-0.6, 3.2, 0, 1.4, 2.4, 1, 8), "#F2A93B", "glow");
+        add("head", cyl(-0.6, 1.9, 0, 1.8, .6, 1, 8), C.dark, "dark");
+        // мачта погрузчика
+        for(const z of [-4.6, 4.6]) add("body", box(8.6, 15, z, 1.6, 22, 1.6, {bevel:0}), C.steelD, "metal");
+        add("body", box(8.6, 26, 0, 1.6, 1.4, 10.8, {bevel:0}), C.steelD, "metal");
+        // вилы и ящик (поднимаются)
+        add("fork", box(9.6, 3, 0, 1.4, 6, 9.4, {bevel:0}), C.dark, "dark");
+        for(const z of [-3.4, 3.4]) add("fork", box(15, .9, z, 10, .9, 1.6, {bevel:0}), C.steel, "metal");
+        add("fork", box(15.4, 6.8, 0, 9.4, 9.6, 11, {bevel:.8}), "#7A6040", "paint");
+        add("fork", box(15.4, 6.8, 0, 9.8, 1, 11.4, {bevel:0}), "#4E3E2A", "dark");
+        for(const z of [-5.7, 5.7]) add("fork", box(15.4, 6.8, z, 9.8, 9.8, .3, {bevel:0}), "#5E4A32", "paint");
+        add("fork", box(20.2, 8.6, 0, .3, 1.4, 6.4), C.glow, "glow");
+        add("fork", box(20.2, 5.6, 0, .3, 2.4, 2.4), "#E8E4DA", "paint");
+      } else {
+        const trader = kind === "trader";
+        body(add, C, trader ? {w:1, pauld:"round", legPaint:true} : {w:1.16, pauld:"dome", armW:1.15});
+        helm(add, C, {t:!trader});
+        if(trader){
+          // ранец снабжения: рама, два ящика с зелёными крестами, антенна
+          add("torso", box(-6.6, 10, 0, 3, 12, 12), C.steelD, "metal");
+          add("torso", box(-9.6, 13.5, -2.6, 5, 6, 6), "#7A6040", "paint");
+          add("torso", box(-9.4, 7.6, 2.6, 5.4, 5, 6.4), C.steel, "metal");
+          add("torso", box(-12.2, 13.5, -2.6, .3, 3.4, 1), C.glow, "glow"); add("torso", box(-12.2, 13.5, -2.6, .3, 1, 3.4), C.glow, "glow");
+          add("torso", cyl(-8, 22, 4.2, .35, 8, 1, 5), C.gun, "dark"); add("torso", box(-8, 26.4, 4.2, .9, .9, .9), C.glow, "glow");
+          // крест на груди и подсумки на поясе
+          add("torso", box(6.15, 10.4, 0, .4, 3.6, 1.2), C.glow, "glow"); add("torso", box(6.15, 10.4, 0, .4, 1.2, 3.6), C.glow, "glow");
+          for(const z of [-6.4, 6.4]) add("pelvis", box(1.2, -1.2, z, 4, 3.4, 2.2), "#5E4A32", "paint");
+          // голопланшет в правой руке
+          add("handR", box(2.6, -2.2, 0, 1, 5, 7, {bevel:.3}), C.dark, "dark");
+          add("handR", box(3.15, -2.2, 0, .3, 4.2, 6.2), "#1E3A2A", "dark");
+          add("handR", box(4.2, 2.6, 0, .3, 6.4, 8.4), C.glow, "holo");
+          add("handR", box(4.4, 2.8, 0, .3, 3.4, 1), "#DFFFE6", "glow"); add("handR", box(4.4, 2.8, 0, .3, 1, 3.4), "#DFFFE6", "glow");
+        } else {
+          // маска сварщика, кожаный фартук, топка в груди
+          add("head", box(4.1, 2.8, 0, 1.2, 4.6, 7.2, {tx:.9}), C.dark, "dark");
+          add("head", box(4.75, 3.3, 0, .3, .9, 4.6), C.eye, "glow");
+          add("head", box(-0.6, 7.2, 0, 5, 1, 3), C.trim, "trim");
+          add("pelvis", box(5.2, -4.6, 0, 1.2, 12, 11, {tx:1.05, bx:.9}), "#5A3A26", "paint");
+          add("pelvis", box(5.9, -0.6, 0, .3, 1, 10.6, {bevel:0}), C.trim, "trim");
+          add("torso", box(5.9, 9.2, 0, 1.2, 5, 6), "#1A0F0A", "dark");
+          for(let i = 0; i < 3; i++) add("torso", box(6.6, 8.4 + i*1.4, 0, .3, .7, 4.6), C.core, "glow");
+          add("torso", cyl(-6.4, 20, 3.4, 1.2, 6, 1, 8), C.gun, "dark");                     // выхлоп на спине
+          add("torso", cyl(-6.4, 23.4, 3.4, 1.5, .8, 1, 8), C.dark, "dark");
+          // кувалда: рукоять вдоль +Y от кисти, поперечный боёк
+          add("wR", cyl(0, 6, 0, .7, 16, 1, 8), "#5A3A26", "paint");
+          add("wR", box(0, 15.5, 0, 4.4, 4.6, 9.6, {bevel:.8}), C.steel, "metal");
+          for(const z of [-4.9, 4.9]) add("wR", box(0, 15.5, z, 4.8, 5, .6, {bevel:0}), "#C9D1D8", "trim");
+          add("wR", box(0, 15.5, 0, 4.8, 1, 9.8, {bevel:0}), C.dark, "dark");
+          // наковальня там, куда приходит удар (по позе удара), с раскалённой заготовкой
+          const B = bones("guard", pose("guard", "attack", 0.55)), hd = ap(B.wR, [0, 15.5, 0]);
+          const ax = hd[0], az = hd[2], top = Math.max(7, hd[1] - 2.6);
+          add("anvil", box(ax, 1.4, az, 10, 2.8, 8, {tx:.8, tz:.8}), C.dark, "dark");
+          add("anvil", box(ax, (top - 3.2)/2 + 2.4, az, 5.6, top - 5.6, 5, {tx:1.25, tz:1.15, bx:1.1, bz:1.05}), C.steelD, "metal");
+          add("anvil", box(ax, top - 1.6, az, 11, 3.2, 6.6, {tx:1.05, tz:1.05}), C.steel, "metal");
+          add("anvil", box(ax + 7.4, top - 1.2, az, 4.4, 2, 3.4, {tx:.15, tz:.4, bx:1, bz:.8}), C.steel, "metal");
+          add("anvil", box(ax - 6.2, top - 1.4, az, 1.8, 2.6, 5.4), C.steelD, "metal");
+          add("anvil", box(ax - .6, top + .2, az, 4.2, .9, 2.2), C.core, "glow");
+          hit = [ax, top + .4, az];
+        }
+      }
+    } finally { LOD = 0; }
+    m = {parts, kind, rim:C.glow, hit};
+    npcModels.set(k, m); return m;
+  }
+  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I, npcModel, npcBones, npcPose,
     itemParts, itemBones, itemIcon, itemPal, WPN, ARM, MISC, TIER_M, GRADE_C};
 })();
 // ---- HD-роботы в игре ----
@@ -13445,8 +13581,8 @@ function drawLobbyOverlay(t, dt){
     const g4 = ctx.createRadialGradient(px, py, 0, px, py, 60); g4.addColorStop(0, "rgba(155,123,255,.18)"); g4.addColorStop(1, "rgba(155,123,255,0)"); ctx.fillStyle = g4; circle(px, py, 60); ctx.fill(); }
   ctx.restore();
 }
-// ---- служащие базы: кладовщик (погрузчик на гусеницах), снабженец (с ранцем и голопланшетом), кузнец (с молотом) ----
-// Рисуются вектором в координатах мира, крупнее прежних (~70 px с головой). Площадка под ногами — цвет службы;
+// ---- служащие базы: кладовщик (погрузчик на гусеницах), снабженец (с ранцем и голопланшетом), кузнец (с кувалдой) ----
+// Модели — в MECH3D (npcModel), рисуются HD-кадрами, как роботы игроков. Площадка под ногами — цвет службы;
 // когда робот рядом — она светится, над головой — подсказка (E на компьютере).
 const NPC_ROLE = {storage:{c:"#5FD4E8", name:"Хранилище", sub:"Кладовщик"}, trader:{c:"#7BC98A", name:"Торговец", sub:"Снабжение"}, craft:{c:"#F2A93B", name:"Кузнец", sub:"Мастерская"}};
 function npcPad(x, y, c, near, t){
@@ -13458,84 +13594,59 @@ function npcPad(x, y, c, near, t){
   if(near){ ctx.globalAlpha = .14 + Math.sin(t*4)*.05; ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(x, y + 4, 38, 14, 0, 0, Math.PI*2); ctx.fill(); }
   ctx.restore();
 }
-function drawTownBot(x, y, t, role){
-  const ink = "#0B1015";
-  ctx.save(); ctx.translate(x, y); ctx.scale(0.9, 0.9); ctx.lineJoin = "round";
-  const stroke = (w) => { ctx.strokeStyle = ink; ctx.lineWidth = w || 1.6; ctx.stroke(); };
-  // объём: свет сверху-слева — светлее вверху, темнее внизу, блик по верхней кромке
-  const box = (bx, by, bw, bh, r, c) => {
-    const gr = ctx.createLinearGradient(0, by, 0, by + bh); gr.addColorStop(0, shade(c, 1.22)); gr.addColorStop(.55, c); gr.addColorStop(1, shade(c, .72));
-    rr(bx, by, bw, bh, r); ctx.fillStyle = gr; ctx.fill(); stroke();
-    if(bw > 9 && bh > 7){ ctx.fillStyle = "rgba(255,255,255,.16)"; ctx.fillRect(bx + Math.min(r, 3), by + 1.5, bw - 2*Math.min(r, 3), 1.2); ctx.fillRect(bx + 1.5, by + Math.min(r, 3), 1.2, bh*0.5); } };
-  const bolt = (bx, by) => { ctx.fillStyle = "rgba(0,0,0,.45)"; ctx.fillRect(bx, by, 2, 2); ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(bx, by, 1, 1); };
-  const bob = Math.sin(t*2.2)*1.2;
-  if(role === "storage"){
-    // гусеницы
-    for(const sx of [-1, 1]){ box(sx*16 - 8, -10, 16, 16, 4, "#262D35");
-      ctx.fillStyle = "#3A434D"; for(let q = 0; q < 4; q++){ const yy = -8 + ((q*4 + t*10) % 14); ctx.fillRect(sx*16 - 6, yy, 12, 2); } }
-    // корпус
-    box(-20, -40 + bob, 40, 32, 5, "#4E6378"); for(const [bx, by] of [[-17, -37], [15, -37], [-17, -14], [15, -14]]) bolt(bx, by + bob);
-    ctx.fillStyle = "#34465A"; ctx.fillRect(-18, -16 + bob, 36, 6);
-    ctx.fillStyle = "#C99A2E"; for(let s = -16; s < 16; s += 8) ctx.fillRect(s, -15 + bob, 4, 4);
-    // кабина с визором и маячком
-    box(-13, -58 + bob, 26, 20, 5, "#5A7088"); ctx.fillStyle = "#11171D"; rr(-10, -53 + bob, 20, 8, 3); ctx.fill();
-    ctx.fillStyle = "#5FD4E8"; ctx.globalAlpha = .75 + Math.sin(t*3)*.25; ctx.fillRect(-8, -51 + bob, 16, 3); ctx.globalAlpha = 1;
-    box(-4, -64 + bob, 8, 6, 2, "#2E3640");
-    const k = (Math.cos(t*4) + 1)/2; ctx.fillStyle = `rgba(242,169,59,${.4 + k*.6})`; circle(0, -65 + bob, 3); ctx.fill();
-    // вилы погрузчика с ящиком (ящик медленно поднимается и опускается)
-    const lift = (Math.sin(t*0.9) + 1)*4;
-    ctx.fillStyle = "#2E3640"; ctx.fillRect(-15, -36 + bob, 4, 34); ctx.fillRect(11, -36 + bob, 4, 34);
-    ctx.fillStyle = "#56616D"; ctx.fillRect(-16, -4 - lift, 32, 3);
-    box(-14, -26 - lift, 28, 22, 2, "#6B5A40"); ctx.fillStyle = "#857152"; ctx.fillRect(-13, -25 - lift, 26, 3);
-    ctx.fillStyle = "#5FD4E8"; ctx.fillRect(-10, -18 - lift, 20, 3); ctx.fillStyle = "rgba(255,255,255,.5)"; ctx.fillRect(-10, -12 - lift, 8, 2);
-    // луч сканера по ящику (раз в несколько секунд)
-    const sc = (t % 4)/4; if(sc < .35){ const yy = -26 - lift + sc/.35*22;
-      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.strokeStyle = "rgba(95,212,232,.8)"; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.moveTo(0, -48 + bob); ctx.lineTo(-14, yy); ctx.lineTo(14, yy); ctx.closePath(); ctx.globalAlpha = .35; ctx.fillStyle = "#5FD4E8"; ctx.fill(); ctx.globalAlpha = 1;
-      ctx.beginPath(); ctx.moveTo(-14, yy); ctx.lineTo(14, yy); ctx.stroke(); ctx.restore(); }
-  } else if(role === "trader"){
-    // ноги
-    for(const sx of [-1, 1]){ box(sx*7 - 4, -16, 8, 16, 2, "#2E3A33"); box(sx*7 - 6, -2, 12, 5, 2, "#1E2622"); }
-    // ранец со снабжением за спиной (ящики торчат над плечами)
-    box(-17, -58 + bob, 12, 12, 2, "#6B5A40"); box(5, -56 + bob, 12, 10, 2, "#4A5560");
-    ctx.fillStyle = "#7BC98A"; ctx.fillRect(-13, -54 + bob, 4, 4); ctx.fillRect(9, -53 + bob, 4, 3);
-    // корпус
-    box(-15, -46 + bob, 30, 32, 6, "#4F7A5A"); for(const [bx, by] of [[-12, -43], [10, -43]]) bolt(bx, by + bob);
-    ctx.fillStyle = "#11171D"; rr(-8, -36 + bob, 16, 10, 2); ctx.fill();
-    ctx.fillStyle = "#7BC98A"; for(let q = 0; q < 3; q++){ const hh = 2 + ((Math.sin(t*3 + q*1.4) + 1)*3 | 0); ctx.fillRect(-6 + q*5, -28 + bob - hh, 3, hh); }
-    ctx.fillStyle = "#36573F"; ctx.fillRect(-13, -18 + bob, 26, 4);
-    // голова с жёлтым визором
-    box(-10, -62 + bob, 20, 16, 6, "#5E8A68"); ctx.fillStyle = "#11171D"; rr(-7, -57 + bob, 14, 6, 2); ctx.fill();
-    ctx.fillStyle = "#FFD27A"; ctx.globalAlpha = .7 + Math.sin(t*4)*.3; ctx.fillRect(-5, -55 + bob, 3, 2); ctx.fillRect(2, -55 + bob, 3, 2); ctx.globalAlpha = 1;
-    // левая рука машет
-    const w = Math.sin(t*5)*.45;
-    ctx.save(); ctx.translate(-15, -42 + bob); ctx.rotate(-2.3 + w); box(0, -3, 16, 6, 3, "#4F7A5A"); box(14, -4, 6, 8, 2, "#36573F"); ctx.restore();
-    // правая рука держит голопланшет
-    box(13, -42 + bob, 6, 16, 3, "#4F7A5A"); box(14, -28 + bob, 14, 10, 2, "#1B232C");
-    ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = .55 + Math.sin(t*2.5)*.15; ctx.fillStyle = "#7BC98A";
-    ctx.beginPath(); ctx.moveTo(18, -28 + bob); ctx.lineTo(40, -50 + bob); ctx.lineTo(40, -26 + bob); ctx.lineTo(26, -28 + bob); ctx.closePath(); ctx.globalAlpha *= .35; ctx.fill(); ctx.globalAlpha = .9;
-    ctx.fillStyle = "#BFF5CB"; ctx.fillRect(31, -45 + bob, 4, 10); ctx.fillRect(28, -42 + bob, 10, 4); ctx.restore();
-  } else {
-    // кузнец: тяжёлый, широкий, с маской сварщика; бьёт молотом по заготовке на наковальне справа
-    const ph = (t*1.3) % 1, up = ph < .72, a = up ? -2.2 + ph/.72*1.6 : -.6 - (ph - .72)/.28*1.9;
-    box(22, -14, 26, 8, 2, "#6E7A86"); box(28, -6, 14, 10, 2, "#56616D");                                   // наковальня
-    const hot = (Math.sin(t*6) + 1)/2; ctx.fillStyle = `rgb(255,${120 + hot*80 | 0},60)`; rr(27, -18, 14, 5, 2); ctx.fill();
-    for(const sx of [-1, 1]){ box(sx*10 - 6, -16, 12, 16, 3, "#4A3426"); box(sx*10 - 8, -2, 16, 5, 2, "#2E2018"); }
-    box(-22, -48 + bob, 44, 36, 8, "#8A5A3E"); for(const [bx, by] of [[-18, -44], [16, -44], [-18, -24], [16, -24]]) bolt(bx, by + bob);
-    ctx.fillStyle = "#5E3C2A"; ctx.fillRect(-20, -20 + bob, 40, 6);
-    ctx.fillStyle = "#1A0F0A"; rr(-9, -38 + bob, 18, 12, 3); ctx.fill();                                    // топка в груди
-    ctx.fillStyle = `rgba(255,${130 + hot*60 | 0},50,.9)`; for(let q = 0; q < 3; q++) ctx.fillRect(-6 + q*5, -34 + bob, 3, 6);
-    box(-25, -50 + bob, 12, 12, 4, "#6E4A34"); box(13, -50 + bob, 12, 12, 4, "#6E4A34");                    // наплечники
-    box(-9, -62 + bob, 18, 14, 4, "#6E4A34"); ctx.fillStyle = "#1A1F25"; rr(-8, -58 + bob, 16, 7, 2); ctx.fill();   // голова и маска
-    ctx.fillStyle = `rgba(255,150,60,${.6 + hot*.4})`; ctx.fillRect(-6, -55 + bob, 12, 2);
-    box(-26, -40 + bob, 7, 18, 3, "#8A5A3E");                                                                // левая рука опущена
-    ctx.save(); ctx.translate(18, -42 + bob); ctx.rotate(a + 1.4);                                             // правая рука с молотом
-    box(-3, -3, 18, 7, 3, "#8A5A3E"); box(13, -4, 6, 9, 2, "#5E3C2A");
-    ctx.fillStyle = "#2A2F36"; ctx.fillRect(18, -1.5, 18, 3); ctx.fillStyle = "#4A535D"; ctx.fillRect(18, -1.5, 18, 1);
-    box(32, -9, 9, 18, 2, "#7A8691"); ctx.fillStyle = "#AEB8C2"; ctx.fillRect(39, -8, 2, 16); ctx.restore();
-    if(!up && ph > .97){ for(let i = 0; i < 6; i++) TOWN.sparks.push({x:x + 34, y:y - 18, vx:Math.random()*120 - 60, vy:-50 - Math.random()*70, life:.55}); }
+// служащий базы — HD-кадр из MECH3D (те же детали, свет и контур, что у роботов). Кадры кэшируются по
+// (кто, ракурс, кадр, масштаб ≤ ×2 экрана, ~100 КБ кадр, всего ≤ 36 МБ); новых строится по одному за кадр игры —
+// пока кадр не готов, виден прежний.
+// Торговец и кладовщик поворачиваются к пилоту, когда тот рядом (не дальше двух ракурсов от своего места),
+// кузнец работает у наковальни; в момент удара — искры с заготовки.
+const NPC_HD = {cache:new Map(), last:new Map(), bytes:0, cap:36e6, sc:1.55, FR:{trader:12, storage:12, craft:12}, T:{trader:2.6, storage:4.2, craft:1.5},
+  face:{storage:Math.PI/2, trader:Math.PI/4, craft:Math.PI*3/4}, top:{trader:96, craft:98, storage:88}, fid:-1, n:0, hitC:{}};
+function npcSprite(kind, dir, fi, dev){
+  const key = kind + "|" + dir + "|" + fi + "|" + dev; let sp = NPC_HD.cache.get(key); if(sp) return sp;
+  if(NPC_HD.fid !== now){ NPC_HD.fid = now; NPC_HD.n = 0; }
+  const lk = kind + "|" + dev, old = NPC_HD.last.get(lk);
+  if(old && NPC_HD.n >= 1) return old;                                     // не больше одного нового кадра за кадр игры (~5 мс)
+  NPC_HD.n++;
+  const m = MECH3D.npcModel(kind, 0), N = NPC_HD.FR[kind];
+  const F = MECH3D.project(m.parts, MECH3D.npcBones(kind, fi/N), dir/16*Math.PI*2, 0.25/(dev*dev));
+  sp = MECH3D.sprite(F, dev, m.rim); sp.m = m;
+  NPC_HD.cache.set(key, sp); NPC_HD.last.set(lk, sp); NPC_HD.bytes += sp.bytes;
+  while(NPC_HD.bytes > NPC_HD.cap && NPC_HD.cache.size > 1){ const k0 = NPC_HD.cache.keys().next().value, v = NPC_HD.cache.get(k0); NPC_HD.cache.delete(k0); NPC_HD.bytes -= v.bytes; }
+  return sp;
+}
+// точка модели → экран (относительно точки опоры), как в MECH3D.project: камера сверху под 30°
+function npcProj(pt, yaw, sc){
+  const c = Math.cos(yaw), s = Math.sin(yaw), x = c*pt[0] - s*pt[2], z = s*pt[0] + c*pt[2];
+  return [x*sc, (-pt[1]*Math.cos(Math.PI/6) + z*Math.sin(Math.PI/6))*sc];
+}
+function npcDir(role, x, y){
+  let a = NPC_HD.face[role];
+  if(role !== "craft" && p && !p.dead){
+    const d = Math.hypot(p.x - x, p.y - y);
+    if(d < 240 && d > 8){ let da = Math.atan2(p.y - y, p.x - x) - a; da = Math.atan2(Math.sin(da), Math.cos(da)); a += Math.max(-Math.PI/4, Math.min(Math.PI/4, da)); }
   }
+  return ((Math.round(a/(Math.PI/8)) % 16) + 16) % 16;
+}
+function drawTownBot(x, y, t, role){
+  const dir = npcDir(role, x, y), N = NPC_HD.FR[role], T0 = NPC_HD.T[role], c = (t/T0) % 1, fi = Math.floor(c*N) % N;
+  const dr = Math.min(dpr, 2), dev = Math.round(NPC_HD.sc*dr*4)/4, sp = npcSprite(role, dir, fi, dev);
+  ctx.save(); ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(sp.c, x - sp.ax/dr, y - sp.ay/dr, sp.c.width/dr, sp.c.height/dr);
   ctx.restore();
+  const yaw = dir/16*Math.PI*2;
+  if(role === "craft" && sp.m && sp.m.hit){                                   // искры в момент удара кувалды
+    const hitC = 0.62*0.55, prev = NPC_HD.hitC[role] ?? c;
+    if(prev < hitC && c >= hitC){ const [hx, hy] = npcProj(sp.m.hit, yaw, NPC_HD.sc);
+      for(let i = 0; i < 9; i++) TOWN.sparks.push({x:x + hx, y:y + hy, vx:Math.random()*140 - 70, vy:-40 - Math.random()*90, life:.45 + Math.random()*.3}); }
+    NPC_HD.hitC[role] = c;
+    const [hx, hy] = npcProj(sp.m.hit, yaw, NPC_HD.sc);                         // жар заготовки
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(x + hx, y + hy, 0, x + hx, y + hy, 26);
+    g.addColorStop(0, `rgba(255,140,60,${.35 + Math.sin(t*7)*.08})`); g.addColorStop(1, "rgba(255,140,60,0)"); ctx.fillStyle = g; circle(x + hx, y + hy, 26); ctx.fill(); ctx.restore();
+  } else if(role === "storage"){                                              // вращающийся маячок над сенсором
+    const [bx, by] = npcProj([-4.6*1.45, 31.6*1.45, 0], yaw, NPC_HD.sc), k = (Math.cos(t*4) + 1)/2;
+    ctx.save(); ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(x + bx, y + by, 0, x + bx, y + by, 22);
+    g.addColorStop(0, `rgba(242,169,59,${.15 + k*.45})`); g.addColorStop(1, "rgba(242,169,59,0)"); ctx.fillStyle = g; circle(x + bx, y + by, 22); ctx.fill(); ctx.restore();
+  }
 }
 {
   const _drawNpcT = drawNpc;
@@ -13544,7 +13655,7 @@ function drawTownBot(x, y, t, role){
       const R = NPC_ROLE[n.kind], near = nearNpc === n;
       npcPad(n.x, n.y, R.c, near, t);
       drawTownBot(n.x, n.y, t, n.kind);
-      const top = n.y - 82;
+      const top = n.y - NPC_HD.top[n.kind];
       label(R.name, n.x, top, R.c);
       ctx.save(); ctx.font = "11px Rubik, sans-serif"; ctx.textAlign = "center"; const st = T(R.sub);
       ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillText(st, n.x + 1, top + 14); ctx.fillStyle = "rgba(220,228,236,.75)"; ctx.fillText(st, n.x, top + 13); ctx.restore();
@@ -13576,6 +13687,34 @@ function drawTownBot(x, y, t, role){
     rocks.push({x:698, y:1066, r:12, deco:true}, {x:902, y:1066, r:12, deco:true});   // излучатели портала
     npcs = TWN_NPC.map(n => ({...n}));
     return {x:800, y:930};
+  };
+}
+// портрет служащего в шапке его окна (торговец, хранилище, кузнец): тот же HD-робот, крупно, по пояс
+{
+  const NPC_WIN = () => [[typeof renderTrader === "function" && renderTrader, "trader"], [typeof renderStorage === "function" && renderStorage, "storage"], [typeof renderCraft === "function" && renderCraft, "craft"]];
+  const port = {};
+  function npcPortrait(kind){
+    const k = kind + "|" + dpr; if(port[k]) return port[k];
+    const W = 58, H = 58, c = document.createElement("canvas"); c.width = Math.round(W*dpr); c.height = Math.round(H*dpr);
+    const g = c.getContext("2d"), m = MECH3D.npcModel(kind, 0), dev = 2.6*dpr;
+    const F = MECH3D.project(m.parts, MECH3D.npcBones(kind, kind === "craft" ? 0.9 : 0.1), (kind === "craft" ? 5 : 3)/16*Math.PI*2, 0.01);
+    const sp = MECH3D.sprite(F, dev, m.rim), col = NPC_ROLE[kind].c;
+    const gr = g.createRadialGradient(c.width/2, c.height*0.42, 2, c.width/2, c.height/2, c.width*0.7); gr.addColorStop(0, col + "55"); gr.addColorStop(1, "#0E141A");
+    g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+    // по пояс: верхние ~55% кадра (кладовщик — целиком), по центру над точкой опоры
+    const part = kind === "storage" ? 0.95 : 0.56, z = c.height*0.98/(sp.c.height*part);
+    g.drawImage(sp.c, c.width/2 - sp.ax*z, c.height*0.04, sp.c.width*z, sp.c.height*z);
+    port[k] = c; return c;
+  }
+  const _osNpc = openSheet;
+  openSheet = function(t, sub, fn){
+    const r = _osNpc(t, sub, fn), head = $("shTitle").parentElement.parentElement;
+    let box = $("shNpc"); const hit = NPC_WIN().find(([f]) => f && f === fn);
+    if(!hit){ if(box) box.hidden = true; return r; }
+    if(!box){ box = document.createElement("div"); box.id = "shNpc"; head.insertBefore(box, head.firstChild); }
+    box.hidden = false; box.style.setProperty("--nc", NPC_ROLE[hit[1]].c);
+    if(box.dataset.k !== hit[1] + dpr){ box.dataset.k = hit[1] + dpr; box.textContent = ""; try{ box.appendChild(npcPortrait(hit[1])); }catch(_){ box.hidden = true; } }
+    return r;
   };
 }
 // ===================== СЕЗОН: ЗАДАНИЯ И ОЧКИ СЕЗОНА =====================

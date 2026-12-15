@@ -2,6 +2,7 @@
 клавиатура на компьютере работает сразу после входа.
 
 - Планировка ангара прежняя: точка входа (800, 930) совпадает с сервером (pvpguard, loadtest), места NPC те же.
+- Служащие (торговец, кладовщик, кузнец) — HD-модели MECH3D, как роботы игроков; портрет в шапке окна.
 - Касание NPC: рядом — окно сразу; далеко — робот подъезжает (обходя энергоядро в центре) и открывает окно.
   Окно открывается по click, а не по pointerdown: иначе на телефоне click попадал на подложку и закрывал окно.
 - Рывок на Shift удалён вместе с функцией dash (умения «Реактивный скачок» и «Телепорт» остались).
@@ -72,6 +73,15 @@ process.stdout.write(run(`(() => {
     for(let i = 0; i < 200 && !opened.length; i++){ now += 0.05; update(0.05); }
     out[k + "@" + y] = {opened:opened.slice(), d:Math.round(Math.hypot(n.x - p.x, n.y - p.y)), go:!!NPC_GO.n};
   }
+  // служащие HD: модели из MECH3D, кузнец попадает кувалдой в заготовку на наковальне
+  out.hd = {};
+  for(const k of ["trader", "storage", "craft"]){
+    const m = MECH3D.npcModel(k, 0), F = MECH3D.project(m.parts, MECH3D.npcBones(k, 0.3), Math.PI/2);
+    out.hd[k] = {parts:m.parts.length, faces:F.length};
+  }
+  { const m = MECH3D.npcModel("craft", 0), B = MECH3D.npcBones("craft", 0.62*0.55);
+    const M = B.wR, h = [M[1]*15.5 + M[3], M[5]*15.5 + M[7], M[9]*15.5 + M[11]];
+    out.hd.strike = Math.hypot(h[0] - m.hit[0], h[1] - m.hit[1], h[2] - m.hit[2]); }
   // ручное движение отменяет подъезд
   p = mk(); p.x = 800; p.y = 935; npcAct(npcs.find(q => q.kind === "storage"));
   keys.KeyS = true; now += 0.05; update(0.05); keys.KeyS = false;
@@ -96,6 +106,12 @@ process.stdout.write(run(`(() => {
 
     def test_near_opens_at_once(self):
         self.assertEqual(self.r["storage@600"]["opened"], ["storage"])
+
+    def test_hd_npc_models(self):
+        for k in ("trader", "storage", "craft"):
+            self.assertGreater(self.r["hd"][k]["parts"], 30, k)
+            self.assertGreater(self.r["hd"][k]["faces"], 150, k)
+        self.assertLess(self.r["hd"]["strike"], 4)           # боёк кувалды в момент удара — у заготовки
 
     def test_manual_move_cancels(self):
         self.assertTrue(self.r["cancel"])
