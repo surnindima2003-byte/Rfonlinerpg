@@ -5877,7 +5877,6 @@ setTimeout(dbgAllow, 0);       // права на панель отладки: �
     }
     serverEpoch = r.epoch; NET.loaded = true;
     LOOT_V2 = r.loot === 2;                              // Лут 2.0 включает сервер (переменная LOOT_V2 в Railway)
-    ACC_BORN = +r.born || 0; if(r.gold_age) GOLD_AGE = +r.gold_age;   // золото — аккаунтам старше GOLD_AGE дней
     if(typeof hdIconWarm === "function") setTimeout(hdIconWarm, 1200);   // значки своих вещей — заранее, в простое
     if(!srv) push(true);
     (r.grants || []).forEach(applyGrant);
@@ -10577,9 +10576,6 @@ const LOOT_BANDS = [[9, 70, [88, 12, 0, 0]], [19, 150, [40, 55, 5, 0]], [34, 260
 // золото — отдельный сверхредкий бросок: 1 на N убийств, у главаря ×GOLD_BOSS (зеркало items.GOLD_RATE, GOLD_BOSS):
 // одна золотая вещь своими силами — не раньше чем за ~2 месяца игры по 5 ч в день (решение владельца 15.12.2026)
 const GOLD_RATE = [[19, 0], [34, 1500000], [49, 625000], [1e6, 250000]], GOLD_BOSS = 25;
-// золото падает только аккаунтам старше GOLD_AGE дней с первого входа (items.GOLD_MIN_AGE_DAYS); ACC_BORN — с сервера
-let ACC_BORN = 0, GOLD_AGE = 60;
-function goldDaysLeft(){ if(!ACC_BORN) return GOLD_AGE; return Math.max(0, Math.ceil(GOLD_AGE - (Date.now()/1000 - ACC_BORN)/86400)); }
 function goldRate(lv){ const r = GOLD_RATE.find(b => lv <= b[0]) || GOLD_RATE[GOLD_RATE.length - 1]; return r[1] ? 1/r[1] : 0; }
 // моб ниже игрока на 6 / 7 / 8 ур. — 80 / 50 / 20% шанса вещи, на 9+ — не падают (items.GAP_FROM, GAP_CURVE)
 const LOOT_GAP = {from:6, curve:[0.8, 0.5, 0.2]};
@@ -10614,7 +10610,7 @@ function mobDrops(type, loc){
   // вещи своего уровня и до 10 ниже; у монстров Мира выше 50 ур. — как у 50-го (иначе с топ-спотов снаряжение не падало бы вовсе:
   // старшее поколение — 45 ур.), gearLv — как items.WORLD_GEAR_LV на сервере
   const gl = k.gearLv || lv, pool = GEAR_IDS.filter(id => !ITEMS[id].starter && (ITEMS[id].lvl || 1) <= gl + 2 && (ITEMS[id].lvl || 1) >= gl - 10);
-  out.gear = {pool, per:gearPer(gl), gap:LOOT_V2 ? lootGap(lv) : 1, goldLock:goldDaysLeft()};
+  out.gear = {pool, per:gearPer(gl), gap:LOOT_V2 ? lootGap(lv) : 1};
   if(out.gear.gap < 1) out.gear.per = out.gear.per.map(v => v*out.gear.gap);
   // самоцветы: в цехах, Фарм-зоне, Сезонной зоне и в Мире. Бросает их сервер (items.roll_gems), здесь — шансы для карты
   out.gems = GEM_LOCS.includes(loc) ? GEM_STONES.map(id => ({id, chance:P(GEMS[id].kind === "c" ? +(0.0033 + 0.000036*s).toFixed(6) : +(0.00033 + 0.0000036*s).toFixed(7))})) : [];
@@ -10628,7 +10624,6 @@ function mobDrops(type, loc){
     out.items.forEach(it => it.chance = Math.min(0.9, it.chance*ELITE.LOOT));
     out.gear.per = LOOT_V2 ? gearPer2(gl, ELITE.LOOT*out.gear.gap, false) : out.gear.per.map(v => Math.min(0.5, v*ELITE.LOOT));
   }
-  if(out.gear && out.gear.goldLock && out.gear.per[3] > 0){ out.gear.per[3] = 0; out.gear.goldHidden = true; }   // аккаунт моложе GOLD_AGE дней
   return out;
 }
 const POT_DROP = [["pot_hp", 1/2000], ["pot_atk", 1/3000], ["pot_xp", 1/6000]];   // зеркало items.POT_DROP на сервере
@@ -10929,10 +10924,10 @@ function mobCard(type){
     const bk = D.items.filter(i => i.sect === "book"), bp = D.items.filter(i => i.sect === "bookp");
     const lateBooks = `${bk.length ? `<div class="dsect">Книги навыков (все классы)</div>` + bk.map(bookRow).join("") : ""}${bp.length ? `<div class="dsect">Книги пассивок (все классы)</div>` + bp.map(bookRow).join("") : ""}`;
     if(D.gear && D.gear.gap < 1) h += `<div class="dsect" style="color:#F2A65A">${D.gear.gap ? "Моб слабее тебя на 6+ ур.: снаряжение падает реже (" + Math.round(D.gear.gap*100) + "% шанса)" : "Моб слабее тебя на 9+ ур.: снаряжение не падает"}</div>`;
-    if(D.gear && D.gear.goldHidden) h += `<div class="dsect" style="color:#F2C14B">Золото падает аккаунтам старше ${GOLD_AGE} дней — тебе осталось ${D.gear.goldLock} дн.</div>`;
     if(D.gear) D.gear.per.forEach((per, g) => {
       if(!per) return;
-      h += `<div class="dsect">Снаряжение (${GRADES[g].name.toLowerCase()}) · ${pctF(per)} за моба</div>` + D.gear.pool.map(id => row(icon(id, g), ITEMS[id].name, "×1 · " + pctF(per/D.gear.pool.length), g ? GRADES[g].color : "")).join("");
+      const gold = g === 3;                              // шанс золота игра не показывает: «редкая находка» у всех
+      h += `<div class="dsect">Снаряжение (${GRADES[g].name.toLowerCase()}) · ${gold ? "редкая находка" : pctF(per) + " за моба"}</div>` + D.gear.pool.map(id => row(icon(id, g), ITEMS[id].name, gold ? "редко" : "×1 · " + pctF(per/D.gear.pool.length), g ? GRADES[g].color : "")).join("");
     });
     h += lateBooks;
   }
@@ -13975,7 +13970,7 @@ function elDropRows(){
   h += row(icon(SHARD_IDS[0]), "Осколок уникального сета (любой)", pctF(sh), "#C77DFF");
   for(const i of D.items.filter(i => i.sect === "book" || i.sect === "bookp")){ const it = ITEMS[i.id], C = it.cls && CLASSES[it.cls];
     h += row(icon(i.id), it.name, pctF(i.chance), C ? C.color : "#C9D1D8"); }
-  if(D.gear) D.gear.per.forEach((per, g) => { if(per) for(const id of D.gear.pool) h += row(icon(id, g), ITEMS[id].name, pctF(per/D.gear.pool.length), GRADES[g].color); });
+  if(D.gear) D.gear.per.forEach((per, g) => { if(per) for(const id of D.gear.pool) h += row(icon(id, g), ITEMS[id].name, g === 3 ? "редко" : pctF(per/D.gear.pool.length), GRADES[g].color); });
   return h;
 }
 const ELITE_SHARD = [4.0, 0.1];                 // SHARD_BASE и SHARD_STEP по умолчанию в items.py (сверяет test_elite.py)
