@@ -1035,6 +1035,9 @@ button.li{width:100%;font:inherit;color:inherit}
 .sm-set b{display:block;color:var(--cc);font-size:12.5px;margin-bottom:4px}
 .sm-set div{display:flex;gap:8px;margin-top:2px}.sm-set i{flex:0 0 62px;font-style:normal;color:#8A96A3}
 .spt-pool{font-size:12px;color:var(--muted);margin:-2px 0 8px}
+/* шапка «Квесты» — как у остальных вкладок: значок цвета фракции и заголовок слева, обычным регистром */
+.qs-head svg{color:var(--faction);width:22px;height:22px}
+.qs-head h1{margin:0;letter-spacing:0;text-transform:none;font-size:20px}
 #shNpc{flex:0 0 auto;width:58px;height:58px;border-radius:14px;overflow:hidden;border:1px solid var(--nc,#F2A93B);box-shadow:0 0 0 3px rgba(0,0,0,.25),0 0 14px color-mix(in srgb,var(--nc,#F2A93B) 35%,transparent);margin-right:2px;align-self:center}
 #shNpc[hidden]{display:none}
 #shNpc canvas{width:58px;height:58px;display:block}
@@ -1726,6 +1729,30 @@ textarea.field{min-height:70px;resize:vertical}
 .gmenu{width:84px;top:calc(max(var(--hb, 120px), 104px) + 4px)}
 .gm-toggle{padding:6px 8px !important}
 .talk{font-size:12px !important;padding:7px 12px !important}
+}
+/* ---- 16.12.2026: прозрачное окно обучения, без наложений ---- */
+/* Карточка наставника и окна приветствия/финала — полупрозрачное «стекло»: игра видна сквозь них. Текст шага
+   целиком (раньше в игре обрезался на двух строках). Баннер главы встаёт под карточкой, уведомления — над окном. */
+.tutcard{background:linear-gradient(180deg,rgba(18,26,36,.6),rgba(10,15,21,.52));-webkit-backdrop-filter:blur(7px) saturate(1.25);backdrop-filter:blur(7px) saturate(1.25);border:1px solid rgba(242,193,75,.55);box-shadow:0 8px 24px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.07)}
+.tutcard.need{border-color:rgba(95,212,232,.75);box-shadow:0 8px 24px rgba(0,0,0,.32),0 0 0 3px rgba(95,212,232,.12)}
+.tutcard .tc-tx p{text-shadow:0 1px 2px rgba(0,0,0,.7);color:#EEE8DC}
+.tutcard .tc-head button{background:rgba(255,255,255,.1);color:#C9D1D8}
+.tutcard.g{width:min(300px,calc(100% - 20px))}
+.tutcard.g .tc-tx p{display:block;-webkit-line-clamp:unset;overflow:visible;cursor:default}
+.tutcard.g.moving{opacity:.4}
+.tutcard.min{background:rgba(14,20,27,.62)}
+.tutmodal{background:rgba(5,8,12,.34);-webkit-backdrop-filter:blur(1.5px);backdrop-filter:blur(1.5px)}
+.tm-card{background:linear-gradient(180deg,rgba(24,34,45,.66),rgba(14,20,27,.6));-webkit-backdrop-filter:blur(12px) saturate(1.25);backdrop-filter:blur(12px) saturate(1.25);border:1px solid rgba(242,193,75,.6);box-shadow:0 18px 50px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
+.tm-card p{text-shadow:0 1px 2px rgba(0,0,0,.55)}
+.tm-ch div,.tm-tips li{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12)}
+.tm-btn.alt{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14);color:#C9D1D8}
+.tutbanner{top:var(--tutBanner,26%);background:linear-gradient(90deg,transparent,rgba(12,17,23,.66) 20%,rgba(12,17,23,.66) 80%,transparent);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.tutring.dim{box-shadow:0 0 0 200vmax rgba(4,7,11,.4),0 0 0 4px rgba(242,193,75,.25),0 0 18px #F2C14B}
+body.tm-open .toast{z-index:67;top:14px !important;bottom:auto !important}
+/* на широком экране вкладки — колонкой 980 px по центру, а не строками через весь экран */
+@media (min-width:900px){
+  .prof,.qs{padding-left:max(12px,calc((100% - 980px)/2));padding-right:max(12px,calc((100% - 980px)/2))}
+  .pscreen>*{width:100%;max-width:980px;margin-left:auto;margin-right:auto;box-sizing:border-box}
 }
 </style>
 </head>
@@ -2795,7 +2822,7 @@ function placeToast(t){
 function toast(msg){
   const t = $("toast"); t.textContent = msg;
   try{ placeToast(t); }catch(_){}
-  t.classList.add("show"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), toastMs(msg));
+  t.classList.add("show"); t._at = performance.now(); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), toastMs(msg));
   if(!t._tap){ t._tap = true; t.addEventListener("click", () => { clearTimeout(t._h); t.classList.remove("show"); }); }
 }
 
@@ -3520,9 +3547,27 @@ function updateEnemies(dt, st){
 // ===================== ОТРИСОВКА =====================
 function rr(x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
 function circle(x, y, r){ ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); }
+// ---- подписи над головой не налезают друг на друга (16.12.2026) ----
+// За кадр собираем прямоугольники уже нарисованных подписей. Подписи NPC и порталов (label) только занимают место;
+// имя пилота с гильдией (drawNameStack) поднимается над занятым — как стопка имён в толпе в MMO.
+// Подписи NPC и порталов рисуются после всех роботов (defer → flush): иначе робот, прошедший перед NPC, закрывал его имя.
+const LBL = {b:[], late:[], front:[], defer:false,
+  add(x, y, w, h){ this.b.push([x, y, w, h]); },
+  later(fn){ if(this.defer) this.late.push(fn); else fn(); },
+  flush(){ const L = this.late; this.late = []; for(const fn of L){ try{ fn(); }catch(_){} } },
+  fit(x, bottom, w, h){
+    let yy = bottom;
+    for(let k = 0; k < 6; k++){
+      const hit = this.b.find(([bx, by, bw, bh]) => x - w/2 < bx + bw && x + w/2 > bx && yy - h < by + bh && yy > by);
+      if(!hit) break; yy = hit[1] - 2;
+    }
+    return yy;
+  }};
 function label(text, x, y, color){
   text = T(text);
   ctx.font = "13px Rubik, sans-serif"; ctx.textAlign = "center";
+  { const w = ctx.measureText(text).width + 6; LBL.add(x - w/2, y - 13, w, 17); }
+  if(LBL.defer){ LBL.late.push(() => { const d = LBL.defer; LBL.defer = false; try{ label(text, x, y, color); } finally { LBL.defer = d; } }); return; }
   ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillText(text, x+1, y+1); ctx.fillStyle = color; ctx.fillText(text, x, y);
 }
 
@@ -3720,7 +3765,8 @@ function drawNpc(n, t){
     ctx.restore();
     const nm = n.kind === "back" && LOCS[locKey] && LOCS[locKey].elite ? "Выход из зоны" : n.kind === "back" && LOCS[locKey] && LOCS[locKey].named ? "Город" : NPC_INFO[n.kind].name;
     const lock = n.kind === "season" && !(typeof ticketActive === "function" && ticketActive()) && !window.NET_ADMIN;
-    label((lock ? "🔒 " : "") + nm, n.x, n.y - 62*NPC_K, lock ? "#E0694A" : c1); return;
+    const onIt = p && Math.abs(p.x - n.x) < 70 && p.y > n.y - 90 && p.y < n.y + 40;
+    label((lock ? "🔒 " : "") + nm, n.x, onIt ? n.y + 58*NPC_K : n.y - 62*NPC_K, lock ? "#E0694A" : c1); return;
   }
   ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(4, 22, 40, 14, 0, 0, Math.PI*2); ctx.fill();
   if(n.kind === "trader"){
@@ -3798,8 +3844,11 @@ function nameText(text, x, y, color, font){
 // шрифт мог догрузиться позже — перерисуем подписи уже им
 if(document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => nameCache.clear());
 function drawNameStack(x, y, nick, nickColor, g){
+  const gt = g && g.tag, bottom = y - 28, h = gt ? 54 : 19, w = Math.max(40, String(nick).length*7.2 + 8, gt ? String(g.name || "").length*6.2 + 36 : 0);
+  const nb = LBL.fit(x, bottom, w, h); y += nb - bottom;
+  LBL.add(x - w/2, nb - h, w, h);
   nameText(nick, x, y - 32, nickColor, "600 13px Rubik, sans-serif");
-  if(!g || !g.tag) return;
+  if(!gt) return;
   const gc = /^#[0-9A-Fa-f]{6}$/.test(g.color || "") ? g.color : "#F2A93B";
   nameText("[" + g.tag + "] " + (g.name || ""), x, y - 47, gc, "11px Rubik, sans-serif");
   drawEmblem(x, y - 68, 22, g.icon || "gear", gc);
@@ -3988,6 +4037,7 @@ const beamColor = plasma => plasma ? "#C77DFF" : (classParams().color && S.cls !
 const beamPlasma = b => !!(b.plasma || (S.eq.weapon && ITEMS[S.eq.weapon.id] && ITEMS[S.eq.weapon.id].tier >= 4));
 function draw(t){
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  LBL.b.length = 0; LBL.front.length = 0; LBL.late.length = 0;
   // мягкая камера: догоняет робота с небольшой задержкой и чуть смотрит вперёд по ходу движения
   // при входе в локацию, телепорте и воскрешении — сразу на месте, без «полёта» через карту
   // точка, за которой следит камера: обычно робот, у мирового босса — между роботом и боссом (camFocus)
@@ -4005,7 +4055,7 @@ function draw(t){
   ctx.save(); ctx.translate(-cx + Math.round(shx*dpr)/dpr, -cy + Math.round(shy*dpr)/dpr);
   if(locKey === "lobby") drawLobby(cx, cy, t); else if(LOCS[locKey].dungeon) drawDungeon(cx, cy, t); else drawField(cx, cy);
   drawRocks(cx, cy);
-  for(const n of npcs) drawNpc(n, t);
+  LBL.defer = true; try{ for(const n of npcs) drawNpc(n, t); } finally { LBL.defer = false; }
   for(const s of sparks){ ctx.fillStyle = "#FFB347"; ctx.globalAlpha = s.life*2; ctx.fillRect(s.x, s.y, 3, 3); } ctx.globalAlpha = 1;
   drawDrops();
   FX2.under(t, drawDt, cx, cy);                                                // гарь, ударные волны, оседающие корпуса, обломки
@@ -4017,8 +4067,10 @@ function draw(t){
   if(!p.dead && droneOn()) droneShadow(DR.x, p.y + 4);
   if(!p.dead) drawBot(p.x, p.y, p.ang, p.aim, t, p.ws > MOVE.walkMin || (p.moving && drawDt === 0), p.flash);
   if(!p.dead && droneOn()) drawMyDrone(t);
+  if(LBL.front.length){ const F = LBL.front; LBL.front = []; for(const fn of F){ try{ fn(); }catch(_){} } }
   if(typeof drawPvpLayer === "function") drawPvpLayer(t, drawDt);
   if(locKey === "lobby") drawLobbyOverlay(t, drawDt);
+  LBL.flush();                                                                 // подписи NPC и порталов — поверх роботов
   for(const b of bolts){ ctx.fillStyle = "#E0694A"; ctx.shadowColor = "#E0694A"; ctx.shadowBlur = 10; circle(b.x, b.y, 5); ctx.fill(); ctx.shadowBlur = 0; }
   for(const b of beams){
     // b.c — луч чужого умения: цвет и плазму прислал сам заклинатель (иначе он был бы цвета моего класса)
@@ -4551,6 +4603,9 @@ $("scrChar").addEventListener("click", e => {
 
 // ===================== НАВИГАЦИЯ И ЗАПУСК =====================
 function showTab(name){
+  // уведомление о прошлой вкладке не должно висеть поверх новой: старое (>0,4 с) прячем, свежее — переставляем
+  { const t = $("toast"); if(t && t.classList.contains("show")){ if(performance.now() - (t._at || 0) > 400){ clearTimeout(t._h); t.classList.remove("show"); }
+      else setTimeout(() => { try{ placeToast(t); }catch(_){} }, 0); } }
   const map = {game:"scrGame", char:"scrChar", map:"scrMap", quests:"scrQuests", guild:"scrGuild", top:"scrTop", profile:"scrProfile"}, nav = {game:"navGame", char:"navChar", map:"navMap", quests:"navQuests", guild:"navGuild", top:"navTop", profile:"navProfile"};
   for(const k in map){ $(map[k]).hidden = k !== name; if($(nav[k])) $(nav[k]).removeAttribute("aria-current"); }
   if($(nav[name])) $(nav[name]).setAttribute("aria-current", "page");
@@ -13653,10 +13708,13 @@ function drawTownBot(x, y, t, role){
   drawNpc = function(n, t){
     if(locKey === "lobby" && NPC_ROLE[n.kind]){
       const R = NPC_ROLE[n.kind], near = nearNpc === n;
-      npcPad(n.x, n.y, R.c, near, t);
-      drawTownBot(n.x, n.y, t, n.kind);
+      // служащий ближе к камере, чем пилот (ниже по экрану), рисуется после пилота — иначе пилот за его спиной
+      // оказывался поверх него
+      const body = () => { npcPad(n.x, n.y, R.c, near, t); drawTownBot(n.x, n.y, t, n.kind); };
+      if(LBL.defer && p && !p.dead && n.y > p.y && Math.abs(n.x - p.x) < 90 && n.y - p.y < 120) LBL.front.push(body); else body();
       const top = n.y - NPC_HD.top[n.kind];
-      label(R.name, n.x, top, R.c);
+      label(R.name, n.x, top, R.c); LBL.add(n.x - 42, top - 34, 84, 50);
+      LBL.later(() => {
       ctx.save(); ctx.font = "11px Rubik, sans-serif"; ctx.textAlign = "center"; const st = T(R.sub);
       ctx.fillStyle = "rgba(0,0,0,.7)"; ctx.fillText(st, n.x + 1, top + 14); ctx.fillStyle = "rgba(220,228,236,.75)"; ctx.fillText(st, n.x, top + 13); ctx.restore();
       // подсказка над головой: ромб (или клавиша E на компьютере, когда робот рядом)
@@ -13670,6 +13728,7 @@ function drawTownBot(x, y, t, role){
         ctx.strokeStyle = R.c; ctx.lineWidth = 2; ctx.strokeRect(-6, -6, 12, 12);
       }
       ctx.restore();
+      });
       return;
     }
     return _drawNpcT(n, t);
@@ -15235,7 +15294,10 @@ function tutPlace(c){
   }
   c.style.bottom = "auto"; c.style.top = Math.round(y + 8) + "px";
   // уведомления — сразу под карточкой, а не поверх неё или робота
-  const cb = c.getBoundingClientRect().bottom; if(cb > 0) document.body.style.setProperty("--tutToast", Math.round(cb + 6) + "px");
+  const cr = c.getBoundingClientRect(), cb = cr.bottom; if(cb > 0) document.body.style.setProperty("--tutToast", Math.round(cb + 6) + "px");
+  // баннер главы (≈300×70 по центру) — ниже карточки, если они пересекаются по ширине; иначе на обычном месте
+  const bw = Math.min(320, innerWidth), crossX = cr.right > (innerWidth - bw)/2 && cr.left < (innerWidth + bw)/2;
+  document.body.style.setProperty("--tutBanner", crossX && cb > 0 ? Math.round(cb + 46) + "px" : "26%");
 }
 function tutRender(force){
   const t = S.tutor, c = TUTD.card;
@@ -15358,7 +15420,7 @@ function tutMaybeIntro(){
 // ---- окна приветствия и финала ----
 function tutModal(kind, got){
   tutModalClose();
-  const m = document.createElement("div"); m.className = "tutmodal"; TUTD.modal = m;
+  const m = document.createElement("div"); m.className = "tutmodal"; TUTD.modal = m; document.body.classList.add("tm-open");
   const t = S.tutor, rep = tutAllPaid();
   if(kind === "intro"){
     m.innerHTML = `<div class="tm-card">
@@ -15392,7 +15454,7 @@ function tutModal(kind, got){
 }
 function tutModalClose(){
   if(!TUTD.modal) return;
-  TUTD.modal.remove(); TUTD.modal = null; TUTD.introT = 0;
+  TUTD.modal.remove(); TUTD.modal = null; TUTD.introT = 0; document.body.classList.remove("tm-open");
   if(!$("sheet").classList.contains("open")) paused = false;
 }
 
