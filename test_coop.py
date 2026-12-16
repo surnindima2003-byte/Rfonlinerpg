@@ -545,7 +545,8 @@ class GameMirror(unittest.TestCase):
         self.assertNotIn("soon", line)
         self.assertIn('when:"Доступно всегда"', line)
         self.assertIn('else if(d.ev === "coop" && typeof openCoop === "function") openCoop();', GAME)
-        self.assertIn('ev.id === "coop" ? coopPill()', GAME)
+        # статус в списке событий (17.12.2026: строка статуса под описанием вместо плашки поверх названия)
+        self.assertIn('if(ev.id === "coop"){ const lv = cpLvOk(), left = cpLeft();', GAME)
 
     def test_rules_in_window(self):
         for text in ("Создайте группу или войдите в чужую — начать забег может только лидер группы",
