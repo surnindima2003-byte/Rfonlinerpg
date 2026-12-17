@@ -196,7 +196,7 @@ class GapInKills(unittest.TestCase):
                 mock.patch.object(items, "roll", roll), mock.patch.object(mobguard, "allow_kill", lambda *a: True), \
                 mock.patch.object(items, "count_loot_kill", count_loot_kill), mock.patch.object(items, "dropup_mult", dropup_mult), \
                 mock.patch.object(items, "roll_soft", lambda *a, **k: []), mock.patch.object(items, "roll_pots", lambda *a, **k: []), \
-                mock.patch.object(items, "account_born", account_born):
+                mock.patch.object(items, "account_born", account_born), mock.patch.object(items, "GRAM_DROP_RATE", 0):
             asyncio.run(items.process_kills(session, 77, me, [{"mob": mob, "loc": "iron_canyon"}]))
         return seen
 

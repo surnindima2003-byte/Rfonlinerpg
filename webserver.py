@@ -3083,15 +3083,18 @@ def queue_kills(d, info, conn):
 
 async def handle_kills(d, info, conn):
     """Убийства мобов из сообщения pos. Ответ (выпавший лут) — сообщением kres с тем же номером пачки."""
-    exp = []
+    exp, got = [], []
     try:
         async with SessionLocal() as s:
-            drops, cap, lf = await items.process_kills(s, info["id"], info, d.get("mk"), exp)
+            drops, cap, lf = await items.process_kills(s, info["id"], info, d.get("mk"), exp, got)
     except Exception:
         log.exception("убийства uid=%s", info["id"])
         metrics.inc("kill.error")
-        drops, cap, lf, exp = [], info.get("lvl_cap"), 1.0, []
-    conn.push(realtime.encode({"t": "kres", "n": d.get("kn"), "drops": drops, "lvlCap": cap}))
+        drops, cap, lf, exp, got = [], info.get("lvl_cap"), 1.0, [], []
+    msg = {"t": "kres", "n": d.get("kn"), "drops": drops, "lvlCap": cap}
+    if got:
+        msg["gram"] = got                                  # GRAM с монстров (items.GRAM_DROP_RATE): уже на счету
+    conn.push(realtime.encode(msg))
     if exp:
         await share_party_xp(info, sum(exp))
 

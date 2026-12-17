@@ -1,7 +1,7 @@
 """Сводка экономики для админа (решение владельца 16.12.2026): деньги игры за сутки, неделю и сезон одним экраном.
 
 GRAM: пришло (TON, звёзды), потрачено в магазине, прошло через маркет и комиссия, выведено и ждёт вывода,
-рефералка и призы, сколько лежит на счетах и сколько из этого можно вывести. Плюс средние цены снаряжения
+рефералка, призы и GRAM с монстров, сколько лежит на счетах и сколько из этого можно вывести. Плюс средние цены снаряжения
 на маркете по грейдам за 7 дней, лом у активных игроков и призовой фонд текущего сезона.
 Только чтение — ничего не меняет.
 """
@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from models import GameSave, GramTx, GramWallet, GramWithdrawal, MarketHist
 
 NANO = 10 ** 9
-KINDS = ("deposit", "stars", "shop", "market_buy", "market_sell", "withdraw", "refund", "ref", "season_prize")
+KINDS = ("deposit", "stars", "shop", "market_buy", "market_sell", "withdraw", "refund", "ref", "season_prize", "mob")
 GRADES = ("серый", "зелёный", "синий", "золотой")
 
 
@@ -34,11 +34,11 @@ async def _flows(s, since):
         GramWithdrawal.status == "paid", GramWithdrawal.updated >= since))).first()
     wd_fee = int(paid[1] or 0) - int(paid[2] or 0)
     shop = -get("shop")
-    costs = get("ref") + get("season_prize")
+    costs = get("ref") + get("season_prize") + get("mob")        # GRAM с монстров (17.12.2026) — расход игры, как призы
     return {"deposit": _g(get("deposit")), "stars": _g(get("stars")), "shop": _g(shop),
             "market": _g(market_in), "market_fee": _g(market_fee),
             "withdraw_req": _g(-get("withdraw") - get("refund")), "withdraw_paid": _g(paid[2]), "withdraw_n": int(paid[0] or 0),
-            "ref": _g(get("ref")), "prizes": _g(get("season_prize")),
+            "ref": _g(get("ref")), "prizes": _g(get("season_prize")), "mob": _g(get("mob")),
             "house": _g(shop + market_fee + wd_fee - costs)}
 
 

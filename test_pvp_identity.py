@@ -58,7 +58,7 @@ class PartyXp(unittest.TestCase):
     def test_server_shares_on_verified_kills(self):
         hk = WEB[WEB.index("async def handle_kills"):]
         hk = hk[:hk.index("\nasync def ", 10)]
-        self.assertIn("process_kills(s, info[\"id\"], info, d.get(\"mk\"), exp)", hk)
+        self.assertIn("process_kills(s, info[\"id\"], info, d.get(\"mk\"), exp, got)", hk)       # got — капли GRAM (17.12.2026)
         self.assertIn("share_party_xp(info, sum(exp))", hk)
 
     def test_client_does_not_send_pxp(self):
