@@ -318,7 +318,7 @@ class ScreensBuildTranslatableText(unittest.TestCase):
 
     def test_times_have_spaces_for_units(self):
         self.has('${hh} ч ${mm} мин')                                # мировой босс
-        self.has('${hh} ч ${Math.floor(left%36e5/6e4)} мин')         # башня
+        self.has('return d ? `${d} д ${h} ч` : h ? `${h} ч ${m} мин`')   # таймеры событий: Башня, Босс, список (evDur)
         self.assertIsNone(re.search(r"\$\{hh\}ч|\}м</b>", GAME))
 
     def test_canvas_labels_go_through_T(self):

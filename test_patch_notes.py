@@ -33,10 +33,12 @@ class Patch1129(unittest.TestCase):
     def setUp(self):
         self.p = section("p-1129")
 
-    def test_is_newest(self):
-        first = re.search(r'<section\b[^>]*\bdata-patch="([^"]+)"', re.sub(r"<!--.*?-->", "", PATCHES, flags=re.S)).group(1)
-        self.assertEqual(first, "2026-11-29")
-        self.assertIn("<h1>Гильдии, баланс PvP и бот</h1>", PATCHES)
+    def test_is_listed(self):
+        # 17.12.2026 сверху встали декабрьские патчи (test_patch_1217.py); этот остаётся в списке и в оглавлении
+        ids = re.findall(r'<section\b[^>]*\bdata-patch="([^"]+)"', re.sub(r"<!--.*?-->", "", PATCHES, flags=re.S))
+        self.assertIn("2026-11-29", ids)
+        self.assertLess(ids.index("2026-12-10"), ids.index("2026-11-29"))
+        self.assertIn('<li><a href="#p-1129"><time datetime="2026-11-29">29 ноября 2026</time><span>Гильдии, баланс PvP и бот</span></a></li>', PATCHES)
 
     def test_guild_numbers(self):
         self.assertIn(f"до {guildlevels.SLOTS} пилотов", self.p)
