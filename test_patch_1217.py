@@ -1,7 +1,7 @@
 """Патчи 10–17 декабря 2026 во вкладке «Обновления» говорят то же, что делает код.
 
-Цифры Лута 2.0, маркета и нижних цен берутся из items.py и webserver.py: поменяли код — тест напомнит поправить
-патч-ноут. И то, что владелец решил не показывать игрокам (возраст аккаунта для золота), в патч-ноут не попадает.
+Цифры маркета и нижних цен берутся из webserver.py: поменяли код — тест напомнит поправить патч-ноут.
+И то, что владелец решил не показывать игрокам (возраст аккаунта для золота, Лут 2.0 и его шансы), в патч-ноут не попадает.
 Запуск: python -m unittest test_patch_1217
 """
 import re
@@ -36,26 +36,14 @@ class Order(unittest.TestCase):
 
 
 class Loot(unittest.TestCase):
-    def test_table_matches_loot_bands(self):
-        bands = re.search(r"LOOT_BANDS = \((.*?)\n\)", ITEMS, re.S).group(1)
-        rows = re.findall(r"\((\d[\d_*\s]*), (\d+), \((\d+), (\d+), (\d+), (\d+)\)\)", bands)
-        self.assertEqual(len(rows), 5)
-        lo, p = 1, section("p-1215")
-        for top, n, g, gr, b, gold in rows:
-            top = eval(top.replace("_", ""))
-            label = f"{lo}–{top}" if top < 10 ** 6 else f"{lo}+"
-            self.assertIn(f"<tr><td>{label}</td><td>1 на {n}</td><td>{g} / {gr} / {b}%</td></tr>", p)
-            self.assertEqual(gold, "0")                              # золото — отдельный бросок, не в таблице
-            lo = top + 1
-
-    def test_weak_mob_penalty(self):
-        self.assertIn("GAP_FROM, GAP_CURVE = 6, (0.8, 0.5, 0.2)", ITEMS)
-        self.assertIn("на 6, 7 и 8 уровней ниже&nbsp;— 80, 50 и 20% обычного шанса, на 9 и больше&nbsp;— вещи не падают", section("p-1215"))
-
-    def test_loot_v2_is_switch(self):
-        # патч-ноут обещает Лут 2.0: он за переключателем, на боевом сервере LOOT_V2=1 с 16.12.2026
-        self.assertIn('LOOT_V2 = env_int("LOOT_V2", 0) == 1', ITEMS)
-
+    def test_loot_v2_not_announced(self):
+        # решение владельца 17.12.2026: записи про Лут 2.0 из «Обновлений» убраны — ни таблицы шансов, ни штрафа за
+        # слабых мобов, ни кнопки в шапке. Сам Лут 2.0 работает (LOOT_V2=1 на боевом сервере с 16.12.2026).
+        for word in ("Лут 2", "Луту 2", "p1215-loot", "1 на 70", "1 на 330", "обычного шанса", "Серое / зелёное / синее",
+                     "редкая находка", "серое снаряжение не падает"):
+            self.assertNotIn(word, CLEAN, word)
+        self.assertIn('data-title="HD-вещи и маркет"', PATCHES)
+        self.assertIn("<span>HD-вещи и маркет</span>", PATCHES)
 
 class Market(unittest.TestCase):
     def test_lots_level_and_floor_prices(self):
