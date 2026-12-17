@@ -1391,6 +1391,16 @@ body.news-open .toast{z-index:67}
 .fr-steps li{counter-increment:fr;display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4;margin-bottom:9px}
 .fr-steps li::before{content:counter(fr);flex:none;width:24px;height:24px;margin-top:-1px;border-radius:50%;display:grid;place-items:center;font:700 12px Rubik,sans-serif;color:color-mix(in srgb,#9B7BFF 62%,var(--text));background:rgba(155,123,255,.16);border:1px solid rgba(155,123,255,.5)}
 .fr-go.gold{border-color:#B9862E;background:linear-gradient(180deg,#5A3E10,#33230A);color:#FFE08A}
+/* эмблемы событий (17.12.2026): своя оправа — без подложки; в списке эмблема вместо пары мехов */
+.fr-ic{width:84px;height:84px;background:none;border-radius:0}
+.fr-ic svg{width:84px;height:84px;filter:drop-shadow(0 5px 12px color-mix(in srgb,var(--c) 35%,transparent))}
+.ev-art{width:96px}
+.ev-emb{position:absolute;left:50%;top:50%;width:72px;height:72px;transform:translate(-50%,-50%)}
+.ev-emb svg{width:72px;height:72px;display:block;filter:drop-shadow(0 4px 8px rgba(0,0,0,.5))}
+.evcard.soon .ev-emb svg{filter:saturate(.45) brightness(.8) drop-shadow(0 4px 8px rgba(0,0,0,.5))}
+.evcard:active .ev-emb{transform:translate(-50%,-50%) scale(.94)}
+@media (prefers-reduced-motion:no-preference){.evcard.live .ev-emb{animation:evemb 2.4s ease-in-out infinite}}
+@keyframes evemb{50%{transform:translate(-50%,-50%) scale(1.06)}}
 /* номера шагов — в цвете события (раньше у всех, кроме «Сотрудничества», был фиолетовый «Страха») */
 .fr-steps li::before{color:color-mix(in srgb,var(--c) 62%,var(--text));background:color-mix(in srgb,var(--c) 16%,transparent);border-color:color-mix(in srgb,var(--c) 50%,transparent)}
 /* ---- элитная фарм-зона: окно события ---- */
@@ -11649,7 +11659,7 @@ function evStatus(ev){
 const EV_GROUPS = [["live", "Идёт сейчас"], ["always", "Всегда открыты"], ["sched", "По расписанию"], ["soon", "Скоро"]];
 function evCard(ev, st){
   return `<button type="button" class="evcard${ev.soon ? " soon" : ""}${st.live ? " live" : ""}" data-ev="${ev.id}" style="--c:${ev.color}">
-    <div class="ev-art">${ev.mechs.map((m, i) => `<span style="left:${10 + i*38}px">${mechImg(m, i % 2 ? "core" : "vex", {weapon:3}, 46)}</span>`).join("")}</div>
+    <div class="ev-art"><span class="ev-emb">${evEmblem(ev.id)}</span></div>
     <div class="ev-tx"><b>${ev.name}</b><small>${ev.desc}</small><div class="ev-st" data-evst="${ev.id}">${st.chip}<span class="ev-meta">${st.meta}</span></div></div><span class="chev">›</span></button>`;
 }
 function renderEvents(){
@@ -11676,19 +11686,134 @@ function openEvents(){
   }
 }
 
-// ---- иконки событий без своего окна-модуля: шестигранник в цвете события, как у «Страха» ----
-const evHex = (c, fill, inner) => `<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="${fill}" stroke="${c}" stroke-width="2.6" stroke-linejoin="round"/>
-  <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="none" stroke="${c}" stroke-opacity=".35" stroke-width="1.2"/>${inner}</svg>`;
-const TOWER_ICON = evHex("#E0463A", "#2A0E10", `<path d="M22 47V25h4v-4h4v4h4v-4h4v4h4v22z" fill="none" stroke="#FF8A7A" stroke-width="2.4" stroke-linejoin="round"/>
-  <path d="M28 47v-7a4 4 0 0 1 8 0v7" fill="none" stroke="#FF8A7A" stroke-width="2.2"/><path d="M32 28c2.4 3 3.6 4.8 3.6 6.4a3.6 3.6 0 0 1-7.2 0c0-1.6 1.2-3.4 3.6-6.4z" fill="#E0463A"/>`);
-const BOSS_ICON = evHex("#F2A93B", "#2A1C0A", `<path d="M19 40l-2-17 9 7 6-11 6 11 9-7-2 17z" fill="none" stroke="#FFD27A" stroke-width="2.4" stroke-linejoin="round"/>
-  <path d="M20 45h24" stroke="#FFD27A" stroke-width="2.6" stroke-linecap="round"/><circle cx="32" cy="33" r="2.6" fill="#F2A93B"/>`);
-const BATTLE_ICON = evHex("#E0694A", "#2A120C", `<path d="M20 20l17 17m-4 6l10-10M44 20L27 37m4 6L21 33" fill="none" stroke="#FFA184" stroke-width="2.6" stroke-linecap="round"/>
-  <path d="M18 44l4-4m24 4l-4-4" stroke="#FFA184" stroke-width="3.2" stroke-linecap="round"/>`);
-const TRIO_ICON = evHex("#4EA8F5", "#0C1A2A", `<g fill="#8CCBFF"><circle cx="20" cy="24" r="3.6"/><circle cx="20" cy="32" r="3.6"/><circle cx="20" cy="40" r="3.6"/></g>
-  <g fill="#FF9C8A"><circle cx="44" cy="24" r="3.6"/><circle cx="44" cy="32" r="3.6"/><circle cx="44" cy="40" r="3.6"/></g><path d="M29 32h6" stroke="#C9D1D8" stroke-width="2.4" stroke-linecap="round"/>`);
-const EV_ICON = {fear:() => FEAR_ICON, tower:() => TOWER_ICON, boss:() => BOSS_ICON, battle:() => BATTLE_ICON, "3x3":() => TRIO_ICON, coop:() => COOP_ICON, elite:() => ELITE_ICON};
-const evHead = (ev, chip, name, desc) => `<div class="fr-head"><div class="fr-ic">${EV_ICON[ev.id] ? EV_ICON[ev.id]() : ""}</div><div class="fr-tx"><b>${name || ev.name}</b><small>${desc || ev.desc}</small>${chip}</div></div>`;
+// ---- эмблемы событий (17.12.2026): металлическая оправа-шестигранник с заклёпками, светящееся поле в цвете события,
+// объёмный знак с градиентом, тёмным контуром и бликом. Каждый вызов даёт свои id градиентов — иконки можно ставить рядом ----
+const EVI = {n:0};
+const EV_EMB = {
+  fear:{c:"#9B7BFF", lt:"#E2D6FF", dk:"#2A1A5C", glow:"#C9A8FF"},
+  tower:{c:"#E0463A", lt:"#FFC2B8", dk:"#4A0E10", glow:"#FF6A4A"},
+  boss:{c:"#F2A93B", lt:"#FFE7A8", dk:"#4A2A06", glow:"#FFB84A"},
+  battle:{c:"#E0694A", lt:"#FFD0BC", dk:"#4A1A0C", glow:"#FF8A5A"},
+  "3x3":{c:"#4EA8F5", lt:"#CDE8FF", dk:"#0C2A4A", glow:"#6EC0FF"},
+  coop:{c:"#5BD38A", lt:"#D2FFE2", dk:"#0C3A22", glow:"#6EF0A0"},
+  elite:{c:"#F2C14B", lt:"#FFF2C2", dk:"#4A3406", glow:"#FFD86A"}};
+function evEmblem(id){
+  const P = EV_EMB[id] || EV_EMB.fear, u = "e" + (++EVI.n), hx = (r, cx = 48, cy = 48) => [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI/3*i - Math.PI/2; return `${(cx + Math.cos(a)*r).toFixed(1)},${(cy + Math.sin(a)*r).toFixed(1)}`; }).join(" ");
+  const rivets = [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI/3*i - Math.PI/2; return `<circle cx="${(48 + Math.cos(a)*41).toFixed(1)}" cy="${(48 + Math.sin(a)*41).toFixed(1)}" r="1.9" fill="url(#${u}rv)"/>`; }).join("");
+  const G = EV_GLYPH[id] ? EV_GLYPH[id](u, P) : "";
+  return `<svg viewBox="0 0 96 96" aria-hidden="true" class="evemb"><defs>
+    <linearGradient id="${u}rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9D1DA"/><stop offset=".18" stop-color="${P.lt}" stop-opacity=".9"/><stop offset=".5" stop-color="#4A5562"/><stop offset="1" stop-color="#141A21"/></linearGradient>
+    <radialGradient id="${u}fld" cx=".5" cy=".42" r=".62"><stop offset="0" stop-color="${P.c}" stop-opacity=".75"/><stop offset=".55" stop-color="${P.dk}"/><stop offset="1" stop-color="#07090D"/></radialGradient>
+    <radialGradient id="${u}gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="${P.glow}" stop-opacity=".55"/><stop offset="1" stop-color="${P.glow}" stop-opacity="0"/></radialGradient>
+    <linearGradient id="${u}sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="${u}g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".28" stop-color="${P.lt}"/><stop offset="1" stop-color="${P.c}"/></linearGradient>
+    <linearGradient id="${u}m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F4F7FA"/><stop offset=".45" stop-color="#A9B4C0"/><stop offset="1" stop-color="#4A5562"/></linearGradient>
+    <radialGradient id="${u}rv" cx=".35" cy=".35" r=".7"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#3A4450"/></radialGradient>
+    <linearGradient id="${u}m2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${P.lt}"/><stop offset=".5" stop-color="#6E7C88"/><stop offset="1" stop-color="#2A333C"/></linearGradient>
+    <filter id="${u}bl" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4"/></filter>
+  </defs>
+  <polygon points="${hx(46.5, 48, 50)}" fill="#000" opacity=".45"/>
+  <polygon points="${hx(46)}" fill="url(#${u}rim)" stroke="#07090D" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="${hx(38)}" fill="url(#${u}fld)" stroke="#07090D" stroke-width="2" stroke-linejoin="round"/>
+  <polygon points="${hx(35.5)}" fill="none" stroke="${P.c}" stroke-opacity=".55" stroke-width="1.1" stroke-linejoin="round"/>
+  ${rivets}
+  <circle cx="48" cy="50" r="30" fill="url(#${u}gl)"/>
+  ${G}
+  <path d="M17,30 L48,12 L79,30 L79,37 Q48,49 17,37 Z" fill="url(#${u}sh)" opacity=".6"/>
+</svg>`;
+}
+// знаки: всё рисуется в поле 96×96, центр около (48, 50)
+const EV_GLYPH = {
+  // «Страх»: череп меха со светящимися глазами, за ним — расходящиеся волны
+  fear:(u, P) => `
+    <path d="M18 58a30 30 0 0 1 0-20M78 38a30 30 0 0 1 0 20" fill="none" stroke="${P.glow}" stroke-opacity=".75" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M13 63a38 38 0 0 1 0-30M83 33a38 38 0 0 1 0 30" fill="none" stroke="${P.glow}" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/>
+    <path d="M30 47c0-15 8-22 18-22s18 7 18 22v6l-5 4v8H35v-8l-5-4z" fill="url(#${u}m)" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M34 44c1-11 6-15 14-15" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M35 42l10 3-1 6-8-1zM61 42l-10 3 1 6 8-1z" fill="#0A0614" stroke="#07090D" stroke-width="1"/>
+    <path d="M37 44l7 2-.7 3.6-5.5-.8zM59 44l-7 2 .7 3.6 5.5-.8z" fill="${P.lt}"/>
+    <path d="M38 45l4 1.2-.4 2-3.2-.5zM58 45l-4 1.2.4 2 3.2-.5z" fill="#fff"/>
+    <g filter="url(#${u}bl)" opacity=".9"><ellipse cx="40.5" cy="47" rx="5" ry="3" fill="${P.glow}"/><ellipse cx="55.5" cy="47" rx="5" ry="3" fill="${P.glow}"/></g>
+    <circle cx="31.5" cy="48" r="1.6" fill="#2A3440"/><circle cx="64.5" cy="48" r="1.6" fill="#2A3440"/>
+    <path d="M46 52h4l-2 4z" fill="#0A0614"/>
+    <path d="M39 60v5M43.5 60v5M48 60v5M52.5 60v5M57 60v5" stroke="#07090D" stroke-width="1.6"/>
+    <path d="M54 29l-3 6 3 3-2 5" fill="none" stroke="#07090D" stroke-width="1.3" stroke-linecap="round"/>`,
+  // «Кровавая башня»: башня с зубцами и горящим окном, сверху капля крови
+  tower:(u, P) => `
+    <path d="M24 74h48" stroke="#07090D" stroke-width="4" stroke-linecap="round"/>
+    <path d="M37 73l2-34h18l2 34z" fill="url(#${u}m)" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M34 40V29h5v4h5v-4h8v4h5v-4h5v11z" fill="url(#${u}m)" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M40 41l-1.6 31" stroke="#fff" stroke-opacity=".55" stroke-width="1.6"/>
+    <path d="M37 50h22M38 61h20" stroke="#07090D" stroke-opacity=".45" stroke-width="1.2"/>
+    <path d="M44 56v-5a4 4 0 0 1 8 0v5z" fill="#1A0606" stroke="#07090D" stroke-width="1.2"/>
+    <path d="M45 56v-4.6a3 3 0 0 1 6 0V56z" fill="${P.glow}"/><ellipse cx="48" cy="53" rx="5" ry="5" fill="${P.glow}" filter="url(#${u}bl)" opacity=".8"/>
+    <path d="M43 73v-5a5 5 0 0 1 10 0v5z" fill="#1A0606" stroke="#07090D" stroke-width="1.2"/>
+    <path d="M48 9c4 5.5 6 8.6 6 11.4a6 6 0 0 1-12 0c0-2.8 2-5.9 6-11.4z" fill="url(#${u}g)" stroke="#07090D" stroke-width="1.8"/>
+    <path d="M45.5 18.5a2.6 2.6 0 0 0 1.6 2.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+    <path d="M42 40c0 3-1 4-1 6a1.4 1.4 0 0 0 2.8 0c0-2-1.8-3-1.8-6zM55 40c0 2-.8 3-.8 4.4a1.2 1.2 0 0 0 2.4 0c0-1.4-1.6-2.4-1.6-4.4z" fill="${P.c}"/>`,
+  // «Мировой босс»: шлем владыки с рогами и горящей прорезью, над ним корона
+  boss:(u, P) => `
+    <path d="M33 49c-8 0-14-5-16-13-1-5 0-10 2-13 0 6 3 11 8 13 3 1 5 1 8 1z" fill="url(#${u}m)" stroke="#07090D" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M63 49c8 0 14-5 16-13 1-5 0-10-2-13 0 6-3 11-8 13-3 1-5 1-8 1z" fill="url(#${u}m)" stroke="#07090D" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M20 26c0 7 4 12 10 14M76 26c0 7-4 12-10 14" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M31 50c0-9 7-14 17-14s17 5 17 14v10l-6 9H37l-6-9z" fill="url(#${u}m)" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M35 48c1-6 6-9 13-9" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M34 53h28l-3 4H37z" fill="#1A0A02" stroke="#07090D" stroke-width="1.2"/>
+    <rect x="36" y="52" width="24" height="6" rx="3" fill="#FF5A2A" filter="url(#${u}bl)" opacity=".85"/><path d="M37 54.2h22l-1.6 1.8H38.6z" fill="${P.glow}"/><path d="M42 54.6h12" stroke="#fff" stroke-width="1"/>
+    <path d="M48 58v10" stroke="#07090D" stroke-width="1.6"/>
+    <path d="M33 34l-2-15 8 7 9-12 9 12 8-7-2 15z" fill="url(#${u}g)" stroke="#07090D" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M33 34h30" stroke="#07090D" stroke-width="2"/>
+    <circle cx="48" cy="26" r="2.6" fill="#E0463A" stroke="#07090D" stroke-width="1"/><circle cx="38.5" cy="29" r="1.7" fill="#4EA8F5"/><circle cx="57.5" cy="29" r="1.7" fill="#4EA8F5"/>`,
+  // «Битва»: скрещённые клинки над сужающимся кругом арены
+  battle:(u, P) => `
+    <circle cx="48" cy="50" r="25" fill="none" stroke="${P.glow}" stroke-opacity=".6" stroke-width="2.2" stroke-dasharray="6 5"/>
+    <path d="M48 21v6M48 79v-6M19 50h6M77 50h-6" stroke="${P.lt}" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M45 24l3 4 3-4M45 76l3-4 3 4M22 47l4 3-4 3M74 47l-4 3 4 3" fill="none" stroke="${P.lt}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    <g stroke="#07090D" stroke-width="2" stroke-linejoin="round">
+      <path d="M27 24l4-1 30 30-3 3-30-30z" fill="url(#${u}m)"/><path d="M69 24l-4-1-30 30 3 3 30-30z" fill="url(#${u}m)"/>
+      <path d="M54 56l8-8 4 4-8 8zM42 56l-8-8-4 4 8 8z" fill="url(#${u}g)"/>
+      <path d="M61 60l7 7-3 3-7-7zM35 60l-7 7 3 3 7-7z" fill="#5A3A28"/>
+      <circle cx="68.5" cy="70.5" r="3.4" fill="url(#${u}g)"/><circle cx="27.5" cy="70.5" r="3.4" fill="url(#${u}g)"/></g>
+    <path d="M30 26l26 26M66 26L40 52" stroke="#fff" stroke-opacity=".7" stroke-width="1.2"/>`,
+  // «3×3»: два щита с тройкой, между ними — молния
+  "3x3":(u, P) => `
+    <path d="M18 30l14-5 14 5v14c0 11-6 18-14 22-8-4-14-11-14-22z" fill="#2E7FD0" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M21 32l11-4 11 4v12c0 9-5 15-11 18" fill="none" stroke="#CDE8FF" stroke-opacity=".7" stroke-width="1.4"/>
+    <path d="M50 30l14-5 14 5v14c0 11-6 18-14 22-8-4-14-11-14-22z" fill="#C9403A" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M53 32l11-4 11 4v12c0 9-5 15-11 18" fill="none" stroke="#FFD0C8" stroke-opacity=".7" stroke-width="1.4"/>
+    <g fill="#fff" stroke="#07090D" stroke-width="1.6" paint-order="stroke"><circle cx="32" cy="37" r="3.2"/><circle cx="26.5" cy="47" r="3.2"/><circle cx="37.5" cy="47" r="3.2"/>
+      <circle cx="64" cy="37" r="3.2"/><circle cx="58.5" cy="47" r="3.2"/><circle cx="69.5" cy="47" r="3.2"/></g>
+    <path d="M51 22l-8 15h6l-4 15 11-19h-6l5-11z" fill="${P.glow}" filter="url(#${u}bl)" opacity=".9"/>
+    <path d="M51 22l-8 15h6l-4 15 11-19h-6l5-11z" fill="url(#${u}g)" stroke="#07090D" stroke-width="1.8" stroke-linejoin="round"/>
+    <path d="M30 76h36" stroke="${P.glow}" stroke-opacity=".5" stroke-width="2" stroke-linecap="round"/>`,
+  // «Сотрудничество»: два шлема пилотов плечом к плечу, связаны светящимся звеном
+  coop:(u, P) => `
+    <path d="M23 48c0-10 6-16 14-16s14 6 14 16v8l-5 6H28l-5-6z" fill="url(#${u}m2)" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M27 45c1-5 4-8 9-8" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M26 47h22v5H26z" fill="#0A1A12" stroke="#07090D" stroke-width="1"/><path d="M27.5 48.4h19v2.2h-19z" fill="${P.c}" opacity=".8"/>
+    <path d="M45 52c0-11 7-18 16-18s16 7 16 18v9l-6 7H51l-6-7z" fill="url(#${u}m)" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M49 50c1-7 5-11 12-11" fill="none" stroke="#fff" stroke-opacity=".65" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M48 53h26v6H48z" fill="#0A1A12" stroke="#07090D" stroke-width="1"/><rect x="47" y="52" width="28" height="8" rx="4" fill="${P.glow}" filter="url(#${u}bl)" opacity=".7"/><path d="M49.5 54.4h23v3h-23z" fill="${P.glow}"/><path d="M53 55.4h10" stroke="#fff" stroke-width="1"/>
+    <path d="M37 27v-5M61 29v-6" stroke="#07090D" stroke-width="2"/><circle cx="37" cy="21" r="2" fill="${P.lt}"/><circle cx="61" cy="22" r="2.2" fill="${P.lt}"/>
+    <path d="M30 72c6 5 30 5 36 0" fill="none" stroke="url(#${u}g)" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="48" cy="75" r="4" fill="url(#${u}g)" stroke="#07090D" stroke-width="1.6"/>`,
+  // «Элитная фарм-зона»: огранённый кристалл в лавровых крыльях, над ним три звезды
+  elite:(u, P) => {
+    const star = (x, y, r) => `<path d="${[...Array(10)].map((_, i) => { const a = Math.PI/5*i - Math.PI/2, q = i % 2 ? r*.45 : r; return (i ? "L" : "M") + (x + Math.cos(a)*q).toFixed(1) + "," + (y + Math.sin(a)*q).toFixed(1); }).join("")}Z" fill="url(#${u}g)" stroke="#07090D" stroke-width="1.2" stroke-linejoin="round"/>`;
+    const leaf = (x, y, a, s) => `<ellipse cx="${x}" cy="${y}" rx="${2.4*s}" ry="${5.2*s}" transform="rotate(${a} ${x} ${y})" fill="#C9A23A" stroke="#07090D" stroke-width="1"/>`;
+    return `${star(48, 19, 5.2)}${star(36, 23, 3.8)}${star(60, 23, 3.8)}
+    ${leaf(27, 54, -28, 1)}${leaf(24, 45, -8, .95)}${leaf(25, 36, 14, .85)}${leaf(31, 63, -50, 1)}
+    ${leaf(69, 54, 28, 1)}${leaf(72, 45, 8, .95)}${leaf(71, 36, -14, .85)}${leaf(65, 63, 50, 1)}
+    <path d="M36 40l6-8h12l6 8-12 30z" fill="${P.glow}" filter="url(#${u}bl)" opacity=".8"/>
+    <path d="M36 40l6-8h12l6 8-12 30z" fill="${P.c}" stroke="#07090D" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M42 32l-6 8h24l-6-8z" fill="#FFF2C2"/><path d="M42 32l3 8h6l3-8z" fill="#fff"/>
+    <path d="M36 40l12 30-3-30zM60 40L48 70l3-30z" fill="#B8862A"/><path d="M45 40l3 30 3-30z" fill="#FFE08A"/>
+    <path d="M36 40h24" stroke="#07090D" stroke-width="1.4"/>
+    <path d="M40 38l3-4" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>`; }
+};
+
+const EV_ICON = id => evEmblem(id);
+const evHead = (ev, chip, name, desc) => `<div class="fr-head"><div class="fr-ic">${evEmblem(ev.id)}</div><div class="fr-tx"><b>${name || ev.name}</b><small>${desc || ev.desc}</small>${chip}</div></div>`;
 
 // ---- «Битва» и «3×3»: окна событий в разработке — только то, что уже решено (правила из EVENTS), без выдуманных деталей ----
 const EV_SOON = {battle:[["Игроки", "Все против всех"], ["Победа", "Последний выживший"]], "3x3":[["Игроки", "3 на 3"], ["Награда", "Очки рейтинга"]]};
@@ -11735,10 +11860,6 @@ const fearUsed = () => { const f = S.fearTries; return f && f.day === fearDay() 
 const fearLeft = () => FEAR.TRIES - fearUsed();
 const fearLvOk = () => !!window.NET_ADMIN || S.level >= FEAR.MIN;
 const fearCan = () => fearLvOk() && (fearLeft() > 0 || !!window.NET_ADMIN);
-const FEAR_ICON = `<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="#1B1430" stroke="#9B7BFF" stroke-width="2.6" stroke-linejoin="round"/>
-  <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="none" stroke="#9B7BFF" stroke-opacity=".35" stroke-width="1.2"/>
-  <path d="M21.5 45V29.5a10.5 10.5 0 0 1 21 0V45l-3.5-2.8-3.5 2.8-3.5-2.8-3.5 2.8-3.5-2.8z" fill="#B49BFF"/>
-  <circle cx="27.6" cy="30.5" r="2.4" fill="#1B1430"/><circle cx="36.4" cy="30.5" r="2.4" fill="#1B1430"/></svg>`;
 
 // ---- окно события ----
 function renderFear(){
@@ -11747,7 +11868,7 @@ function renderFear(){
   const sub = !lv ? `Доступно с ${FEAR.MIN} уровня` : left ? "Войдите, чтобы начать" : "Новые попытки — в 00:00 МСК";
   const best = Math.min(FEAR.WAVES, S.fearBest || 0);
   body().innerHTML = `${evTop()}<section class="fr" style="--c:${ev.color}">
-    <div class="fr-head"><div class="fr-ic">${FEAR_ICON}</div><div class="fr-tx"><b>${ev.name}</b><small>${ev.desc}</small>${pill}</div></div>
+    <div class="fr-head"><div class="fr-ic">${evEmblem("fear")}</div><div class="fr-tx"><b>${ev.name}</b><small>${ev.desc}</small>${pill}</div></div>
     <div class="fr-tries"><small>Попыток на сегодня</small><b>${left}/${FEAR.TRIES}</b><span>${sub}</span>
       <div class="fr-best"><span>Рекорд</span><div class="fr-bar"><i style="width:${(best/FEAR.WAVES*100).toFixed(1)}%"></i></div><span>${best}/${FEAR.WAVES}</span></div></div>
     <button class="fr-go" type="button" data-evgo="fear" ${can ? "" : "disabled"}>Войти</button>
@@ -14718,9 +14839,6 @@ const elLvOk = () => !!window.NET_ADMIN || S.level >= ELITE.MIN;
 const elLeft = () => { if(!EL.st) return ELITE.LIMIT*60; const run = eliteLoc(locKey) ? (performance.now() - EL.leftT)/1000 : 0; return Math.max(0, EL.st.left - run); };
 const elMin = () => Math.ceil(elLeft()/60);
 const elParty = () => typeof NET !== "undefined" && NET.party ? NET.party : null;
-const ELITE_ICON = `<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="#241A0C" stroke="#F2C14B" stroke-width="2.6" stroke-linejoin="round"/>
-  <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="none" stroke="#F2C14B" stroke-opacity=".35" stroke-width="1.2"/>
-  <path d="M32 17.5l4.3 9.2 10 1.2-7.4 6.9 2 9.9L32 39.8l-8.9 4.9 2-9.9-7.4-6.9 10-1.2z" fill="none" stroke="#FFD66B" stroke-width="2.4" stroke-linejoin="round"/></svg>`;
 const elitePill = () => !elLvOk() ? `<i class="ev-live off">С ${ELITE.MIN} ур.</i>` : EL.st && elLeft() < 60 ? `<i class="ev-live off">Лимит на сегодня</i>` : `<i class="ev-live">Можно начать</i>`;
 
 // ---- окно события ----
@@ -14755,7 +14873,7 @@ function elDyn(){
   const list = open.length ? open.map(g => `<div class="el-g"><div class="el-gt"><b data-notr>★ ${esc(g.leader)}</b><small>${g.lvl} ур. · ${g.members.map(m => `<i style="background:${CLASSES[m.cls] ? CLASSES[m.cls].color : "#93A0AC"}"></i>`).join("")}</small></div>
       <span class="el-gn">${g.n}/${ELITE.SIZE}</span><button class="act" type="button" data-el-join="${esc(g.pid)}" ${canJoin ? "" : "disabled"}>Вступить</button></div>`).join("")
     : `<p class="el-none">${net ? "Открытых групп пока нет" : "Список групп появится, когда будет связь с сервером"}</p>`;
-  return `<div class="fr-head"><div class="fr-ic">${ELITE_ICON}</div><div class="fr-tx"><b>Элитная фарм-зона</b><small>Группа из ${ELITE.SIZE}</small>${pill}</div></div>
+  return `<div class="fr-head"><div class="fr-ic">${evEmblem("elite")}</div><div class="fr-tx"><b>Элитная фарм-зона</b><small>Группа из ${ELITE.SIZE}</small>${pill}</div></div>
     <div class="fr-tries"><small>Осталось минут сегодня</small><b>${left}/${ELITE.LIMIT} мин</b><span>${sub}</span></div>
     ${btn}${mine}<div class="el-sec">Открытые группы</div><div class="el-open">${list}</div>`;
 }
@@ -20642,10 +20760,6 @@ const cpLeftMs = () => CPZ.run ? Math.max(0, (+CPZ.run.left || 0) - (performance
 const cpTimeMs = () => CPZ.run ? Math.max(0, (+CPZ.run.tl || 0) - (CPZ.run.stage > 0 && CPZ.run.phase !== "done" ? performance.now() - CPZ.runT : 0)) : 0;
 const cpBoss = () => coopLoc(locKey) ? enemies[COOP.BOSS_IDX] || null : null;
 const mmss = ms => { const s = Math.ceil(ms/1000); return Math.floor(s/60) + ":" + String(s % 60).padStart(2, "0"); };
-const COOP_ICON = `<svg viewBox="0 0 64 64" aria-hidden="true"><polygon points="32,3 57,17.5 57,46.5 32,61 7,46.5 7,17.5" fill="#0F2219" stroke="#5BD38A" stroke-width="2.6" stroke-linejoin="round"/>
-  <polygon points="32,10 51,21 51,43 32,54 13,43 13,21" fill="none" stroke="#5BD38A" stroke-opacity=".35" stroke-width="1.2"/>
-  <circle cx="26" cy="25" r="6.2" fill="none" stroke="#8FF0B4" stroke-width="2.6"/><path d="M15 44.5c0-6.6 4.9-11 11-11s11 4.4 11 11" fill="none" stroke="#8FF0B4" stroke-width="2.6" stroke-linecap="round"/>
-  <circle cx="39.5" cy="23.5" r="5.2" fill="none" stroke="#5BD38A" stroke-width="2.4"/><path d="M40 31.4c5.3.3 9.3 4.2 9.3 9.9" fill="none" stroke="#5BD38A" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 function coopPill(){
   return !cpLvOk() ? `<i class="ev-live off">С ${COOP.MIN} ур.</i>` : cpLeft() < 1 && !window.NET_ADMIN ? `<i class="ev-live off">Нет попыток</i>` : `<i class="ev-live">Можно начать</i>`;
 }
@@ -20683,7 +20797,7 @@ function cpDyn(){
   const list = open.length ? open.map(g => `<div class="el-g"><div class="el-gt"><b data-notr>★ ${esc(g.leader)}</b><small>${g.lvl} ур. · ${g.members.map(m => `<i style="background:${CLASSES[m.cls] ? CLASSES[m.cls].color : "#93A0AC"}"></i>`).join("")}</small></div>
       <span class="el-gn">${g.n}/${COOP.SIZE}</span><button class="act" type="button" data-cp-join="${esc(g.pid)}" ${canJoin ? "" : "disabled"}>Вступить</button></div>`).join("")
     : `<p class="el-none">${net ? "Открытых групп пока нет" : "Список групп появится, когда будет связь с сервером"}</p>`;
-  return `<div class="fr-head"><div class="fr-ic">${COOP_ICON}</div><div class="fr-tx"><b>Сотрудничество</b><small>Совместное прохождение вдвоём</small>${pill}</div></div>
+  return `<div class="fr-head"><div class="fr-ic">${evEmblem("coop")}</div><div class="fr-tx"><b>Сотрудничество</b><small>Совместное прохождение вдвоём</small>${pill}</div></div>
     <div class="fr-tries"><small>Попыток на сегодня</small><b>${adm ? COOP.TRIES : left}/${COOP.TRIES}</b><span>${sub}</span></div>
     ${btn}${mine}<div class="el-sec">Открытые группы</div><div class="el-open">${list}</div>
     <div class="fr-grid"><div><small>Уровень</small><b>${COOP.MIN}+</b></div><div><small>Когда</small><b>Доступно всегда</b></div>

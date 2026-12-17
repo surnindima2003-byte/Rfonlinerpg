@@ -107,6 +107,33 @@ class Texts(unittest.TestCase):
             self.assertTrue(all(isinstance(v, str) and v for v in tr[k]), k)
 
 
+class Emblems(unittest.TestCase):
+    """Эмблемы событий (17.12.2026): оправа, поле в цвете события, объёмный знак — в шапке окна и в карточке списка."""
+
+    def test_used_in_list_and_windows(self):
+        self.assertIn('<div class="ev-art"><span class="ev-emb">${evEmblem(ev.id)}</span></div>', body("evCard"))
+        self.assertIn('<div class="fr-ic">${evEmblem(ev.id)}</div>', GAME)
+        for ev in ("fear", "elite", "coop"):
+            self.assertIn(f'<div class="fr-ic">${{evEmblem("{ev}")}}</div>', GAME)
+        for old in ("FEAR_ICON", "ELITE_ICON", "COOP_ICON", "TOWER_ICON", "BOSS_ICON", "evHex("):
+            self.assertNotIn(old, GAME)
+
+    @unittest.skipUnless(shutil.which("node"), "нет node")
+    def test_every_event_has_wellformed_svg(self):
+        import xml.etree.ElementTree as ET
+        a = GAME.index("// ---- эмблемы событий"); b = GAME.index("const EV_ICON = id => evEmblem(id);")
+        ids = re.findall(r'\{id:"([^"]+)"', GAME[GAME.index("const EVENTS = ["):GAME.index("];", GAME.index("const EVENTS = ["))])
+        self.assertEqual(len(ids), 7)
+        js = GAME[a:b] + f"\nprocess.stdout.write(JSON.stringify({json.dumps(ids)}.map(i => [evEmblem(i), evEmblem(i)])));"
+        out = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30, check=True).stdout)
+        for ev, (one, two) in zip(ids, out):
+            root = ET.fromstring(one)                                  # SVG собран без ошибок
+            self.assertTrue(root.tag.endswith("svg"), ev)
+            self.assertGreater(len(one), 2500, ev)                     # у каждого события свой знак, а не пустая оправа
+            u1 = re.search(r'id="(e\d+)rim"', one).group(1); u2 = re.search(r'id="(e\d+)rim"', two).group(1)
+            self.assertNotEqual(u1, u2, ev)                            # две иконки рядом не делят градиенты
+
+
 @unittest.skipUnless(shutil.which("node"), "нет node")
 class Durations(unittest.TestCase):
     def test_evdur(self):
