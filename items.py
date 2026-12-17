@@ -6,6 +6,7 @@
 import json
 import logging
 import random
+import uuid
 import re
 import secrets
 import time
@@ -791,6 +792,19 @@ LOOT_FLOOR = env_float("LOOT_FLOOR", 0.2)
 # ~46 000 «полных» убийств против ~4 600 у живого игрока. Теперь за сутки не больше ~4 900 полных убийств у любого.
 LOOT_ZERO = env_int("LOOT_ZERO_KILLS", 9000)
 
+# GRAM с монстров (решения владельца 17.12.2026): капля 0,01 GRAM с шансом 1 на GRAM_DROP_RATE засчитанных сервером
+# убийств — у всех одинаково: VIP, билет сезона, «Бонус к дропу», главарь и элитная зона шанс не меняют. Дневная
+# усталость лута (loot_factor) режет его так же, как ценный дроп: за сутки не больше ~4 900 «полных» убийств у любого.
+# GRAM выводимые (решение владельца). Модель (~600 убийств в час): 5 ч в день — ~0,18 GRAM в месяц, 1 GRAM за ~5,5 мес.;
+# бот на пределе усталости — до ~0,3 GRAM в месяц на аккаунт. GRAM_DROP_RATE=0 — выключено.
+GRAM_DROP_RATE = env_int("GRAM_DROP_RATE", 5000)
+GRAM_DROP_NANO = 10_000_000                     # 0,01 GRAM (1 GRAM = 10^9 нано)
+
+
+def gram_drop_chance(lf):
+    """Шанс капли GRAM за одно засчитанное убийство с учётом дневной усталости лута lf (0…1)."""
+    return max(0.0, min(1.0, lf)) / GRAM_DROP_RATE if GRAM_DROP_RATE > 0 else 0.0
+
 
 def loot_factor(kills_today):
     """Множитель шанса ценного лута. Опыт, лом и обычные материалы не режутся — только то, что продаётся за GRAM."""
@@ -1030,8 +1044,9 @@ async def api_items(request):
         if op == "kill":
             # старый путь (HTTP) — для закэшированных клиентов; новые шлют убийства через WebSocket
             me = online(uid)
-            drops, cap, lf = await process_kills(s, uid, me, body.get("kills") or [{"mob": body.get("mob"), "loc": body.get("loc")}])
-            return web.json_response({"ok": True, "drops": drops, "lvlCap": cap})
+            got = []
+            drops, cap, lf = await process_kills(s, uid, me, body.get("kills") or [{"mob": body.get("mob"), "loc": body.get("loc")}], gram_out=got)
+            return web.json_response({"ok": True, "drops": drops, "lvlCap": cap, "gram": got})
 
         if op == "enchant":
             x = (await s.execute(select(ItemInst).where(ItemInst.uid == str(body.get("uid", ""))))).scalar_one_or_none()
@@ -1177,10 +1192,11 @@ async def market_transfer(s, item, to_uid, status="inv"):
 
 
 # ---------- обработка убийств (WebSocket и HTTP) ----------
-async def process_kills(s, uid, me, kills, exp_out=None):
+async def process_kills(s, uid, me, kills, exp_out=None, gram_out=None):
     """Пачка убийств [{mob, loc, iid}]. Возвращает (выпавшие вещи, допустимый уровень, множитель лута).
     exp_out — список: в него добавляется базовый опыт каждого засчитанного убийства (для опыта пати).
-    Коммитит сессию сам."""
+    gram_out — список: капли GRAM с монстров {i, n} (номер убийства в пачке, GRAM). Отдельно от drops: старые
+    клиенты не знают предмета GRAM и положили бы его на землю. Коммитит сессию сам."""
     import progress
     import pvp
     import funnel
@@ -1222,6 +1238,13 @@ async def process_kills(s, uid, me, kills, exp_out=None):
         await seasonpts.pass_add(uid, seasonpts.PASS_BOSS if boss else seasonpts.PASS_KILL)   # опыт пропуска сезона
         before = await count_loot_kill(s, uid, 10 if boss else 1)
         lf = loot_factor(before)
+        if random.random() < gram_drop_chance(lf):                       # GRAM с монстра: зачисляется сразу, в той же транзакции
+            import gram
+            await gram.move(s, uid, GRAM_DROP_NANO, "mob", "mob:%s:%s" % (uid, uuid.uuid4().hex), f"С монстра: {mob} ({loc})")
+            metrics.inc("gram.mob_drop")
+            log.info("GRAM с монстра: игрок %s +%s (%s, %s)", uid, GRAM_DROP_NANO / 1e9, mob, loc)
+            if gram_out is not None:
+                gram_out.append({"i": i, "n": round(GRAM_DROP_NANO / 1e9, 4)})
         if vip_lv is None:
             vip_lv = await vip.level(s, uid, bool(me.get("admin")))
         if ticket is None:

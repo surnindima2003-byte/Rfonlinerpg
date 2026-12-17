@@ -110,6 +110,7 @@ async def report(s, uid, days=REPORT_DAYS, now=None):
          "hours_avg": round(sum(p["hours"] for p in per) / days, 1), "hours_max": max(p["hours"] for p in per),
          "active_days": len(active),
          "market_in": await total("market_sell"), "market_n": n_sold, "market_out": -await total("market_buy"),
-         "paid_in": await total("deposit", "stars"), "shop": -await total("shop")}
+         "paid_in": await total("deposit", "stars"), "shop": -await total("shop"),
+         "mob_in": await total("mob")}                              # GRAM с монстров (17.12.2026)
     r["flags"] = _flags(r)
     return r

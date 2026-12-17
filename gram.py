@@ -746,7 +746,7 @@ async def api_gram_admin(request):
             reps = {}
             for uid_ in {x.tg_id for x in wds}:
                 r_ = await playstat.report(s, uid_)
-                for k in ("market_in", "market_out", "paid_in", "shop"):
+                for k in ("market_in", "market_out", "paid_in", "shop", "mob_in"):
                     r_[k] = g(r_[k])
                 reps[uid_] = r_
             um = (await s.execute(select(GramTx).where(GramTx.kind == "unmatched").order_by(GramTx.ts.desc()).limit(20))).scalars().all()
