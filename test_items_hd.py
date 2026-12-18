@@ -36,7 +36,7 @@ def spec_fn():
 class ItemsHD(unittest.TestCase):
     def run_js(self, body):
         js = lib() + "\n" + body
-        out = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=120)
+        out = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
         return json.loads(out.stdout)
 
@@ -98,9 +98,9 @@ class ItemsHD(unittest.TestCase):
     def test_wiring(self):
         self.assertIn("const hd = itemIconHD(id, g);", GAME)
         self.assertIn("if(ic){ drawDropHD(d, ic); continue; }", GAME)
-        self.assertIn('+ "|" + (o.wid || ""); }', GAME)                          # оружие — в ключе кэша кадров
+        self.assertIn('+ "|" + (o.wid || "") + (o.off ? "|off" : ""); }', GAME)   # оружие — в ключе кэша кадров; погасшие огни (гибель) — свой кадр
         self.assertIn("wpn:hdWpn({...o, cls})", GAME)
-        self.assertEqual(len(re.findall(r'wid:S\.eq\.weapon \? S\.eq\.weapon\.id : ""', GAME)), 2)
+        self.assertEqual(len(re.findall(r'wid:S\.eq\.weapon \? S\.eq\.weapon\.id : ""', GAME)), 3)   # + падение своего робота (19.12.2026)
         self.assertIn('wid:o.wpn || ""', GAME)
         self.assertIn('data-g="${x.g || 0}" style="--gc:', GAME)
         self.assertIn('.cell[data-g="3"]::after', GAME)

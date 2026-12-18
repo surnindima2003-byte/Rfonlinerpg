@@ -29,7 +29,7 @@ def data(name):
 class HDModels(unittest.TestCase):
     def run_js(self, body):
         js = lib() + "\n" + body
-        out = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=60)
+        out = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
         return json.loads(out.stdout)
 
@@ -77,7 +77,7 @@ class HDModels(unittest.TestCase):
 class HDGear(unittest.TestCase):
     def run_js(self, body):
         js = lib() + "\n" + data("WINGS") + "\n" + data("CLOAKS") + "\n" + data("DRONES") + "\n" + body
-        out = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=60)
+        out = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, timeout=60)
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
         return json.loads(out.stdout)
 
@@ -143,7 +143,7 @@ class Integration(unittest.TestCase):
         self.has("function drawMech(g, x, y, o){\n  const cls = o.cls && CLASSES[o.cls]")
         self.has("function drawMechPx(g, x, y, o){")                           # запасной прежний спрайт
         self.has("now0 > HD.until + HD.ms*0.6")                                # окно времени: сначала первые кадры новых пилотов
-        self.has("MECH3D.mobModel(kind, acc, hdLod(dev))")
+        self.has("MECH3D.mobModel(kind, acc, hdLod(dev), {boss:!!k.boss})")                 # главарь — со своей бронёй (19.12.2026)
         for fn in ("drawRustLord", "drawCrimsonWarden", "drawTwinColossus", "drawIronViceroy"):
             self.assertEqual(GAME.count("function " + fn + "("), 1, fn)
             self.assertFalse(("function " + fn + "Flat(") in GAME, fn)
@@ -151,7 +151,7 @@ class Integration(unittest.TestCase):
     def test_gear_is_hd(self):
         # крылья и плащ — в ключе кадра и в модели; прежняя обёртка drawMech убрана, пиксельные — только запасной путь
         self.has('(hdWing(o) ? o.wing : "") + "|" + (hdCloak(o) ? o.cloak : "")')
-        self.has("MECH3D.cloth(Ck, o.cloak, m.cls, anim, ph, lod)")
+        self.has('MECH3D.cloth(Ck, o.cloak, m.cls, anim.startsWith("die_") ? "idle" : anim, ph, lod)')       # гибель: плащ — как в покое (19.12.2026)
         self.assertFalse("_drawWingsHD" in GAME)
         self.has("if(!away){ if(w) drawWings(g, x, y, big); if(c) drawCloak(g, x, y, big); }")
         # дрон и значки — HD
