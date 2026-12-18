@@ -54,7 +54,7 @@ const pm = MECH3D.podModel(P, "t"), open = MECH3D.project(pm.parts, MECH3D.podBo
 out.pod = {open:open.length, shut:shut.length};
 console.log(JSON.stringify(out));
 """
-        cls.r = json.loads(subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True).stdout)
+        cls.r = json.loads(subprocess.run(["node", "-"], input=js, capture_output=True, text=True, check=True).stdout)
 
     def test_standing_at_start(self):
         for k, v in self.r.items():

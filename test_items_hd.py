@@ -36,7 +36,7 @@ def spec_fn():
 class ItemsHD(unittest.TestCase):
     def run_js(self, body):
         js = lib() + "\n" + body
-        out = subprocess.run([NODE, "-e", js], capture_output=True, text=True, timeout=120)
+        out = subprocess.run([NODE, "-"], input=js, capture_output=True, text=True, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
         return json.loads(out.stdout)
 

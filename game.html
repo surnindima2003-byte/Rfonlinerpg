@@ -4179,6 +4179,7 @@ function draw(t){
   for(const e of enemies) if(!e.dead && e.x > cx - 80 && e.x < cx + vw + 80 && e.y > cy - 100 && e.y < cy + vh + 80) drawEnemy(e, t);
   drawClassFx(drawDt);
   if(typeof drawDeaths === "function") drawDeaths(t, drawDt);                  // гибель роботов: падение, дым, луч эвакуации
+  if(typeof drawBossDeaths === "function") drawBossDeaths(t, drawDt);          // гибель боссов: оседают на землю, гаснут, луч
   if(typeof drawPvpUnder === "function") drawPvpUnder(t);
   if(typeof drawOthers === "function") drawOthers(t, drawDt);
   walkTrack(p, p.x, p.y, drawDt);
@@ -6506,6 +6507,73 @@ function drawDeaths(t, dt){
   DEATH.list = DEATH.list.filter(e => e.t < DEATH.END + 0.05);
 }
 { const _trD = travel; travel = function(){ DEATH.list.length = 0; return _trD.apply(this, arguments); }; }
+
+// ===================== ГИБЕЛЬ БОССА (19.12.2026) =====================
+// Как «на колени» у роботов (решение владельца): рывок от последнего удара, босс оседает — ноги подламываются,
+// корпус ложится и клонится вперёд, оружие опускается; огни мигают и гаснут, корпус дымит и искрит, луч уносит
+// обломки. Раньше босс взрывался и исчезал. Тяжёлый — всё медленнее, чем у робота. Рисуется вживую (как сами боссы).
+const BOSSDIE = {list:[], MOTION:1.5, IMPACT:0.95, OFF:1.15, BEAM:2.3, END:3.1};
+const bossDimPal = P => { const o = {}; for(const k in P) o[k] = /^#/.test(P[k]) ? shade(P[k], .72) : P[k];
+  return Object.assign(o, {glow:"#2B3036", eye:"#2B3036", core:"#2B3036", wpn:shade(P.wpn || "#888888", .4), trim:shade(P.trim || "#888888", .5)}); };
+// u: {x, y — опора, kind: "mob" | "viceroy" | "warden", mob — вид модели, acc — цвет, boss — броня главаря, sc — px на ед. модели,
+//     yaw — поворот, size — размер в px (луч, дым), pal — палитра человекоподобного босса}
+function bossDieStart(u){
+  if(!u || !isFinite(u.x) || !isFinite(u.y)) return;
+  const e = {...u, t:0, ev:0, smT:0};
+  BOSSDIE.list.push(e); if(BOSSDIE.list.length > 6) BOSSDIE.list.shift();
+  const cy = u.y - u.size*0.45;
+  fxFlash(u.x, cy, 0, "#FFE6C0", u.size*0.45, 0.22); fxSparks(u.x, cy, -Math.PI/2, "#FFB45A", 18, 260);
+  if(gq() >= 1) fxDebris(u.x, u.y - 4, 8, ["#5A646E", "#8A96A3", "#3A4450", u.acc || "#B8573A"], 140);
+  const d = p ? Math.hypot(u.x - p.x, u.y - p.y) : 999; FX2.addShake(Math.max(0.2, 0.55 - d/1600)); Sfx.play("kill");
+}
+function bossDieDraw(e, a, off){
+  const ph = Math.min(1, e.t/BOSSDIE.MOTION); let F, rim, sc = e.sc || 1;
+  if(e.kind === "mob"){
+    const m = MECH3D.mobModel(e.mob, e.acc, 0, {boss:!!e.boss, off}); rim = m.rim;
+    F = MECH3D.project(m.parts, MECH3D.mobBones(m.kind, "die", ph), e.yaw);
+  } else {
+    const P = off ? bossDimPal(e.pal) : e.pal, m = MECH3D.model(e.kind, P, e.kind + "-die" + (off ? "-off" : "") + (e.rage ? "-r" : "")); rim = off ? "#2B3036" : m.rim;
+    F = MECH3D.project(m.parts, MECH3D.bones(e.kind, MECH3D.pose(e.kind, "die_kneel", ph)), e.yaw);
+  }
+  ctx.save(); ctx.globalAlpha = 0.4*a; ctx.fillStyle = "#000"; ctx.beginPath(); ctx.ellipse(e.x, e.y + 2, e.size*0.42, e.size*0.12, 0, 0, Math.PI*2); ctx.fill(); ctx.restore();
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(e.x, e.y); MECH3D.draw(ctx, F, sc, {rim});
+  if(e.t < 0.16){ ctx.globalAlpha = a*(1 - e.t/0.16)*0.55; ctx.fillStyle = "#FFFFFF";                // вспышка удара
+    for(const f of F){ ctx.beginPath(); f.pts.forEach(([x, y], i) => i ? ctx.lineTo(x*sc, y*sc) : ctx.moveTo(x*sc, y*sc)); ctx.closePath(); ctx.fill(); } }
+  ctx.restore();
+}
+function drawBossDeaths(t, dt){
+  if(!BOSSDIE.list.length) return;
+  dt = dt || 0.016; const B0 = BOSSDIE;
+  for(const e of B0.list){
+    e.t += dt; const tt = e.t, cy = e.y - e.size*0.22;
+    if(!(e.ev & 1) && tt >= B0.IMPACT){ e.ev |= 1;                                   // корпус ударился о землю
+      fxDust(e.x, e.y, 18, e.size*0.35); fxRing(e.x, e.y, e.size*0.55, fxDustCol(), 0.5, 3);
+      fxDebris(e.x, e.y - 4, 6, ["#5A646E", "#8A96A3", fxDustCol()], 110);
+      const d = p ? Math.hypot(e.x - p.x, e.y - p.y) : 999; FX2.addShake(Math.max(0.15, 0.45 - d/1600)); if(dOnScr(e.x, e.y, 200)) Sfx.play("thud"); }
+    if(!(e.ev & 2) && tt >= B0.OFF){ e.ev |= 2; if(dOnScr(e.x, e.y, 200)) Sfx.play("down"); }
+    const off = tt >= B0.OFF + 0.3 || (tt >= B0.OFF && Math.sin((tt - B0.OFF)*60) > 0);
+    const u = dSpan(tt, B0.BEAM + 0.35, B0.END - 0.1), a = 1 - u;
+    if(a > 0) bossDieDraw({...e, y:e.y - 12*u}, a, off);
+    if(tt > B0.IMPACT && tt < B0.BEAM + 0.5 && (e.smT -= dt) <= 0 && dOnScr(e.x, e.y, e.size)){
+      e.smT = 0.07 + Math.random()*0.06; const r = e.size*0.3;
+      fxSmoke(e.x + fxRnd(-r, r), cy + fxRnd(-r, r)*0.4, 1, "#4A4440", Math.max(8, e.size*0.08), 34);
+      if(Math.random() < .35) fxSparks(e.x + fxRnd(-r, r), cy, -Math.PI/2, "#FFB45A", 3, 120);
+    }
+    if(tt >= B0.BEAM){                                                              // луч уносит обломки — как у робота
+      const w = tt - B0.BEAM, k = Math.min(1, w/0.2)*(1 - dSpan(tt, B0.END - 0.3, B0.END)), W = Math.max(36, e.size*0.5), hgt = Math.max(180, e.size*2.2)*Math.min(1, w*5);
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      const g = ctx.createLinearGradient(e.x - W/2, 0, e.x + W/2, 0);
+      g.addColorStop(0, "rgba(95,212,232,0)"); g.addColorStop(.5, `rgba(180,245,255,${0.7*k})`); g.addColorStop(1, "rgba(95,212,232,0)");
+      ctx.fillStyle = g; ctx.fillRect(e.x - W/2, e.y - hgt, W, hgt + 4);
+      ctx.globalAlpha = k; ctx.strokeStyle = "#8FE8FF"; ctx.lineWidth = 3; const rr = Math.min(1, w*2.5);
+      ctx.beginPath(); ctx.ellipse(e.x, e.y + 2, W*0.4 + e.size*0.25*rr, (W*0.4 + e.size*0.25*rr)*0.32, 0, 0, Math.PI*2); ctx.stroke();
+      ctx.restore();
+      if(Math.random() < (gq() >= 1 ? .9 : .4)) for(let i = 0; i < 2; i++) FXP.add(4, e.x + fxRnd(-W/2, W/2), e.y + fxRnd(-4, 4), fxRnd(0, e.size*0.5), 0, 0, fxRnd(70, 140), fxRnd(0.5, 0.9), 1.8, "#B4F5FF");
+    }
+  }
+  B0.list = B0.list.filter(e => e.t < B0.END + 0.05);
+}
+{ const _trB = travel; travel = function(){ BOSSDIE.list.length = 0; if(typeof TW !== "undefined") TW._live = false; return _trB.apply(this, arguments); }; }
 // ===================== КЛАССЫ: УМЕНИЯ И ВЫБОР =====================
 const CB = {cd:[0,0,0,0], buffs:{}, queue:[], fx:[]};
 const CLASS_CHANGE_COST = 100;
@@ -9130,7 +9198,7 @@ const MECH3D = (() => {
       p.robe = mix1(p.robe, 1.3, d);                                         // юбка Техноманта — на бёдрах, не под землёй
       p.upperL = mix1(p.upperL + 0.4*r, -0.05, s); p.foreL = mix1(p.foreL, -0.12, s); p.armAbdL = mix1(p.armAbdL || 0, 0.06, s);
       p.upperR = mix1(p.upperR + 0.5*r, 0.08, s); p.foreR = mix1(p.foreR, -0.2, s); p.armAbdR = mix1(p.armAbdR || 0, 0.1, s);
-      if(p.wR !== null) p.wR = mix1(p.wR, PI + 1.4, s); if(p.wL !== null && p.wL !== undefined) p.wL = mix1(p.wL, PI + 1.3, s);   // оружие упёрлось в землю
+      if(p.wR !== null) p.wR = mix1(p.wR, cls === "warden" ? 1.75 : PI + 1.4, s); if(p.wL !== null && p.wL !== undefined) p.wL = mix1(p.wL, PI + 1.3, s);   // оружие упёрлось в землю (коса Стража — лежит перед ним)
       p.torsoY += 0.12*s; p.lie = -0.12*s;
     } else if(style === "pod"){
       const f = eIO(span(ph, .14, .8));                                       // складывается в комок
@@ -9369,6 +9437,13 @@ const MECH3D = (() => {
     for(let i = 0; i < 3; i++) for(const s of [-1, 1]){ const n = "leg" + i + (s < 0 ? "L" : "R");
       add(n, box(0, 26, 0, 12, 56, 12, {bevel:3}), C.dark, "dark"); add(n, box(0, 26, 0, 13, 40, 7), C.rust, "paint");
       add(n + "b", box(0, -40, 0, 10, 82, 10, {bx:.45, bevel:2}), C.gun, "dark"); }
+    // 19.12.2026: броня на спине с прорезями жара, решётка топки на сердце, шипы по краю корпуса, зубья клешней
+    for(const z of [-46, -23, 0, 23, 46]){ add("body", box(-24, 44, z, 34, 10, 20, {tx:.7, tz:.8, bevel:3}), C.rustD, "paint");
+      add("body", box(-24, 49.6, z, 22, 1.6, 3.4, {bevel:0}), C.acc, "glow"); }
+    for(const y of [-12, -4, 4, 12]) add("body", box(58.5, y, 0, 2.4, 2.6, 36, {bevel:0}), C.dark, "dark");
+    for(const s of [-1, 1]) for(let i = 0; i < 4; i++) add("body", spike(34 - i*24, 30, s*(66 - Math.abs(i - 1.5)*3), 7, 20, RX(s*0.55)), C.steelD, "metal");
+    for(const s of [-1, 1]){ const n = s < 0 ? "clawL" : "clawR";
+      for(let i = 0; i < 3; i++){ add(n + "a", spike(6 + i*9, 4, 0, 3, 7, RZ(Math.PI)), C.steel, "metal"); add(n + "b", spike(6 + i*9, -4, 0, 3, 7), C.steel, "metal"); } }
   }};
   // Близнецы-колоссы: два корпуса на общей плите и четырёх ногах; слева — пушка, справа — молот; ядро-мост между ними
   MOBS.twin_colossus = {build(add, C){
@@ -9386,12 +9461,70 @@ const MECH3D = (() => {
     for(const y of [-5, 5]) add("gunL", cyl(26, y, 0, 3, 34, 0, 8), "#1E2A30", "dark");
     for(const y of [-5, 5]) add("gunL", cyl(43.5, y, 0, 2.4, 1.5, 0, 8), "#5FD4E8", "glow");
     add("hamR", box(0, -14, 0, 10, 36, 10, {bevel:2}), "#4A4636", "metal"); add("hamR", box(0, -38, 0, 22, 18, 38, {bevel:4}), "#6E6A5A", "metal");
+    // 19.12.2026: шипы на наплечниках и молоте, реакторы на груди, кабели к ядру, антенны и стволы с подсветкой
+    for(const s of [-1, 1]){ const L = s < 0 ? "L" : "R", glow = s < 0 ? "#78FFB4" : "#FFBE5A";
+      add("tor" + L, spike(0, 78, s*30, 7, 16, RX(s*0.4)), "#8A949C", "metal"); add("tor" + L, spike(-12, 78, s*28, 5, 11, RX(s*0.4)), "#8A949C", "metal");
+      add("tor" + L, cyl(23.6, 46, 0, 8, 2, 0, 12), "#14201E", "dark"); add("tor" + L, cyl(24.8, 46, 0, 5.2, 1.2, 0, 12), glow, "glow");
+      add("tor" + L, cyl(-4, 100, s*6, .8, 12, 1, 6), "#1E2A30", "dark"); add("tor" + L, box(-4, 106.5, s*6, 2, 2, 2, {bevel:0}), glow, "glow");
+      add("body", box(0, 46, s*17, 7, 7, 16, {bevel:1}), "#1E2A30", "dark"); add("body", box(0, 50.2, s*17, 2, 1.2, 14, {bevel:0}), C.acc, "glow"); }
+    for(const z of [-12, 0, 12]) add("hamR", spike(11, -38, z, 4, 9, RZ(-Math.PI/2)), "#9A9484", "metal");
+    for(const z of [-12, 12]) add("hamR", box(0, -38, z, 22.6, 3, 2, {bevel:0}), "#FFBE5A", "glow");
     for(const [x, z] of [[18, -40], [-18, -40], [18, 40], [-18, 40]]){ const n = "leg" + (x > 0 ? "F" : "B") + (z < 0 ? "L" : "R");
       add(n, box(0, -14, 0, 14, 30, 14, {bevel:3}), "#2B3A40", "dark"); add(n, box(0, -14, 0, 15, 20, 8), "#4E6670", "metal");
       add(n + "b", box(0, -16, 0, 11, 34, 11, {bevel:2}), "#4E6670", "metal"); add(n + "b", box(4, -33, 0, 20, 6, 16, {bevel:2}), "#2B3A40", "dark"); }
   }};
   // кости монстра по позе: anim — idle | walk | attack, ph — фаза
+  // ---------- гибель монстра-босса (19.12.2026): оседает, как робот «на колени» ----------
+  // ph 0..1: рывок от удара → ноги подламываются, корпус ложится на землю и клонится вперёд, оружие опускается.
+  // Дрон падает с высоты и заваливается набок, турель оседает на разъехавшейся треноге.
+  function mobDie(kind, ph){
+    const S = Math.sin, B = {}, r = S(span(ph, 0, .2)*Math.PI), d = eIO(span(ph, .12, .7)), bz = S(span(ph, .62, .78)*Math.PI)*0.6;
+    if(kind === "scrap_crawler"){
+      B.body = mul(T(0, -1.3*d + bz*0.4, 0), RZ(-0.06*r - 0.06*d));
+      B.head = mul(B.body, mul(T(7, 6 - 0.8*d, 0), RZ(0.3*r - 0.18*d)));
+      for(let i = 0; i < 4; i++) for(const s of [-1, 1]){ const n = "leg" + i + (s < 0 ? "L" : "R"), x = 5 - i*4, spread = (i - 1.5)*0.32;
+        const root = mul(B.body, mul(T(x, 5, s*5.2), mul(RY(-s*spread*(1 + 0.5*d)), RX(s*(0.95 + 0.55*d)))));
+        B[n] = root; B[n + "b"] = mul(root, mul(T(0, 5.2, 0), RX(-s*(1.75 - 0.95*d)))); }
+    } else if(kind === "rogue_drone"){
+      const f = eIn(span(ph, .1, .62));
+      B.body = mul(T(-2*f, 22 - 11.5*f + bz*2, 0), mul(RZ(-0.25*r + 0.55*f), RX(0.35*f)));
+      B.rotL = mul(B.body, mul(T(0, 9, -11.6), RY(0.6 + 2.2*(1 - f))));
+      B.rotR = mul(B.body, mul(T(0, 9, 11.6), RY(-0.6 - 2.2*(1 - f))));
+    } else if(kind === "sentry_bot"){
+      for(let i = 0; i < 3; i++){ const a = i/3*Math.PI*2 + Math.PI/6; B["tri" + i] = mul(T(Math.cos(a)*2, 10 - 7*d, Math.sin(a)*2), mul(RY(-a), RZ(-0.55 - 0.95*d))); }
+      B.body = T(0, -7*d, 0);
+      B.head = mul(T(0, 13 - 8.4*d, 0), mul(RY(0.25*r), RZ(0.2*r - 0.62*d)));
+      B.gun = mul(B.head, T(1, 4, 0)); B.flash = null;
+    } else if(kind === "rust_lord"){
+      B.body = mul(T(0, 132 - 78*d + bz*6, 0), RZ(-0.05*r - 0.08*d));                // висел над землёй — падает на брюхо
+      for(const s of [-1, 1]){ const n = s < 0 ? "clawL" : "clawR";
+        B[n] = mul(B.body, mul(T(36, -10, s*72), mul(RY(s*(0.45 + 0.25*d)), RZ(-0.28*d))));
+        B[n + "a"] = mul(B[n], mul(T(44, 0, 0), RZ(0.1))); B[n + "b"] = mul(B[n], mul(T(44, 0, 0), RZ(-0.1))); }
+      for(let i = 0; i < 3; i++) for(const s of [-1, 1]){ const n = "leg" + i + (s < 0 ? "L" : "R");
+        const root = mul(B.body, mul(T(28 - i*28, -10, s*62), mul(RY(-s*(i - 1)*0.4*(1 + 0.6*d)), RX(s*(1.0 + 0.5*d)))));
+        B[n] = root; B[n + "b"] = mul(root, mul(T(0, 52, 0), RX(-s*(1.85 + 0.75*d)))); }   // лапы подгибаются вверх
+    } else if(kind === "twin_colossus"){
+      B.body = mul(T(0, 60 - 34*d + bz*3, 0), RZ(-0.04*r));
+      B.torL = mul(B.body, mul(T(0, 8, -32), mul(RZ(-0.42*d), RX(0.12*d))));
+      B.torR = mul(B.body, mul(T(0, 8, 32), mul(RZ(-0.36*d), RX(-0.14*d))));
+      B.gunL = mul(B.torL, mul(T(8, 58, -42), RZ(-0.15 - 0.7*d)));
+      B.hamR = mul(B.torR, mul(T(4, 64, 42), RZ(0.3 - 1.25*d)));
+      for(const [x, z] of [[18, -40], [-18, -40], [18, 40], [-18, 40]]){
+        const n = "leg" + (x > 0 ? "F" : "B") + (z < 0 ? "L" : "R"), fwd = x > 0 ? 1 : -1;
+        B[n] = mul(B.body, mul(T(x, -6, z*1.05), RZ(mix1(-0.2, fwd*0.95, d))));      // ноги разъезжаются вперёд и назад, голени ложатся
+        B[n + "b"] = mul(B[n], mul(T(0, -28, 0), RZ(mix1(0.35, fwd*0.62, d)))); }
+    } else {   // war_walker: на колени, корпус клонится вперёд, пушка опускается
+      B.body = mul(T(1.2*d, 17 - 8.8*d + bz*0.5, 0), RZ(0.12*r - 0.32*d));
+      B.gunR = mul(B.body, mul(T(8.6, 6, 4), RZ(-0.5*d)));
+      for(const s of [-1, 1]){ const L = s < 0 ? "L" : "R", th = (s < 0 ? 0.55 : 0.4)*d + 0.32*d;
+        B["thigh" + L] = mul(B.body, mul(T(0, 0, s*5), RZ(th)));
+        B["shin" + L] = mul(B["thigh" + L], mul(T(0, -7, 0), RZ(-2.15*d)));
+        B["foot" + L] = mul(B["shin" + L], mul(T(0, -7.4, 0), RZ(1.2*d))); }
+    }
+    return B;
+  }
   function mobBones(kind, anim, ph){
+    if(anim === "die") return mobDie(kind, ph);
     const S = Math.sin, Cc = Math.cos, TAU = Math.PI*2, a = ph*TAU, B = {};
     if(kind === "scrap_crawler"){
       const walk = anim === "walk", atk = anim === "attack" ? S(Math.min(1, ph/0.6)*Math.PI) : 0;
@@ -9454,13 +9587,66 @@ const MECH3D = (() => {
     }
     return B;
   }
+
+  // ---------- главари подземелий (19.12.2026): своя броня поверх модели монстра ----------
+  // Раньше главарь был тем же монстром, только крупнее. Теперь у каждого вида — свой «командирский» облик:
+  // краулер — гребень шипов, бронеборта, огромные жвалы, рог и жало; дрон — бронекольцо с шипами, две пушки и
+  // корона антенн; турель — щиты по бокам купола, тройной ствол и сенсор; шагоход — наплечники, ракетный блок,
+  // светящееся ядро и наколенники. Цвет вида (acc) — светящиеся швы, как у обычного монстра.
+  const spike = (x, y, z, w, hgt, M) => xf(box(0, hgt/2, 0, w, hgt, w, {tx:.12, tz:.12, bevel:0}), mul(T(x, y, z), M || I()));
+  const BOSS_KIT = {
+    scrap_crawler(add, C){
+      for(let i = 0; i < 5; i++) add("body", spike(-8 + i*3.6, 10.6, 0, 2, 3.4 + (i === 2 ? 1.6 : i % 2)*1.2, RZ(0.25)), C.steel, "metal");   // гребень
+      for(const s of [-1, 1]){
+        add("body", box(-1, 8.2, s*7.6, 15.5, 4.6, 1.4, {tx:.9, bevel:.5}), C.steelD, "metal");                 // бронеборт
+        add("body", box(-1, 9.8, s*8.4, 12, .7, .5, {bevel:0}), C.acc, "glow");
+        add("head", xf(box(3.2, 0, 0, 6.4, 1.8, 1.6, {tx:.2, bevel:0}), mul(T(6.6, -1.4, s*2.6), RY(-s*0.35))), C.steelHi || C.steel, "metal");   // жвалы
+        add("head", spike(1.4, 2.6, s*2.4, 1.3, 3.4, RX(s*0.45)), C.acc, "paint");                              // рога
+      }
+      add("body", box(-11, 9.4, 0, 3, 1.4, 6, {bevel:0}), C.acc, "glow");                                         // жар из хвоста
+      add("body", spike(-12.6, 8.4, 0, 1.8, 6, RZ(0.9)), C.accD, "paint");                                       // жало
+    },
+    rogue_drone(add, C){
+      add("body", ring(0, -0.6, 0, 9.6, 1.2, 20), C.steelD, "metal");                                             // бронекольцо
+      for(let k = 0; k < 6; k++){ const a = k/6*Math.PI*2 + Math.PI/6;
+        add("body", spike(Math.cos(a)*10.2, -1.2, Math.sin(a)*10.2, 1.4, 3.6, mul(RY(-a), RZ(-Math.PI/2))), C.steel, "metal"); }
+      for(const s of [-1, 1]){ add("body", cyl(3.4, -4.2, s*5.4, 1.5, 9, 0, 8), C.gun, "dark"); add("body", cyl(8, -4.2, s*5.4, 1.1, .8, 0, 8), C.accL, "glow"); }
+      for(const z of [-2.4, 0, 2.4]){ add("body", cyl(-1, 10 + (z ? 0 : 1.4), z, .3, 4 + (z ? 0 : 2), 1, 5), C.gun, "dark");
+        add("body", box(-1, 12.2 + (z ? 0 : 2.2), z, .9, .9, .9, {bevel:0}), C.acc, "glow"); }                     // корона антенн
+      add("body", xf(ring(0, 0, 0, 2.6, .5, 20), mul(T(7.2, 0.6, 0), RZ(Math.PI/2))), C.acc, "glow");          // кольцо вокруг глаза
+    },
+    sentry_bot(add, C){
+      for(const s of [-1, 1]){
+        add("head", xf(box(0, 0, 0, 7, 6.4, 1.2, {bevel:.4}), mul(T(0.6, 3.6, s*6.4), RX(-s*0.3))), C.steelD, "metal");   // щиты
+        add("head", xf(box(0, 0, 0, 5.6, .6, .4, {bevel:0}), mul(T(0.6, 5.4, s*6.9), RX(-s*0.3))), C.acc, "glow");
+        add("gun", cyl(6.4, 0, s*2.3, 1, 9, 0, 8), C.gun, "dark"); add("gun", cyl(11, 0, s*2.3, 1.3, 1.4, 0, 8), C.accL, "glow");   // ещё два ствола
+      }
+      add("head", cyl(-0.6, 7.8, 0, 1.6, 1.4, 1, 10), C.dark, "dark"); add("head", cyl(-0.6, 8.7, 0, 1.1, .8, 1, 10), C.acc, "glow");   // сенсор
+      for(let i = 0; i < 3; i++) add("tri" + i, box(0, -9.4, 0, 4, 1.2, 4, {bevel:.3}), C.steelD, "metal");      // опоры шире
+    },
+    war_walker(add, C){
+      for(const s of [-1, 1]){
+        add("body", box(-0.4, 11.4, s*8.6, 9, 4.6, 5.4, {tx:.75, tz:.7, bevel:1}), C.acc, "paint");              // наплечники
+        add("body", spike(-1, 13.4, s*9.4, 1.4, 3.8, RX(s*0.5)), C.steel, "metal");
+        add("shin" + (s < 0 ? "L" : "R"), box(3.4, -0.6, 0, 1.6, 3.4, 5, {bevel:.4}), C.steelD, "metal");       // наколенник
+      }
+      add("body", box(-3.6, 14.6, 0, 7, 4, 8.6, {bevel:.8}), C.steelD, "metal");                                  // ракетный блок
+      for(let r = 0; r < 2; r++) for(let c = -1; c <= 1; c++) add("body", cyl(0, 14.6 + (r - .5)*1.8, c*2.6, .7, .6, 0, 6), C.accL, "glow");
+      add("body", cyl(7.2, 3.6, 0, 2.4, .8, 0, 12), C.dark, "dark"); add("body", cyl(7.6, 3.6, 0, 1.6, .5, 0, 12), C.acc, "glow");   // ядро
+      add("body", spike(3, 12.6, 0, 1.2, 4.4, RZ(-0.3)), C.steel, "metal");                                      // антенна-рог
+    }
+  };
   const mobModels = new Map();
-  function mobModel(kind, acc, lod = 0){
-    const k = kind + "|" + acc + "|" + lod; let m = mobModels.get(k); if(m) return m;
+  // o.boss — броня главаря (BOSS_KIT), o.off — гибель: огни погасли, краска потемнела
+  function mobModel(kind, acc, lod = 0, o = {}){
+    const k = kind + "|" + acc + "|" + lod + (o.boss ? "|B" : "") + (o.off ? "|off" : ""); let m = mobModels.get(k); if(m) return m;
     const parts = [], C = mobColors(acc);
-    LOD = lod; try{ (MOBS[kind] || MOBS.scrap_crawler).build((bone, faces, col, mat) => parts.push({bone, faces, col, mat}), C); } finally { LOD = 0; }
-    m = {parts, kind:MOBS[kind] ? kind : "scrap_crawler", rim:acc};
-    mobModels.set(k, m); return m;
+    if(o.boss) Object.assign(C, {steel:"#7F8A96", steelD:"#46505B", dark:"#2C333B", gun:"#20262D"});     // главарь — броня темнее, швы светятся ярче на её фоне
+    if(o.off){ Object.assign(C, {acc:shadeH(acc, .3), accL:shadeH(acc, .4), accD:shadeH(acc, .25), eye:"#2B3036", rust:shadeH(C.rust, .75), rustD:shadeH(C.rustD, .75), steel:"#7E8893", steelD:"#4A5561"}); }
+    const add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
+    LOD = lod; try{ (MOBS[kind] || MOBS.scrap_crawler).build(add, C); if(o.boss && BOSS_KIT[kind]) BOSS_KIT[kind](add, C); } finally { LOD = 0; }
+    m = {parts, kind:MOBS[kind] ? kind : "scrap_crawler", rim:o.off ? "#2B3036" : acc};
+    mobModels.set(k, m); if(mobModels.size > 160) mobModels.delete(mobModels.keys().next().value); return m;
   }
   // ===================== ЭКИПИРОВКА HD: КРЫЛЬЯ, ПЛАЩИ, ДРОНЫ =====================
   // Крылья и застёжка плаща — часть модели робота (кэш по ключу, где есть id крыльев и плаща), кости крыльев — в bones().
@@ -15107,7 +15293,11 @@ function openWorldBoss(){ evSheet(renderWB); if(typeof NET !== "undefined" && NE
   });
   const prevWB = onNetExtra;
   onNetExtra = function(d){
-    if(d.t === "wb"){ WB.st = d; wbRefresh(); evListTick(); if(!d.active) WB.aoe = []; return; }
+    if(d.t === "wb"){
+      // босс убит у меня на глазах — оседает и гаснет (19.12.2026); конец события без победы — просто исчезает
+      if(WB.st && WB.st.active && !d.active && locKey === WB_LOC && (+d.loot > 0 || +d.hp <= 0) && typeof bossDieStart === "function"){
+        const B = wbPos(); bossDieStart({kind:"mob", mob:"rust_lord", acc:"#FF8A3A", x:B.x, y:B.y, sc:1, yaw:BOSS3D.yaw.get("rust") ?? 0, size:300}); }
+      WB.st = d; wbRefresh(); evListTick(); if(!d.active) WB.aoe = []; return; }
     if(d.t === "wbaoe"){ WB.aoe.push({x:d.x, y:d.y, r:d.r, at:now + d.in, dur:d.in}); return; }
     if(d.t === "wbloot"){ WB.loot = new Map((d.items || []).map(it => [it.id, it])); return; }
     if(d.t === "wbrm"){ WB.loot.delete(String(d.id)); return; }
@@ -15396,6 +15586,9 @@ setInterval(() => {
       ctx.font = "12px 'Russo One', sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = open ? "#7BC98A" : "#FF6A5A";
       ctx.fillText(T(open ? "проход открыт" : "барьер: " + enemies.filter(e => !e.dead && e.twSeg === k).length), x, 316); }
     const B = TW.boss, live = TW.st && TW.st.hp > 0 && (TW.run || TW.st.phase === "run");
+    if(TW._live && !live && TW.st && TW.st.hp <= 0 && typeof bossDieStart === "function")              // Страж убит — оседает и гаснет
+      bossDieStart({kind:"warden", x:B.x, y:B.y, yaw:BOSS3D.yaw.get("warden") ?? 0, size:130, acc:"#FF3A2A", pal:BOSS3D.PW});
+    TW._live = !!live;
     if(live){ const pulse = (Math.sin(t*3) + 1)/2;
       ctx.globalCompositeOperation = "lighter"; const g = ctx.createRadialGradient(B.x, B.y - 40, 10, B.x, B.y - 40, 200);
       g.addColorStop(0, `rgba(255,30,30,${.4 + pulse*.15})`); g.addColorStop(1, "rgba(255,30,30,0)"); ctx.fillStyle = g; ctx.fillRect(B.x - 200, B.y - 240, 400, 400);
@@ -23021,12 +23214,13 @@ function fxMobSprite(e, k, t, force){
   const ph = anim === "walk" ? (t*(kind === "war_walker" ? 1.3 : 2.2) + ph0) % 1 : anim === "attack" ? (t*2.5) % 1 : (t/2.2 + ph0) % 1;
   const fi = Math.floor(ph*N) % N, dir = ((Math.round((e.ang || 0)/(Math.PI/8)) % 16) + 16) % 16;
   const bs = k.boss ? BOSS_SCALE : 1, dev = Math.round(MOB_SC*dpr*bs*4)/4;
-  const key = "mob|" + kind + "|" + acc + "|" + dir + "|" + anim + "|" + fi + "|" + dev, lk = "mob|" + kind + "|" + acc + "|" + dev;
+  const bk = k.boss ? "|B" : "";                                                   // главарь — со своей бронёй (BOSS_KIT)
+  const key = "mob|" + kind + "|" + acc + bk + "|" + dir + "|" + anim + "|" + fi + "|" + dev, lk = "mob|" + kind + "|" + acc + bk + "|" + dev;
   let sp = HD.cache.get(key);
   if(sp){ HD.cache.delete(key); HD.cache.set(key, sp); }
   else if(force || performance.now() <= (HD.last.has(lk) ? HD.until - HD.ms*0.5 : HD.until + HD.ms*0.6)){
     HD.built++;
-    const m = MECH3D.mobModel(kind, acc, hdLod(dev)), F = MECH3D.project(m.parts, MECH3D.mobBones(m.kind, anim, fi/N), dir/16*Math.PI*2, 0.25/(dev*dev));
+    const m = MECH3D.mobModel(kind, acc, hdLod(dev), {boss:!!k.boss}), F = MECH3D.project(m.parts, MECH3D.mobBones(m.kind, anim, fi/N), dir/16*Math.PI*2, 0.25/(dev*dev));
     sp = MECH3D.sprite(F, dev, m.rim);
     HD.cache.set(key, sp); HD.bytes += sp.bytes;
     while(HD.bytes > HD.cap && HD.cache.size > 1){ const k0 = HD.cache.keys().next().value, v = HD.cache.get(k0); HD.cache.delete(k0); HD.bytes -= v.bytes; }
@@ -23062,6 +23256,14 @@ drawEnemyPx = function(e, k, t){
 const fxCustomBoss = k => !!(k.throneBoss || k.coopBoss);
 function fxMobDeath(e){
   const k = NPCS[e.type]; if(!k) return;
+  if(k.boss && typeof bossDieStart === "function"){                                // босс оседает и гаснет (19.12.2026), без взрыва
+    if(k.throneBoss) bossDieStart({kind:"viceroy", x:e.x, y:e.y + 40, yaw:BOSS3D.yaw.get("viceroy") ?? 0.55, size:150, acc:"#F2C14B",
+      pal:{...BOSS3D.PV, glow:"#FF5A3A", core:"#FF5A3A", wpn:"#FF8A5A", eye:"#FF6A4A"}, rage:true});
+    else if(k.coopBoss) bossDieStart({kind:"mob", mob:"twin_colossus", acc:"#FF6A46", x:e.x, y:e.y + 36, sc:1, yaw:BOSS3D.yaw.get("colossus") ?? 0, size:200});
+    else { const dir = ((Math.round((e.ang || 0)/(Math.PI/8)) % 16) + 16) % 16;
+      bossDieStart({kind:"mob", mob:k.base || e.type, acc:k.color || "#E0694A", boss:true, x:e.x, y:e.y + MOB_GY*BOSS_SCALE, sc:MOB_SC*BOSS_SCALE, yaw:dir/16*Math.PI*2, size:k.r*MOB_K*BOSS_SCALE*2.2}); }
+    return;
+  }
   const big = !!(k.boss || fxCustomBoss(k) || k.wboss), sc = k.boss ? BOSS_SCALE : 1, rv = k.r*MOB_K*sc;
   const y = fxCustomBoss(k) ? e.y + 10 : e.y;
   if(!fxCustomBoss(k)){
