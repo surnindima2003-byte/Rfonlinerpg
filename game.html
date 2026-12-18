@@ -260,11 +260,41 @@ body.dbg-ok .h2-av{pointer-events:auto;cursor:pointer}
 .sk .cd{position:absolute;inset:0;background:rgba(0,0,0,.6);transform-origin:bottom;transform:scaleY(0)}
 .sk span{position:relative;line-height:1.15;text-align:center}
 .sk.on{background:var(--faction);color:#1B232C}
-.death{position:absolute;inset:0;display:none;place-items:center;background:rgba(80,20,20,.5);color:#fff;font:22px 'Russo One',sans-serif;text-align:center;pointer-events:none}
-.death-box{background:rgba(20,10,12,.72);border:1px solid rgba(224,105,74,.55);border-radius:16px;padding:14px 22px;text-shadow:0 2px 6px #000}
-.death-box small{display:block;margin-top:6px;font:14px Rubik,sans-serif;color:#E4DED1}
+/* окно гибели (19.12.2026): робот в центре экрана виден — падение и луч эвакуации; карточка внизу, на месте
+   управления (оно всё равно не работает, пока робот разбит), верх — у панели пилота и подсказок. В карточке: кто добил,
+   чей урон по корпусу за последние секунды, ремонт и полоса до возврата в ангар (столько же, сколько ждёт робот) */
+.death{position:absolute;inset:0;display:none;justify-items:center;align-content:end;padding:0 12px calc(max(96px,15vh / var(--uiz)) + env(safe-area-inset-bottom,0px));color:#fff;text-align:center;pointer-events:none;
+  background:radial-gradient(ellipse 72% 62% at 50% 54%,rgba(70,10,10,0) 36%,rgba(70,10,10,.42) 70%,rgba(22,4,6,.82) 100%)}
+.death.top{align-content:start;padding:calc(max(150px,18vh / var(--uiz)) + env(safe-area-inset-top,0px)) 12px 0}   /* робот у нижнего края карты — карточка сверху */
+.death.show{display:grid;animation:dtIn .35s ease-out}
+@keyframes dtIn{from{opacity:0}to{opacity:1}}
+.death-box{display:flex;flex-direction:column;align-items:center;gap:7px;box-sizing:border-box;width:min(92vw / var(--uiz),340px);padding:13px 16px 11px;border-radius:16px;
+  background:linear-gradient(180deg,rgba(34,12,14,.92),rgba(16,8,10,.88));border:1px solid rgba(224,105,74,.5);
+  box-shadow:0 12px 34px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,180,150,.08);font:22px 'Russo One',sans-serif;text-shadow:0 2px 6px #000;animation:dtBox .42s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes dtBox{from{transform:translateY(-14px) scale(.96);opacity:0}to{transform:none;opacity:1}}
+.dt-top{display:flex;align-items:center;justify-content:center;gap:10px}
+.dt-ic{width:30px;height:30px;flex:none;color:#FF6A55;filter:drop-shadow(0 0 6px rgba(255,80,60,.55))}
+.dt-ic svg{width:100%;height:100%;display:block}
+.dt-h{font:22px 'Russo One',sans-serif;letter-spacing:.02em;color:#FFE9E2;text-shadow:0 0 14px rgba(255,70,50,.5),0 2px 6px #000}
+.death-box small{display:block;margin:0;font:13px Rubik,sans-serif;color:#E4DED1;text-shadow:none}
+.death-box .dt-st{color:#B9B2A6}
 .death-box .death-loss{color:#F2A07A;font-weight:600}
-.death.show{display:grid}
+.dt-by{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;gap:3px 8px;width:100%;box-sizing:border-box;padding:6px 10px;border-radius:10px;
+  background:rgba(255,255,255,.045);font:14px Rubik,sans-serif;text-shadow:none}
+.dt-by span{color:#9A938A;font-size:12px}
+.dt-by b{font-weight:700;color:#FFB0A0;overflow-wrap:anywhere}
+.dt-by i{font-style:normal;color:#B9B2A6;font-size:12px}
+.dt-dmg{display:grid;gap:4px;width:100%;font:12.5px Rubik,sans-serif;text-shadow:none;text-align:left}
+.dt-cap{font-size:11px;color:#9A938A;letter-spacing:.05em;text-transform:uppercase}
+.dt-row{display:grid;grid-template-columns:minmax(0,1fr) 64px auto;align-items:center;gap:8px}
+.dt-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#E4DED1}
+.dt-row i{position:relative;height:6px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.dt-row i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--w);border-radius:3px;background:linear-gradient(90deg,#C83A30,#FF8A5A)}
+.dt-row b{color:#FFD2C4;font-weight:600;font-variant-numeric:tabular-nums}
+.dt-bar{order:9;width:100%;height:3px;margin-top:3px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.dt-bar i{display:block;height:100%;transform-origin:left;background:linear-gradient(90deg,#5FD4E8,#B4F5FF);animation:dtBar 2.2s linear forwards}
+@keyframes dtBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.death.show,.death-box{animation:none}}
 .fade{position:absolute;inset:0;background:#0E1318;opacity:0;pointer-events:none;transition:opacity .35s}
 .fade.on{opacity:1}
 
@@ -2950,7 +2980,9 @@ const Sfx = (() => {
     level:() => [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => tone(f, .18, "triangle", .08), i*90)),
     ui:() => tone(520, .04, "sine", .04),
     msg:() => tone(990, .06, "sine", .04, 1300),
-    portal:() => tone(200, .5, "sine", .07, 900)
+    portal:() => tone(200, .5, "sine", .07, 900),
+    thud:() => { tone(95, .26, "triangle", .12, 38); tone(60, .3, "sine", .1, 30); if(S.settings.vibro && navigator.vibrate) navigator.vibrate(45); },   // корпус ударился о землю
+    down:() => tone(420, .55, "sawtooth", .035, 70)                                                  // огни гаснут: питание падает
   };
   return {play:n => { try{ P[n] && P[n](); }catch(e){} }};
 })();
@@ -3325,11 +3357,33 @@ function pushOut(o, r){
 const safeSpot = o => locKey === "lobby" || (npcs[0] && Math.hypot(o.x-npcs[0].x, o.y-npcs[0].y) < 150);
 
 let lastHitBy = "враг";
+const hitFrom = {x:0, y:0, t:0};                 // откуда пришёл последний удар: от него робот и отлетает при гибели
+// журнал урона по корпусу (для окна гибели): кто и сколько снял за последние DMG_WIN секунд; pvpKiller — пилот, что бил последним
+const DMGLOG = [], DMG_WIN = 8;
+let pvpKiller = null;
+const DT_ICON = '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8 13a8 8 0 0 1 16 0v6l-2 2v4h-3v-3h-2v3h-2v-3h-2v3h-3v-4l-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 14l3 3M15 14l-3 3M17 14l3 3M20 14l-3 3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M16 5l-1.5 4 2 1.5-1.2 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function deathPanel(lose){
+  const from = now - DMG_WIN, by = new Map();
+  for(const r of DMGLOG) if(r.t >= from){ const c = by.get(r.by) || {n:0, pvp:r.pvp}; c.n += r.dmg; by.set(r.by, c); }
+  const rows = [...by].sort((a, b) => b[1].n - a[1].n).slice(0, 3), top = rows.length ? rows[0][1].n : 1;
+  const k = pvpKiller && now - pvpKiller.t < 3 && pvpKiller.nick === lastHitBy ? pvpKiller : null, C = k && clsOf(k.cls);
+  const who = k ? `<b data-notr${C ? ` style="color:${C.color}"` : ""}>${esc(k.nick)}</b>` + (C || k.lvl ? `<i>${C ? esc(C.name) : ""}${C && k.lvl ? " · " : ""}${k.lvl ? (+k.lvl) + " ур." : ""}</i>` : "")
+    : `<b>${esc(lastHitBy)}</b>`;
+  const fmt = n => Math.round(n).toLocaleString("ru-RU");
+  return `<div class="death-box"><div class="dt-top"><span class="dt-ic">${DT_ICON}</span><b class="dt-h">Робот уничтожен</b></div>` +
+    `<small class="dt-st">возврат в ангар…</small>` +
+    `<div class="dt-by"><span>Последний удар</span>${who}</div>` +
+    (rows.length ? `<div class="dt-dmg"><span class="dt-cap">Урон по корпусу за ${DMG_WIN} с</span>` + rows.map(([nm, c]) =>
+      `<div class="dt-row"><span${c.pvp ? " data-notr" : ""}>${esc(nm)}</span><i style="--w:${Math.max(4, Math.round(c.n/top*100))}%"></i><b>${fmt(c.n)}</b></div>`).join("") + `</div>` : "") +
+    (lose > 0 ? `<small class="death-loss">Ремонт: −${fmt(lose)} лома (${Math.round(DEATH_SCRAP_PCT*100)}%)</small>` : "") +
+    `<div class="dt-bar"><i style="animation-duration:${(+p.deadT || 2.2).toFixed(2)}s"></i></div></div>`;
+}
 // Гибель: робот возвращается в ангар, ремонт стоит DEATH_SCRAP_PCT лома (3%). Раньше гибель была бесплатной.
 // На аренах событий («Страх», Кровавая башня) гибель — конец забега, лом там не теряется. В логове мирового босса (noLoss) — тоже.
 const DEATH_SCRAP_PCT = 0.03;
 const deathScrapLoss = () => { const L = LOCS[locKey]; return !L || L.arena || L.noLoss || locKey === "lobby" ? 0 : Math.floor((+S.scrap || 0) * DEATH_SCRAP_PCT); };
 function hurtPlayer(dmg, by, src){ if(window.NET_GOD) return; if(by) lastHitBy = by;
+  if(src && isFinite(src.x) && isFinite(src.y)){ hitFrom.x = src.x; hitFrom.y = src.y; hitFrom.t = now; }
   // p._pvpHit — удар пилота (hurtByPlayer): его урон считает и сервер, поэтому здесь не режем его тем, чего сервер не знает
   const stp = stat(), pvpHit = !!(p && p._pvpHit);
   // «Тень» Призрака: уклонение только от мобов
@@ -3339,13 +3393,15 @@ function hurtPlayer(dmg, by, src){ if(window.NET_GOD) return; if(by) lastHitBy =
   if(src && !src.dead && stp.thorns && los(p.x, p.y, src.x, src.y) && Math.random() < stp.thorns && typeof hitEnemy === "function") hitEnemy(src, stp.atk*0.5, "reflect");
   if(p.dead || p.inv > 0) return;
   S.hp -= dmg; p.flash = 0.15; Sfx.play("hit"); addText(p.x + (Math.random()*20-10), p.y-28, "-" + dmg, "#E0694A");
+  DMGLOG.push({t:now, by:String(by || lastHitBy).slice(0, 24), dmg:Math.min(dmg, Math.max(0, S.hp + dmg)), pvp:pvpHit});   // в окно гибели — снятое с корпуса
+  while(DMGLOG.length > 60 || (DMGLOG.length && DMGLOG[0].t < now - DMG_WIN - 1)) DMGLOG.shift();
   if(S.hp <= 0){
     S.hp = 0; p.dead = true; p.deadT = 2.2; firing = false; logBattle("death", lastHitBy);
     const lose = deathScrapLoss();
     if(lose > 0){ S.scrap = Math.max(0, (+S.scrap || 0) - lose); save(); }
-    // один блок по центру: раньше строки были отдельными ячейками сетки и разъезжались по всему экрану
-    $("death").innerHTML = `<div class="death-box">Робот уничтожен<small>возврат в ангар…</small>` +
-      (lose > 0 ? `<small class="death-loss">Ремонт: −${lose.toLocaleString("ru-RU")} лома (${Math.round(DEATH_SCRAP_PCT*100)}%)</small>` : "") + `</div>`;
+    // карточка внизу: робот в центре экрана виден (падение и луч эвакуации — drawDeaths)
+    $("death").innerHTML = deathPanel(lose);
+    $("death").classList.toggle("top", p.y - (window.camY || 0) > vh*0.52);     // карточка не закрывает упавшего робота
     $("death").classList.add("show");
     if(!running || paused) toast("Твой робот уничтожен — возврат в ангар");   // экран боя скрыт окном или вкладкой
   }
@@ -3930,7 +3986,7 @@ function drawSelfRing(x, y, t){
 function drawBot(x, y, ang, aim, t, moving, flash){
   drawSelfRing(x, y, t);
   drawBuffAura(x, y - 16, t);
-  drawMech(ctx, x, y, {cls:S.cls, fac:S.faction, eq:eqGrades(S.eq), wid:S.eq.weapon ? S.eq.weapon.id : "", wing:wingOn() ? S.wing : "", cloak:cloakOn() ? S.cloak : "", aim, moving, wp:p ? p.wp : undefined, t, flash, atk:(p && p.atkT > 0) ? p.atkT/0.25 : 0, ps:MECH_PS, self:true});
+  drawMech(ctx, x, y, {cls:S.cls, fac:S.faction, eq:eqGrades(S.eq), wid:S.eq.weapon ? S.eq.weapon.id : "", wing:wingOn() ? S.wing : "", cloak:cloakOn() ? S.cloak : "", aim, moving, wp:p ? p.wp : undefined, t, flash, atk:(p && p.atkT > 0) ? p.atkT/0.25 : 0, hit:p && p._kn ? p._kn.k : 0, ps:MECH_PS, self:true});
   y += MECH_LIFT;
   const myG = (typeof gCur !== "undefined" && gCur) ? {tag:gCur.tag, name:gCur.name, icon:(gCur.emblem || {}).icon, color:(gCur.emblem || {}).color} : null;
   const myCol = (S.pvpKr || 0) > 0 ? "#E0463A" : (typeof pvpFlagUntil !== "undefined" && pvpFlagUntil > now) ? "#B07CFF" : window.NET_ADMIN ? "#F2C14B" : "#E4DED1";
@@ -4122,11 +4178,13 @@ function draw(t){
   FX2.under(t, drawDt, cx, cy);                                                // гарь, ударные волны, оседающие корпуса, обломки
   for(const e of enemies) if(!e.dead && e.x > cx - 80 && e.x < cx + vw + 80 && e.y > cy - 100 && e.y < cy + vh + 80) drawEnemy(e, t);
   drawClassFx(drawDt);
+  if(typeof drawDeaths === "function") drawDeaths(t, drawDt);                  // гибель роботов: падение, дым, луч эвакуации
   if(typeof drawPvpUnder === "function") drawPvpUnder(t);
   if(typeof drawOthers === "function") drawOthers(t, drawDt);
   walkTrack(p, p.x, p.y, drawDt);
   if(!p.dead && droneOn()) droneShadow(DR.x, p.y + 4);
-  if(!p.dead) drawBot(p.x, p.y, p.ang, p.aim, t, p.ws > MOVE.walkMin || (p.moving && drawDt === 0), p.flash);
+  p._kn = p.dead ? null : pvpKnock(p);                                        // отшатнулся от удара пилота (только картинка)
+  if(!p.dead) drawBot(p.x + (p._kn ? p._kn.x : 0), p.y + (p._kn ? p._kn.y : 0), p.ang, p.aim, t, p.ws > MOVE.walkMin || (p.moving && drawDt === 0), p.flash);
   if(!p.dead && droneOn()) drawMyDrone(t);
   if(LBL.front.length){ const F = LBL.front; LBL.front = []; for(const fn of F){ try{ fn(); }catch(_){} } }
   if(typeof drawPvpLayer === "function") drawPvpLayer(t, drawDt);
@@ -6324,7 +6382,8 @@ function drawOthers(t, dt){
     if(!o.sth && typeof sfxAuraKeys === "function"){ const ak = sfxAuraKeys(o.id); if(ak.length) drawAuraRings(o.rx, o.ry - 16, t, ak); }
     if(o.sth){ ctx.save(); ctx.globalAlpha = 0.3; }
     shown++;
-    drawMech(ctx, o.rx, o.ry, {cls:o.cls, fac:o.fac, eq:o.eq || {}, wid:o.wpn || "", wing:o.sth ? "" : o.wg, cloak:o.sth ? "" : o.ck, aim:o.aim || 0, moving:o.ws > MOVE.walkMin, wp:o.wp, t:t + (o.id % 7), ps:MECH_PS, flash:o.flashT > 0 ? o.flashT : 0, atk:o.atkT > 0 ? o.atkT/0.25 : 0});
+    const kn = pvpKnock(o);                                              // вздрогнул от удара пилота
+    drawMech(ctx, o.rx + (kn ? kn.x : 0), o.ry + (kn ? kn.y : 0), {cls:o.cls, fac:o.fac, eq:o.eq || {}, wid:o.wpn || "", wing:o.sth ? "" : o.wg, cloak:o.sth ? "" : o.ck, aim:o.aim || 0, moving:o.ws > MOVE.walkMin, wp:o.wp, t:t + (o.id % 7), ps:MECH_PS, flash:o.flashT > 0 ? o.flashT : 0, atk:o.atkT > 0 ? o.atkT/0.25 : 0, hit:kn ? kn.k : 0});
     if(o.sth) ctx.restore();
     if(o.dr && DRONES[o.dr] && !o.sth) drawOtherDrone(o, t, dt || 0.016);
     const name = String(o.nick || "Пилот").slice(0, 16);
@@ -6336,6 +6395,117 @@ function drawOthers(t, dt){
   }
   DBG.mechs = shown;
 }
+// ===================== ГИБЕЛЬ РОБОТА (19.12.2026) =====================
+// Робот больше не исчезает со взрывом: удар отбрасывает его от убийцы, он падает (вид — DEATH.STYLE), огни гаснут,
+// корпус дымит, и луч эвакуации забирает обломки в ангар — там робот и чинится. Свой и чужие роботы — одинаково.
+// Всё укладывается в 2,2 с: ровно столько свой робот ждёт возврата в ангар (p.deadT). Запись живёт сама по себе:
+// чужой пилот уже ушёл из локации, а его обломки долёживают своё. Кадры — те же HD-кадры робота (кэш HD.cache).
+const DEATH = {list:[], STYLE:"fall", END:2.2, BEAM:1.5, fb:0};
+// motion — длительность позы (с), slide — на сколько отбрасывает (px), impact — удар о землю (с), off — гаснут огни (с)
+const DEATH_ST = {fall:{motion:1.0, slide:24, impact:.7, off:.86, L:19}, kneel:{motion:1.05, slide:10, impact:.55, off:.8, L:-3},
+  pod:{motion:.85, slide:7, impact:.95, off:.5, L:0}};
+const dSpan = (x, a, b) => Math.max(0, Math.min(1, (x - a)/(b - a)));
+const dOnScr = (x, y, m) => { const cx = window.camX || 0, cy = window.camY || 0; return x > cx - m && x < cx + vw + m && y > cy - m && y < cy + vh + m; };
+// u — вид робота {x, y, cls, fac, eq, wid, wing, cloak, aim}; from — откуда пришёл удар {x, y} (нет — падает назад от взгляда)
+function deathStart(u, from, self){
+  if(!u || !isFinite(u.x) || !isFinite(u.y)) return null;
+  let dx, dy; const d = from ? Math.hypot(u.x - from.x, u.y - from.y) : 0;
+  if(d > 4){ dx = (u.x - from.x)/d; dy = (u.y - from.y)/d; } else { const a = (+u.aim || 0) + Math.PI; dx = Math.cos(a); dy = Math.sin(a); }
+  const e = {x:u.x, y:u.y, cls:u.cls && CLASSES[u.cls] ? u.cls : "guard", fac:u.fac, eq:u.eq || {}, wid:u.wid || "", wing:u.wing || "", cloak:u.cloak || "",
+    aim:Math.atan2(-dy, -dx), dx, dy, t:0, style:DEATH_ST[DEATH.STYLE] ? DEATH.STYLE : "fall", self:!!self, ev:0, sp:null, smT:0};
+  DEATH.list.push(e); if(DEATH.list.length > 10) DEATH.list.shift();
+  fxFlash(u.x, u.y, 24, "#FFE6C0", 24, 0.18);                                // удар: вспышка и искры от точки попадания
+  fxSparks(u.x - dx*6, u.y - dy*3, Math.atan2(dy, dx), "#FFB45A", 14, 230);
+  if(gq() >= 1) fxDebris(u.x, u.y - 2, 4, ["#5A646E", "#8A96A3", "#3A4450"], 90);
+  return e;
+}
+// куда смотрит грудь лежащего/осевшего корпуса: L ед. модели назад от ступней (глубина экрана сжата вдвое)
+const deathChest = (e, x, y, k) => { const L = (DEATH_ST[e.style] || DEATH_ST.fall).L*k; return [x - Math.cos(e.aim)*L, y - Math.sin(e.aim)*L*0.5 - (e.style === "fall" ? 6 + 14*(1 - k) : 16)]; };
+function deathImpact(e, x, y){
+  const k = e.style === "fall" ? 1 : 0, [cx, cy] = deathChest(e, x, y, 1), dc = fxDustCol();
+  if(e.style === "pod"){
+    const P = sprPalette({cls:e.cls, fac:e.fac, eq:e.eq});
+    fxFlash(x, y, 10, P.glow, 30, 0.3); fxSmoke(x, y - 4, 5, "#C9D3DC", 10, 30); fxRing(x, y, 30, P.glow, 0.4, 2);
+  } else {
+    fxDust(k ? cx : x, k ? cy + 6 : y, k ? 12 : 7, k ? 16 : 9);
+    fxRing(k ? cx : x, k ? cy + 6 : y, k ? 30 : 20, dc, 0.4, 2);
+    fxDebris(k ? cx : x, k ? cy + 4 : y, k ? 5 : 3, ["#5A646E", "#8A96A3", dc], 70);
+    fxSparks(cx, cy, -Math.PI/2, "#FFB45A", 6, 120);
+  }
+  if(e.self){ if(FX2.addShake) FX2.addShake(0.35); Sfx.play("thud"); }
+  else if(dOnScr(x, y, 40)) Sfx.play("thud");
+}
+function deathDraw(e, x, y, a, off, lie){
+  const anim = "die_" + e.style, N = HD.FR[anim], S0 = DEATH_ST[e.style] || DEATH_ST.fall;
+  const fi = Math.min(N - 1, Math.round(Math.min(1, e.t/S0.motion)*(N - 1)));
+  const o = {cls:e.cls, fac:e.fac, eq:e.eq, wid:e.wid, wing:e.wing, cloak:e.cloak, off};
+  const dev = Math.round(MECH_PS*dpr*4)/4, dir = ((Math.round(e.aim/(Math.PI/8)) % 16) + 16) % 16;
+  hdFrame();
+  // кадр строится сразу у своего робота и не больше двух чужих за кадр; иначе — прошлый кадр гибели (не стоячий)
+  const key = e.cls + "|" + hdPalKey(o) + "|" + dir + "|" + anim + "|" + fi + "|" + dev;
+  let sp = null;
+  if(HD.cache.has(key) || e.self || !e.sp || DEATH.fb < 2){ if(!HD.cache.has(key)) DEATH.fb++; sp = hdSprite(e.cls, o, anim, fi, dir, dev, true); }
+  if(sp) e.sp = sp; else sp = e.sp;
+  // тень: у лежащего — вытянута вдоль корпуса
+  const sx = Math.cos(e.aim), sy = Math.sin(e.aim)*0.5, L = S0.L*lie;
+  ctx.save(); ctx.globalAlpha = 0.36*a; ctx.fillStyle = "#000";
+  ctx.beginPath(); ctx.ellipse(x - sx*L*0.55, y - sy*L*0.55, 13 + Math.abs(L)*0.75, 4 + 2.4*lie, Math.atan2(sy, sx), 0, Math.PI*2); ctx.fill(); ctx.restore();
+  if(!sp) return;
+  const pr = dpr, X = Math.round(x*pr)/pr, Y = Math.round(y*pr)/pr, k = 1/pr;
+  ctx.save(); ctx.globalAlpha = a;
+  ctx.drawImage(sp.c, X - sp.ax*k, Y - sp.ay*k, sp.c.width*k, sp.c.height*k);
+  if(e.t < 0.14){ ctx.globalAlpha = a*(1 - e.t/0.14)*0.7; ctx.globalCompositeOperation = "lighter"; ctx.drawImage(fxTint(sp.c, "w"), X - sp.ax*k, Y - sp.ay*k, sp.c.width*k, sp.c.height*k); }
+  ctx.restore();
+}
+// капсула: лепестки, что дальше робота, — до него, ближние — после; lift — подъём лучом
+function deathPod(e, x, y, a, behind, open, lift){
+  const P = sprPalette({cls:e.cls, fac:e.fac, eq:e.eq}), m = MECH3D.podModel(P, e.cls + "|" + e.fac + "|" + eqKey(e.eq));
+  const F = MECH3D.project(m.parts, MECH3D.podBones(open, lift), e.aim).filter(f => behind ? f.depth < -1 : f.depth >= -1);
+  if(!F.length) return;
+  ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); MECH3D.draw(ctx, F, MECH_PS, {rim:P.glow}); ctx.restore();
+}
+function drawDeaths(t, dt){
+  if(!DEATH.list.length) return;
+  dt = dt || 0.016; DEATH.fb = 0;
+  for(const e of DEATH.list){
+    e.t += dt;
+    const S0 = DEATH_ST[e.style] || DEATH_ST.fall, tt = e.t, sl = S0.slide*(1 - Math.pow(1 - Math.min(1, tt/0.42), 2));
+    const x = e.x + e.dx*sl, y = e.y + e.dy*sl*0.8;
+    if(!(e.ev & 1) && tt >= S0.impact){ e.ev |= 1; deathImpact(e, x, y); }
+    if(!(e.ev & 2) && tt >= S0.off){ e.ev |= 2; if(e.self) Sfx.play("down"); }
+    const off = tt >= S0.off + 0.24 || (tt >= S0.off && Math.sin((tt - S0.off)*80) > 0);   // огни мигнули и погасли
+    const B = DEATH.BEAM, u = dSpan(tt, B + 0.3, B + 0.62), a = 1 - u;                  // луч забирает: корпус тает
+    const lie = e.style === "fall" ? dSpan(tt/S0.motion, .26, .7) : e.style === "kneel" ? dSpan(tt/S0.motion, .1, .55) : 0;
+    if(e.style === "pod"){
+      // кольцо-основание выезжает из-под робота, лепестки поднимаются и смыкаются, луч поднимает капсулу
+      const open = 1 - dSpan(tt, .3, .92), lift = 26*Math.pow(dSpan(tt, B + 0.12, DEATH.END), 2) - 14*(1 - dSpan(tt, .1, .3));
+      const pa = dSpan(tt, .1, .24)*(1 - dSpan(tt, B + 0.4, DEATH.END - 0.05));
+      if(pa > 0) deathPod(e, x, y, pa, true, open, lift);
+      if(tt < .98) deathDraw(e, x, y, 1, off, 0);
+      if(pa > 0) deathPod(e, x, y, pa, false, open, lift);
+    } else if(a > 0) deathDraw(e, x, y - 8*u, a, off, lie);
+    // дым и искры из пробитого корпуса, пока лежит
+    if(tt > S0.impact && tt < B + 0.4 && (e.smT -= dt) <= 0 && dOnScr(x, y, 60)){
+      e.smT = 0.1 + Math.random()*0.08; const [cx, cy] = deathChest(e, x, y, lie || (e.style === "pod" ? 0 : 1));
+      if(gq() >= 1 || Math.random() < .5) fxSmoke(cx + fxRnd(-3, 3), cy, 1, e.style === "pod" ? "#B9C4CE" : "#4A4440", 6, 30);
+      if(e.style !== "pod" && Math.random() < .3) fxSparks(cx, cy, -Math.PI/2, "#FFB45A", 2, 90);
+    }
+    // луч эвакуации: столб света, кольцо на земле, частицы вверх
+    if(tt >= B){
+      const w = tt - B, k = Math.min(1, w/0.14)*(1 - dSpan(tt, DEATH.END - 0.25, DEATH.END)), hgt = 150*Math.min(1, w*7), cx = e.style === "fall" ? deathChest(e, x, y, lie)[0] : x;
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      const g = ctx.createLinearGradient(cx - 16, 0, cx + 16, 0);
+      g.addColorStop(0, "rgba(95,212,232,0)"); g.addColorStop(.5, `rgba(180,245,255,${0.7*k})`); g.addColorStop(1, "rgba(95,212,232,0)");
+      ctx.fillStyle = g; ctx.fillRect(cx - 16, y - hgt, 32, hgt + 3);
+      ctx.globalAlpha = k; ctx.strokeStyle = "#8FE8FF"; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(cx, y + 1, 12 + 18*Math.min(1, w*3), 4 + 6*Math.min(1, w*3), 0, 0, Math.PI*2); ctx.stroke();
+      ctx.restore();
+      if(!(e.ev & 4)){ e.ev |= 4; if(e.self) Sfx.play("portal"); }
+      if(Math.random() < (gq() >= 1 ? .7 : .3)) FXP.add(4, cx + fxRnd(-12, 12), y + fxRnd(-3, 3), fxRnd(0, 30), 0, 0, fxRnd(60, 120), fxRnd(0.4, 0.8), 1.5, "#B4F5FF");
+    }
+  }
+  DEATH.list = DEATH.list.filter(e => e.t < DEATH.END + 0.05);
+}
+{ const _trD = travel; travel = function(){ DEATH.list.length = 0; return _trD.apply(this, arguments); }; }
 // ===================== КЛАССЫ: УМЕНИЯ И ВЫБОР =====================
 const CB = {cd:[0,0,0,0], buffs:{}, queue:[], fx:[]};
 const CLASS_CHANGE_COST = 100;
@@ -7730,6 +7900,14 @@ function sprPalette(o){
   // краска брони класса: цвет класса, приглушённый к металлу корпуса (светится только то, что должно светиться)
   const pc = C ? mix(shade(C.color, .86), md, .14) : mix(F.color, md, .5);
   const wpn = gc("weapon") || glow;
+  if(o.off){                                                     // гибель: глаза, ядро и подсветка погасли (19.12.2026)
+    const dim = "#2B3036", dimHi = "#3C424A";
+    return {hi:mix(md, "#FFFFFF", .4), lt:mix(md, "#FFFFFF", .12), md:shade(md, .82), dk:shade(F.dark, .85), dd:shade(F.dark, .45),
+      trim:shade(F.color, .55), trimD:shade(F.color, .4), glow:dim, glowHi:dimHi,
+      pH:mix(pc, "#FFFFFF", .28), pL:shade(pc, .9), pM:shade(pc, .78), pD:shade(pc, .55), pX:shade(pc, .38),
+      eye:dim, wpn:shade(wpn, .45), wpnHi:shade(wpn, .6), arm:shade(gc("armor") || mix(pc, "#FFFFFF", .55), .75), core:dim,
+      legs:shade(gc("legs") || shade(F.dark, .8), .8), mod:dim, steel:"#7E8893", steelHi:"#AEB6BF", steelDk:"#3D4651", gun:"#262E37", gunHi:"#46515C"};
+  }
   return {
     hi:mix(md, "#FFFFFF", .55), lt:mix(md, "#FFFFFF", .25), md, dk:F.dark, dd:shade(F.dark, .55),
     trim:F.color, trimD:shade(F.color, .62), glow, glowHi:mix(glow, "#FFFFFF", .55),
@@ -8836,6 +9014,8 @@ const MECH3D = (() => {
   // ---------- поза ----------
   // anim: idle | walk | attack; ph — фаза 0..1. Общая походка + руки и оружие своего класса.
   function pose(cls, anim, ph){
+    if(anim.startsWith("die_")) return diePose(cls, anim.slice(4), ph);
+    if(anim === "hit") return hitPose(cls, ph);
     const S = Math.sin, Cc = Math.cos, TAU = Math.PI*2;
     const p = {bob:0, pelvisZ:0, pelvisY:0, torsoZ:0, torsoY:0, headZ:0, thighL:0, thighR:0, shinL:0, shinR:0, footL:0, footR:0,
       upperL:0.2, upperR:0.2, foreL:-0.5, foreR:-0.5, armAbdL:0, armAbdR:0, wR:0, wL:0, wRy:0, wLy:0, robe:0, scarf:0, orb:ph*TAU, crouch:0};
@@ -8921,10 +9101,89 @@ const MECH3D = (() => {
     return p;
   }
 
+  // ---------- вздрагивание от удара (19.12.2026) ----------
+  // 3 кадра: корпус и голова откидываются назад, руки вздрагивают, робот чуть приседает. ph — номер кадра / 3.
+  function hitPose(cls, ph){
+    const p = pose(cls, "idle", 0.25), k = Math.sin((ph + 1/6)*Math.PI);
+    p.torsoZ += 0.32*k; p.headZ += 0.4*k; p.bob -= 0.8*k; p.pelvisZ -= 0.05*k;
+    p.upperL += 0.22*k; p.upperR += 0.18*k; p.armAbdL = (p.armAbdL || 0) + 0.16*k; p.armAbdR = (p.armAbdR || 0) + 0.12*k;
+    p.thighL += 0.1*k; p.shinL -= 0.16*k; p.thighR -= 0.08*k; p.shinR -= 0.12*k;
+    p.anim = "hit"; return p;
+  }
+  // ---------- гибель (19.12.2026) ----------
+  // fall  — удар отбрасывает, колени подламываются, робот падает на спину, подскакивает и затихает;
+  // kneel — оседает на колени, корпус и голова повисают, руки опускаются;
+  // pod   — сжимается в комок (лепестки капсулы вокруг рисуются отдельно: podModel).
+  // ph 0..1 — вся анимация. Поза строится от покоя своего класса: оружие остаётся в руке.
+  const span = (x, a, b) => Math.max(0, Math.min(1, (x - a)/(b - a)));
+  const eIn = u => u*u, eOut = u => 1 - (1 - u)*(1 - u), eIO = u => u < .5 ? 2*u*u : 1 - 2*(1 - u)*(1 - u);
+  const mix1 = (a, b, t) => a + (b - a)*t;
+  function diePose(cls, style, ph){
+    const p = pose(cls, "idle", 0.25), S = Math.sin, PI = Math.PI;
+    const r = S(span(ph, 0, .22)*PI);                                        // рывок от удара
+    p.lie = 0; p.rx = 0; p.ry = 0; p.scl = 1;
+    if(style === "kneel"){
+      const d = eIO(span(ph, .1, .55)), s = eIO(span(ph, .45, .85)), b = S(span(ph, .55, .7)*PI);   // на колени → обмяк
+      p.torsoZ += 0.3*r - 0.62*s; p.headZ += 0.35*r - 0.7*s; p.bob = mix1(p.bob, -7, d) + 0.6*b;
+      p.thighL = mix1(p.thighL, 0.32, d); p.shinL = mix1(p.shinL, -1.9, d); p.footL = mix1(p.footL, 1.25, d);
+      p.thighR = mix1(p.thighR, 0.5, d); p.shinR = mix1(p.shinR, -2.05, d); p.footR = mix1(p.footR, 1.3, d);
+      p.robe = mix1(p.robe, 1.3, d);                                         // юбка Техноманта — на бёдрах, не под землёй
+      p.upperL = mix1(p.upperL + 0.4*r, -0.05, s); p.foreL = mix1(p.foreL, -0.12, s); p.armAbdL = mix1(p.armAbdL || 0, 0.06, s);
+      p.upperR = mix1(p.upperR + 0.5*r, 0.08, s); p.foreR = mix1(p.foreR, -0.2, s); p.armAbdR = mix1(p.armAbdR || 0, 0.1, s);
+      if(p.wR !== null) p.wR = mix1(p.wR, PI + 1.4, s); if(p.wL !== null && p.wL !== undefined) p.wL = mix1(p.wL, PI + 1.3, s);   // оружие упёрлось в землю
+      p.torsoY += 0.12*s; p.lie = -0.12*s;
+    } else if(style === "pod"){
+      const f = eIO(span(ph, .14, .8));                                       // складывается в комок
+      p.torsoZ += 0.3*r - 0.7*f; p.headZ += 0.3*r - 0.55*f; p.bob = mix1(p.bob, -12.5, f);
+      p.thighL = mix1(p.thighL, 1.35, f); p.shinL = mix1(p.shinL, -2.55, f); p.footL = mix1(p.footL, 1.1, f);
+      p.thighR = mix1(p.thighR, 1.4, f); p.shinR = mix1(p.shinR, -2.6, f); p.footR = mix1(p.footR, 1.1, f);
+      p.upperL = mix1(p.upperL + 0.4*r, 0.75, f); p.foreL = mix1(p.foreL, -2.25, f); p.armAbdL = mix1(p.armAbdL || 0, -0.05, f);
+      p.upperR = mix1(p.upperR + 0.4*r, 0.8, f); p.foreR = mix1(p.foreR, -2.3, f); p.armAbdR = mix1(p.armAbdR || 0, -0.05, f);
+      if(p.wR !== null) p.wR = mix1(p.wR, -0.9, f);
+      p.scl = 1 - 0.42*f; p.robe = mix1(p.robe, 1.45, f);
+    } else {                                                                  // fall — на спину
+      const k = eIO(span(ph, .08, .4)), f = eIn(span(ph, .26, .7)), b = S(span(ph, .7, .86)*PI), q = span(ph, .7, 1);
+      p.lie = PI/2*f - 0.13*b; p.rx = 7*f; p.ry = 7.6*f + 1.2*b;
+      p.bob -= 3.2*k*(1 - f);
+      p.torsoZ += 0.42*r - 0.12*f; p.headZ += 0.55*r + 0.25*b + 0.18*q; p.torsoY += 0.22*k*(1 - f);   // на земле — плечи ровно
+      p.thighL = mix1(p.thighL, 0.55, k) + 0.25*b; p.shinL = mix1(p.shinL, -0.85, k);
+      p.thighR = mix1(p.thighR, 0.85, k) - 0.15*b; p.shinR = mix1(p.shinR, -1.35, k); p.footR += 0.3*k;
+      // руки: рывок вперёд от удара, в падении — вверх, на земле — раскинуты в стороны и лежат
+      p.upperL = mix1(p.upperL + 1.1*r, 0.12, f) + 0.2*b; p.foreL = mix1(p.foreL, -0.2, f); p.armAbdL = mix1(p.armAbdL || 0, 1.35, f) - 0.2*b;
+      p.upperR = mix1(p.upperR + 1.2*r, 0.2, f) + 0.25*b; p.foreR = mix1(p.foreR, -0.3, f); p.armAbdR = mix1(p.armAbdR || 0, 1.2, f) - 0.15*b;
+      if(p.wR !== null) p.wR = mix1(p.wR, cls === "guard" ? 0.04 : 0.22, f); if(p.wL !== null && p.wL !== undefined) p.wL = mix1(p.wL, 0.12, f);   // оружие лежит рядом
+    }
+    p.anim = "die_" + style; return p;
+  }
+  // капсула эвакуации: 4 бронелепестка на кольце-основании; open 1 — лежат на земле, 0 — сомкнуты над роботом
+  const pods = new Map();
+  function podModel(P, key){
+    let m = pods.get(key); if(m) return m;
+    const parts = [], add = (bone, faces, col, mat) => parts.push({bone, faces, col, mat});
+    add("base", cyl(0, 0.5, 0, 13.5, 1, 1, 16, 13), P.dk, "dark");
+    add("base", ring(0, 1.1, 0, 12.2, 0.5, 24), P.glow, "glow");
+    for(let i = 0; i < 4; i++){
+      const b = "petal" + i;
+      add(b, box(0.6, 6.4, 0, 1.8, 12.8, 17, {tz:.7, bevel:.4}), P.md, "metal");             // бронелист
+      add(b, box(1.2, 7.4, 0, 0.6, 7, 9, {tz:.75, bevel:0}), P.pM, "paint");                 // краска класса
+      add(b, box(0.3, 15.8, 0, 1.6, 6.4, 11.6, {tz:.3, bevel:.3}), P.lt, "metal");          // верхушка
+      add(b, box(-0.6, 7.6, 0, 0.5, 12, 1.1, {bevel:0}), P.glow, "glow");                  // шов
+      add(b, box(1.2, 1.3, 0, 1.2, 2.6, 15, {bevel:.2}), P.trim, "trim");                   // шарнир
+    }
+    m = {parts, rim:P.glow}; pods.set(key, m); if(pods.size > 30) pods.delete(pods.keys().next().value);
+    return m;
+  }
+  function podBones(open, lift = 0){
+    const B = {base:T(0, lift, 0)};
+    for(let i = 0; i < 4; i++) B["petal" + i] = mul(T(0, lift, 0), mul(RY(i*Math.PI/2 + Math.PI/4), mul(T(12, 1, 0), RZ(0.6 - (0.6 + Math.PI/2)*open))));
+    return B;
+  }
+
   // ---------- скелет: мировые матрицы костей ----------
   function bones(cls, p){
-    const k = K[cls] || K.guard, B = {}, hs = k.hs, s = k.s || 1;
-    const root = mul([s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0], T(0, (21 + p.bob)*hs, 0));
+    const k = K[cls] || K.guard, B = {}, hs = k.hs, s = (k.s || 1)*(p.scl ?? 1);
+    // гибель: p.lie — наклон всего робота назад вокруг ступней, p.rx/p.ry — сдвиг (лежит на земле, а не под ней)
+    const root = mul([s, 0, 0, 0, 0, s, 0, 0, 0, 0, s, 0], p.lie || p.rx || p.ry ? mul(T(p.rx || 0, p.ry || 0, 0), mul(RZ(p.lie || 0), T(0, (21 + p.bob)*hs, 0))) : T(0, (21 + p.bob)*hs, 0));
     B.pelvis = mul(root, mul(RY(p.pelvisY), RZ(p.pelvisZ)));
     B.robe = mul(B.pelvis, RZ(p.robe));
     B.torso = mul(B.pelvis, mul(T(0, 2.5*hs, 0), mul(RY(p.torsoY), RZ(p.torsoZ))));
@@ -9886,7 +10145,7 @@ const MECH3D = (() => {
     m = {parts, kind, rim:C.glow, hit};
     npcModels.set(k, m); return m;
   }
-  return {model, pose, bones, project, draw, sprite, MODELS, K, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I, npcModel, npcBones, npcPose,
+  return {model, pose, bones, project, draw, sprite, MODELS, K, podModel, podBones, mobModel, mobBones, MOBS, cloth, droneModel, droneBones, wingModel, wingBonesAlone, I, npcModel, npcBones, npcPose,
     itemParts, itemBones, itemIcon, itemPal, WPN, ARM, MISC, TIER_M, GRADE_C};
 })();
 // ---- HD-роботы в игре ----
@@ -9899,11 +10158,11 @@ const MECH3D = (() => {
 // оставалась прежним спрайтом), потом новые ракурсы и кадры шага уже знакомых.
 // В мире робот в 1,5 раза крупнее прежнего (1 ед. модели = ps px); в интерфейсе (свой холст) — прежнего размера.
 const HD = {cache:new Map(), bytes:0, cap:SPR_CAP > 800 ? 160e6 : 48e6, ms:SPR_CAP > 800 ? 3.5 : 2, until:0, frameT:-1, last:new Map(), UI:0.66,
-  FR:{idle:6, walk:6, attack:6}, built:0};
+  FR:{idle:6, walk:6, attack:6, hit:3, die_fall:22, die_kneel:18, die_pod:16}, built:0};
 // начало кадра игры: открыть окно времени на постройку кадров
 function hdFrame(){ if(HD.frameT !== FX2.clk){ HD.frameT = FX2.clk; HD.until = performance.now() + HD.ms; } }
 const hdLod = dev => dev < 1.6 ? 1 : 0;
-function hdPalKey(o){ return (o.fac || "aegis") + "|" + eqKey(o.eq) + "|" + (hdWing(o) ? o.wing : "") + "|" + (hdCloak(o) ? o.cloak : "") + "|" + (o.wid || ""); }
+function hdPalKey(o){ return (o.fac || "aegis") + "|" + eqKey(o.eq) + "|" + (hdWing(o) ? o.wing : "") + "|" + (hdCloak(o) ? o.cloak : "") + "|" + (o.wid || "") + (o.off ? "|off" : ""); }
 const HD_CLS_WPN = {guard:"hammer", reaper:"blades", sniper:"rifle", techno:"staff", ghost:"phaseblades", glyph:"glaive", medic:"emitter"};
 // оружие в руке: модель вещи по id («g_hammer_7») и грейду надетого; только оружие своего класса, иначе — встроенное
 function hdWpn(o){
@@ -9922,7 +10181,8 @@ function hdSprite(cls, o, anim, fi, dir, dev, force){
   if(!force && (have ? now0 > HD.until - HD.ms*0.5 : now0 > HD.until + HD.ms*0.6)) return have || null;
   HD.built++;
   const lod = hdLod(dev), Ck = hdCloak(o), m = MECH3D.model(cls, sprPalette(o), pk, lod, {wing:hdWing(o), cloak:Ck, wpn:hdWpn({...o, cls})});
-  const ph = fi/HD.FR[anim], parts = Ck ? m.parts.concat(MECH3D.cloth(Ck, o.cloak, m.cls, anim, ph, lod)) : m.parts;   // ткань плаща — на каждый кадр
+  const ph = anim.startsWith("die_") ? fi/(HD.FR[anim] - 1) : fi/HD.FR[anim];               // гибель — до последней позы включительно
+  const parts = Ck ? m.parts.concat(MECH3D.cloth(Ck, o.cloak, m.cls, anim.startsWith("die_") ? "idle" : anim, ph, lod)) : m.parts;   // ткань плаща — на каждый кадр
   const F = MECH3D.project(parts, MECH3D.bones(m.cls, MECH3D.pose(m.cls, anim, ph)), dir/16*Math.PI*2, 0.25/(dev*dev));
   sp = MECH3D.sprite(F, dev, m.rim);
   HD.cache.set(key, sp); HD.bytes += sp.bytes; HD.last.set(lk, sp);
@@ -9937,6 +10197,7 @@ function drawMech(g, x, y, o){
   if(world) hdFrame();
   let anim = "idle", ph = (t/2.4) % 1;
   if(o.atk > 0){ anim = "attack"; ph = Math.min(0.999, Math.max(0, 1 - o.atk)); }
+  else if(o.hit > 0){ anim = "hit"; ph = Math.min(0.999, o.hit); }                // вздрогнул от удара пилота (0..1 — ход)
   else if(o.moving){ anim = "walk"; ph = (((o.wp !== undefined ? o.wp : t*8)/4) % 1 + 1) % 1; }
   const N = HD.FR[anim], fi = Math.floor(ph*N) % N;
   const dir = o.view8 === false ? 1 : ((Math.round((o.aim || 0)/(Math.PI/8)) % 16) + 16) % 16;
@@ -11958,7 +12219,9 @@ function fearDied(){
   ARENA.phase = "dead";
   const passed = Math.max(0, ARENA.wave - 1); S.fearBest = Math.max(S.fearBest || 0, passed); save();
   const box = $("death").querySelector(".death-box");
-  if(box) box.innerHTML = `Робот уничтожен<small>Пройдено волн: ${passed} из ${FEAR.WAVES}</small><small>возврат в ангар…</small>`;
+  const st = box && box.querySelector(".dt-st");
+  if(st) st.insertAdjacentHTML("afterend", `<small class="death-loss">Пройдено волн: ${passed} из ${FEAR.WAVES}</small>`);
+  else if(box) box.innerHTML = `Робот уничтожен<small>Пройдено волн: ${passed} из ${FEAR.WAVES}</small><small>возврат в ангар…</small>`;
   fearUi();
 }
 // отсчёт по центру и плашка «Волна N из 59» под карточкой пилота
@@ -13147,6 +13410,9 @@ if(typeof onNetExtra === "function"){
       // вычиталась (−половина брони с каждого удара), а удар по пилоту ограничен сервером: у Стража с бронёй выше
       // удвоенного предела обычные удары шли по 1, и чем лучше снаряжение, тем сильнее перекос в пользу брони
       const dmg = Math.max(1, Math.round(raw*pvpDefMult(st.def, S.level)));
+      const ao = NET.others.get(d.from);                                  // для окна гибели и падения от убийцы
+      pvpKiller = {nick:String(d.nick || "Пилот").slice(0, 16), cls:ao ? ao.cls : "", lvl:ao ? +ao.lvl || 0 : 0, t:now};
+      if(ao){ hitFrom.x = ao.rx; hitFrom.y = ao.ry; hitFrom.t = now; }
       hurtByPlayer(dmg, String(d.nick || "Пилот").slice(0, 16));
       if(Sfx.haptic && S.settings.vibro) Sfx.haptic("heavy");
       if(wasAlive && p.dead){
@@ -13273,6 +13539,26 @@ function pvpImpact(x, y, st, crit, skill){
   if(PVPFX.sparks.length > 220) PVPFX.sparks.splice(0, PVPFX.sparks.length - 220);
   if(skill || crit) CB.fx.push({type:"ring", x, y, r:skill ? 40 : 26, life:.3, max:.3, c:crit ? "#F2C14B" : st.c1});
 }
+// ---- реакция на удар пилота (19.12.2026): робот вздрагивает и отшатывается от удара ----
+// Только картинка: положение на сервере не меняется. Крит и умение толкают сильнее. Откуда пришёл удар — запоминается:
+// при гибели робот отлетает и падает от убийцы (deathStart).
+const PVPHIT = {DUR:0.26};
+function pvpReact(toId, fx, fy, crit, skill){
+  const me = typeof NET !== "undefined" && NET.id && toId === NET.id, u = me ? p : (typeof NET !== "undefined" ? NET.others.get(toId) : null);
+  if(!u || u.dead || !isFinite(fx) || !isFinite(fy)) return;
+  const ux = me ? p.x : u.rx, uy = me ? p.y : u.ry; let dx = ux - fx, dy = uy - fy; const d = Math.hypot(dx, dy);
+  if(d < 1){ dx = 0; dy = 0; } else { dx /= d; dy /= d; }
+  u.hitAt = FX2.clk; u.hitK = {dx, dy, A:crit ? (skill ? 11 : 8.5) : skill ? 6.5 : 4.5};
+  u.hitFrom = {x:fx, y:fy, t:now};
+  if(me){ hitFrom.x = fx; hitFrom.y = fy; hitFrom.t = now; }
+}
+// смещение робота от удара и ход вздрагивания (k 0..1); null — не вздрагивает
+function pvpKnock(u){
+  if(!u || u.hitAt === undefined) return null;
+  const k = (FX2.clk - u.hitAt)/PVPHIT.DUR; if(k < 0 || k >= 1) return null;
+  const e = k < .18 ? Math.sin(k/.18*Math.PI/2) : Math.pow(1 - (k - .18)/.82, 2), A = u.hitK.A*e;
+  return {x:u.hitK.dx*A, y:u.hitK.dy*A*0.8, k};
+}
 // снаряд от атакующего к цели; showNum — рисовать цифру (жертва видит свою цифру через hurtByPlayer)
 function spawnPvpShot(fromId, toId, cls, crit, skill, dmg, showNum){
   const a = pvpPos(fromId), b = pvpPos(toId); if(!b) return;
@@ -13280,6 +13566,7 @@ function spawnPvpShot(fromId, toId, cls, crit, skill, dmg, showNum){
   if(st.kind === "melee" || !a){
     PVPFX.slashes.push({x:b.x, y:b.y - 22, a:a ? Math.atan2(b.y - a.y, b.x - a.x) : 0, life:.22, max:.22, st, big:crit || skill});
     pvpImpact(b.x, b.y, st, crit, skill);
+    pvpReact(toId, a ? a.x : b.x - 1, a ? a.y : b.y, crit, skill);
     if(showNum) pvpNum(toId, b.x, b.y, dmg, crit);
     return;
   }
@@ -13349,6 +13636,7 @@ function drawPvpLayer(t, dt){
     }
     ctx.restore();
     if(k >= 1){ s.done = true; pvpImpact(s.bx, s.by, st, s.crit, s.skill); if(s.showNum) pvpNum(s.to, s.bx, s.by, s.dmg, s.crit);
+      pvpReact(s.to, s.x0, s.y0 + 26, s.crit, s.skill);
       const o = NET.others.get(s.to); if(o) o.flashT = .15; }
   }
   PVPFX.shots = PVPFX.shots.filter(s => !s.done);
@@ -13427,7 +13715,8 @@ renderTargetFrame = function(){
       if(d.a === NET.id || d.v === NET.id) NET.pvpUntil = now + 10;      // я в PvP-бою: уйти из локации нельзя 10 с
       const o = NET.others.get(d.v);
       if(o){ o.hp = +d.hp || 0; o.cp = +d.cp || 0; }
-      if(d.a !== NET.id) spawnPvpShot(d.a, d.v, String(d.k || ""), !!d.c, !!d.s, +d.d || 0, d.v !== NET.id);
+      if(d.a !== NET.id){ const ao = NET.others.get(d.a); if(ao && !ao.dead) ao.atkT = 0.25;     // замах атакующего — на каждый удар
+        spawnPvpShot(d.a, d.v, String(d.k || ""), !!d.c, !!d.s, +d.d || 0, d.v !== NET.id); }
       return;
     }
     if(d.t === "pvp_force_dead"){
@@ -19856,6 +20145,8 @@ Object.assign(I18N, {"На компьютере: WASD — движение, Пр
 Object.assign(I18N, {"Идёт сейчас": ["Happening now", "Йде зараз", "En curso", "Şu an sürüyor", "Acontecendo agora"], "Всегда открыты": ["Always open", "Завжди відкриті", "Siempre abiertos", "Her zaman açık", "Sempre abertos"], "По расписанию": ["On schedule", "За розкладом", "Según horario", "Programlı", "Com horário"], "Через": ["In", "Через", "En", "Kalan", "Em"], "Рекорд": ["Best", "Рекорд", "Récord", "Rekor", "Recorde"], "Идёт запись": ["Registration open", "Триває запис", "Inscripción abierta", "Kayıt açık", "Inscrições abertas"], "Вы записаны": ["You're signed up", "Ви записані", "Estás inscrito", "Kaydoldun", "Você está inscrito"], "Вы в забеге": ["You're in the run", "Ви в забігу", "Estás en la carrera", "Koşudasın", "Você está na corrida"], "Вы выбыли": ["You're out", "Ви вибули", "Estás fuera", "Elendin", "Você foi eliminado"], "Запись закрыта": ["Registration closed", "Запис закрито", "Inscripción cerrada", "Kayıt kapandı", "Inscrições encerradas"], "Что даёт": ["Rewards", "Що дає", "Recompensas", "Ödüller", "Recompensas"], "Опыт с каждого монстра": ["XP from every monster", "Досвід з кожного монстра", "Experiencia de cada monstruo", "Her canavardan deneyim", "XP de cada monstro"], "Лом с каждого монстра": ["Scrap from every monster", "Брухт з кожного монстра", "Chatarra de cada monstruo", "Her canavardan hurda", "Sucata de cada monstro"], "растёт с волной": ["grows each wave", "росте з хвилею", "crece con la oleada", "dalgayla artar", "cresce com a onda"], "Материалы и книги с монстров": ["Materials and books from monsters", "Матеріали й книги з монстрів", "Materiales y libros de monstruos", "Canavarlardan malzeme ve kitap", "Materiais e livros de monstros"], "×0,6 шанса": ["×0.6 chance", "×0,6 шансу", "×0,6 de prob.", "×0,6 şans", "×0,6 de chance"], "Предметы падают с шансом 60% от обычного монстра того же вида: краулера, дрона или шагохода": ["Items drop at 60% of the chance of a regular monster of the same kind: crawler, drone or walker", "Предмети випадають із шансом 60% від звичайного монстра того ж виду: краулера, дрона чи крокохода", "Los objetos caen con el 60% de la probabilidad de un monstruo normal del mismo tipo: reptador, dron o caminante", "Eşyalar aynı türdeki normal canavarın şansının %60'ı ile düşer: sürüngen, drone veya yürüteç", "Itens caem com 60% da chance de um monstro comum do mesmo tipo: rastejador, drone ou andador"], "Сегодня в 20:30 МСК": ["Today at 20:30 MSK", "Сьогодні о 20:30 МСК", "Hoy a las 20:30 MSK", "Bugün 20:30 MSK", "Hoje às 20:30 MSK"], "Завтра в 20:30 МСК": ["Tomorrow at 20:30 MSK", "Завтра о 20:30 МСК", "Mañana a las 20:30 MSK", "Yarın 20:30 MSK", "Amanhã às 20:30 MSK"], "Запись откроется в 20:30 МСК": ["Registration opens at 20:30 MSK", "Запис відкриється о 20:30 МСК", "La inscripción abre a las 20:30 MSK", "Kayıt 20:30 MSK'de açılır", "Inscrições abrem às 20:30 MSK"], "Все записавшиеся": ["Everyone signed up", "Усі, хто записався", "Todos los inscritos", "Kaydolan herkes", "Todos os inscritos"], "Запись закроется через": ["Registration closes in", "Запис закриється через", "La inscripción cierra en", "Kaydın kapanmasına kalan", "Inscrições fecham em"], "Прочность Багрового Стража": ["Crimson Warden durability", "Міцність Багряного Вартового", "Durabilidad del Guardián Carmesí", "Kızıl Muhafız dayanıklılığı", "Durabilidade do Guardião Carmesim"], "Побеждает тот, кто нанёс боссу больше урона": ["The pilot who dealt the boss the most damage wins", "Перемагає той, хто завдав босу більше шкоди", "Gana quien hizo más daño al jefe", "Patrona en çok hasarı veren kazanır", "Vence quem causou mais dano ao chefe"], "следующий через": ["next in", "наступний через", "el siguiente en", "sonrakine kalan", "próximo em"], "Попытка на сегодня использована": ["Today's attempt is used", "Спробу на сьогодні використано", "Intento de hoy usado", "Bugünkü hak kullanıldı", "Tentativa de hoje usada"], "Ты в башне": ["You're in the tower", "Ти у вежі", "Estás en la torre", "Kuledesin", "Você está na torre"], "Вход откроется с появлением босса": ["Entry opens when the boss appears", "Вхід відкриється з появою боса", "La entrada se abre cuando aparece el jefe", "Giriş patron göründüğünde açılır", "A entrada abre quando o chefe aparecer"], "Все пилоты": ["All pilots", "Усі пілоти", "Todos los pilotos", "Tüm pilotlar", "Todos os pilotos"], "В логове": ["In the lair", "У лігві", "En la guarida", "İnde", "No covil"], "Бесплатный": ["Free", "Безкоштовний", "Gratis", "Ücretsiz", "Grátis"], "Босс появляется в своём логове. Вход — через События или портал в ангаре, пока босс жив": ["The boss appears in its lair. Enter via Events or the hangar portal while the boss is alive", "Бос з'являється у своєму лігві. Вхід — через Події або портал в ангарі, поки бос живий", "El jefe aparece en su guarida. Entra desde Eventos o el portal del hangar mientras siga vivo", "Patron kendi ininde belirir. Patron yaşarken Etkinlikler'den veya hangardaki portaldan girilir", "O chefe aparece em seu covil. Entre por Eventos ou pelo portal do hangar enquanto ele estiver vivo"], "В логове PvP: другие пилоты могут атаковать. Ремонт после гибели бесплатный": ["The lair is PvP: other pilots can attack. Repair after death is free", "У лігві PvP: інші пілоти можуть атакувати. Ремонт після загибелі безкоштовний", "La guarida es PvP: otros pilotos pueden atacar. La reparación tras morir es gratis", "İn PvP'dir: diğer pilotlar saldırabilir. Ölümden sonra onarım ücretsizdir", "O covil é PvP: outros pilotos podem atacar. O reparo após a morte é grátis"], "Погиб — возвращайся сразу: кнопка «⚔ К боссу» в ангаре": ["Died? Come right back: the «⚔ To the boss» button in the hangar", "Загинув — повертайся одразу: кнопка «⚔ До боса» в ангарі", "¿Caíste? Vuelve enseguida: botón «⚔ Al jefe» en el hangar", "Öldün mü? Hemen dön: hangardaki «⚔ Patrona» düğmesi", "Morreu? Volte já: botão «⚔ Ao chefe» no hangar"], "Босс бьёт по площади: красный круг под ногами — успей отойти": ["The boss hits an area: a red circle under your feet — step away in time", "Бос б'є по площі: червоне коло під ногами — встигни відійти", "El jefe golpea en área: un círculo rojo bajo tus pies — apártate a tiempo", "Patron alana vurur: ayağının altındaki kırmızı daire — zamanında çekil", "O chefe ataca em área: círculo vermelho sob os pés — saia a tempo"], "Добыча падает на пол для всех: кто успел, тот забрал": ["Loot drops on the floor for everyone: first come, first served", "Здобич падає на підлогу для всіх: хто встиг, той забрав", "El botín cae al suelo para todos: quien llega primero, se lo lleva", "Ganimet herkes için yere düşer: kim önce kaparsa onundur", "O saque cai no chão para todos: quem pegar primeiro leva"], "Полный дроп с одного убийства": ["Full drop from one kill", "Повний дроп з одного вбивства", "Botín completo de una muerte", "Tek öldürmenin tam ganimeti", "Drop completo de uma morte"], "Прочность Владыки Ржавчины": ["Rust Overlord durability", "Міцність Володаря Іржі", "Durabilidad del Señor del Óxido", "Pas Efendisi dayanıklılığı", "Durabilidade do Senhor da Ferrugem"], "Добыча ждёт": ["Loot awaits", "Здобич чекає", "El botín espera", "Ganimet bekliyor", "O saque aguarda"], "Ты в логове": ["You're in the lair", "Ти в лігві", "Estás en la guarida", "İndesin", "Você está no covil"], "Босс в логове!": ["Boss in the lair!", "Бос у лігві!", "¡Jefe en la guarida!", "Patron inde!", "Chefe no covil!"], "Добыча в логове": ["Loot in the lair", "Здобич у лігві", "Botín en la guarida", "Ganimet inde", "Saque no covil"], "Вход открыт": ["Entry open", "Вхід відкрито", "Entrada abierta", "Giriş açık", "Entrada aberta"], "Прочность {n}%": ["Durability {n}%", "Міцність {n}%", "Durabilidad {n}%", "Dayanıklılık %{n}", "Durabilidade {n}%"], "Расписание": ["Schedule", "Розклад", "Horario", "Program", "Horário"], "Все против всех": ["Free-for-all", "Усі проти всіх", "Todos contra todos", "Herkes herkese karşı", "Todos contra todos"], "Последний выживший": ["Last one standing", "Останній, хто вижив", "El último en pie", "Ayakta kalan son kişi", "O último de pé"], "Как будет устроено": ["How it will work", "Як це буде влаштовано", "Cómo funcionará", "Nasıl işleyecek", "Como vai funcionar"], "Все против всех на закрывающейся арене": ["Free-for-all on a shrinking arena", "Усі проти всіх на арені, що звужується", "Todos contra todos en una arena que se cierra", "Daralan arenada herkes herkese karşı", "Todos contra todos numa arena que se fecha"], "Побеждает последний выживший пилот": ["The last pilot standing wins", "Перемагає останній пілот, що вижив", "Gana el último piloto en pie", "Ayakta kalan son pilot kazanır", "Vence o último piloto de pé"], "3 на 3": ["3 vs 3", "3 на 3", "3 contra 3", "3'e 3", "3 contra 3"], "Очки рейтинга": ["Rating points", "Очки рейтингу", "Puntos de clasificación", "Sıralama puanı", "Pontos de ranking"], "Две команды по три пилота": ["Two teams of three pilots", "Дві команди по три пілоти", "Dos equipos de tres pilotos", "Üçer pilotluk iki takım", "Duas equipes de três pilotos"], "Команда, уничтожившая соперников, получает очки рейтинга": ["The team that destroys its rivals earns rating points", "Команда, що знищила суперників, отримує очки рейтингу", "El equipo que destruye a sus rivales gana puntos de clasificación", "Rakiplerini yok eden takım sıralama puanı kazanır", "A equipe que destrói os rivais ganha pontos de ranking"], "редко": ["rare", "рідко", "raro", "nadir", "raro"]});
 // GRAM с монстров (17.12.2026): уведомление о капле и строка в истории кошелька
 Object.assign(I18N, {"Выпало с монстра: +{n} GRAM": ["Monster drop: +{n} GRAM", "Випало з монстра: +{n} GRAM", "Botín de monstruo: +{n} GRAM", "Canavardan düştü: +{n} GRAM", "Drop de monstro: +{n} GRAM"], "С монстров": ["From monsters", "З монстрів", "De monstruos", "Canavarlardan", "De monstros"]});
+// окно гибели (19.12.2026)
+Object.assign(I18N, {"Последний удар": ["Final blow", "Останній удар", "Golpe final", "Son darbe", "Golpe final"], "Урон по корпусу за {n} с": ["Hull damage in {n} s", "Шкода по корпусу за {n} с", "Daño al casco en {n} s", "{n} sn gövde hasarı", "Dano ao casco em {n} s"], "Ремонт: −{a} лома ({b}%)": ["Repair: −{a} scrap ({b}%)", "Ремонт: −{a} брухту ({b}%)", "Reparación: −{a} chatarra ({b}%)", "Onarım: −{a} hurda (%{b})", "Reparo: −{a} sucata ({b}%)"]});
 // ===================== ЯЗЫКИ =====================
 // Интерфейс пишется по-русски, а здесь фразы подменяются на выбранный язык:
 // в тексте страницы, подсказках полей, уведомлениях и надписях на карте.
@@ -22805,7 +23096,10 @@ function fxScan(dt){
   }
   // свой робот: гибель, пыль шагов и заносов, дым при малой прочности
   if(p){
-    if(p._fxd === false && p.dead){ fxExplode(p.x, p.y - 14, "#FFB45A", "bot"); FX2.addShake(0.5); FX2.hurt = 1; }
+    if(p._fxd === false && p.dead){                                // гибель: падение и луч эвакуации (drawDeaths) вместо взрыва
+      deathStart({x:p.x, y:p.y, cls:S.cls, fac:S.faction, eq:eqGrades(S.eq), wid:S.eq.weapon ? S.eq.weapon.id : "", wing:wingOn() ? S.wing : "", cloak:cloakOn() ? S.cloak : "", aim:p.aim},
+        hitFrom.t && now - hitFrom.t < 3 ? hitFrom : null, true);
+      FX2.addShake(0.5); FX2.hurt = 1; }
     p._fxd = !!p.dead;
     if(!p.dead){
       const fr = Math.floor(p.wp || 0);
@@ -22825,7 +23119,8 @@ function fxScan(dt){
     const q = gq(); let left = q >= 2 ? 24 : 8;
     for(const o of NET.others.values()){
       const vis = onScr(o.rx, o.ry, 80);
-      if(o._fxd === false && o.dead && vis){ if(q) fxExplode(o.rx, o.ry - 14, "#FFB45A", "bot"); else { fxFlash(o.rx, o.ry - 14, 14, "#FFB45A", 30, 0.25); fxSparks(o.rx, o.ry - 14, -Math.PI/2, "#FFD27A", 8, 180); } }
+      if(o._fxd === false && o.dead && vis && !o.sth)                // гибель чужого робота — так же, как своего
+        deathStart({x:o.rx, y:o.ry, cls:o.cls, fac:o.fac, eq:o.eq, wid:o.wpn, wing:o.wg, cloak:o.ck, aim:o.aim}, o.hitFrom && now - o.hitFrom.t < 3 ? o.hitFrom : null, false);
       o._fxd = !!o.dead;
       if(o.dead || !vis || left <= 0 || q === 0) continue;
       left--;

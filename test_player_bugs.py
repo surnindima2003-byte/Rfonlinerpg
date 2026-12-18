@@ -367,7 +367,8 @@ class DeathAndSeasonPortal(unittest.TestCase):
         a = GAME.index("function hurtPlayer(dmg, by, src)")
         fn = GAME[a:GAME.index("function killEnemy", a)]
         self.assertIn("const lose = deathScrapLoss();", fn)
-        self.assertIn('class="death-box"', fn)
+        self.assertIn("deathPanel(lose)", fn)                                # карточка гибели (19.12.2026)
+        self.assertIn('class="death-box"', GAME[GAME.index("function deathPanel(lose){"):])
         self.assertNotIn("при гибели ничего не теряется", GAME)
 
     def test_season_portal_by_touch(self):
