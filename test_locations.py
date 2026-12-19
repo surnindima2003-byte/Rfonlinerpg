@@ -6,6 +6,7 @@
 """
 import ast
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -58,7 +59,8 @@ process.stdout.write(run(`JSON.stringify({min:Object.fromEntries(Object.entries(
             self.assertEqual(g["name"][k], const("LOC_TITLE")[k], k)
         # всё, что в игре закрыто уровнем выше 1, сервер тоже проверяет (кроме событий со своей проверкой)
         # «Страх», экземпляры элитной зоны и залы «Сотрудничества» пускают только своих (fear.enter, elite, coop)
-        own = lambda k: k == "arena_fear" or k.startswith(("elite", "coop", "cw"))
+        # арены PvP (pvp1…pvp12) — только участников подобранного боя (arena_pos_guard), уровень проверяет очередь
+        own = lambda k: k == "arena_fear" or k.startswith(("elite", "coop", "cw")) or re.fullmatch(r"pvp\d+", k)
         for k, n in g["min"].items():
             if n > 1 and not own(k):
                 self.assertIn(k, gated, k)

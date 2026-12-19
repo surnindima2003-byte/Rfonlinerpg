@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import web, WSMsgType
 from aiogram.utils.web_app import safe_parse_webapp_init_data
-from sqlalchemy import select, func, update
+from sqlalchemy import select, func, update, case
 from sqlalchemy import exc as sa_exc
 
 import re
@@ -23,7 +23,7 @@ from config import (WORLD_HZ, VIEW_RADIUS, VIEW_HYST, NEAR_RADIUS, WS_MAX_PER_UI
 from db import SessionLocal, engine, db_ping, dispose as db_dispose
 import metrics
 import realtime
-from models import Base, GameSave, Grant, Doc, Meta, MarketLot, MarketHist, FirstSeen
+from models import Base, GameSave, Grant, Doc, Meta, MarketLot, MarketHist, FirstSeen, ArenaStat
 import funnel
 import mobguard
 from db_atomic import insert_ignore
@@ -51,6 +51,7 @@ import elite
 import eventdays
 import guildlevels
 import coop
+import arena
 import vip
 import ledger
 from config import WEBAPP_URL
@@ -71,6 +72,7 @@ LOCS |= set(elite.LOCS)                                # экземпляры э
 SAFE_LOCS |= set(elite.LOCS)                           # в зоне только своя группа — PvP нет
 LOCS |= set(coop.LOCS)                                 # залы «Сотрудничества» (по одному на пару)
 SAFE_LOCS |= set(coop.LOCS)                            # в зале только напарники — PvP нет
+LOCS |= set(arena.LOCS)                                # арены PvP (по одной на бой): PvP только между командами боя
 mobworld.set_rules(coop.PREFIX, coop.allow_hit, coop.on_kill)   # общие мобы зала: только текущий этап, без возрождения
 CLASSES = {"", "guard", "reaper", "sniper", "techno", "ghost", "glyph", "medic"}
 GRANT_KINDS = {"scrap", "cores", "exp", "level", "item"}
@@ -2061,6 +2063,328 @@ def elite_tick():
         metrics.inc("elite.kick")
 
 
+# ---------- Арена PvP (arena.py): 1×1 и команды 2×2…7×7, раунды до 2 побед, только рейтинг ----------
+async def arena_ratings(uids, fmt):
+    """Рейтинг формата fmt у пилотов — из базы (у кого записи нет — стартовый)."""
+    r = {u: arena.RATING0 for u in uids}
+    if not uids:
+        return r
+    async with SessionLocal() as s:
+        rows = (await s.execute(select(ArenaStat).where(ArenaStat.tg_id.in_(list(uids)), ArenaStat.fmt == fmt))).scalars().all()
+    for row in rows:
+        r[row.tg_id] = row.rating
+    return r
+
+
+async def arena_apply(fmt, changes):
+    """Итог боя в базу: рейтинг не ниже 0, победы, поражения, ничьи. Строки — по возрастанию tg_id (без взаимных блокировок)."""
+    try:
+        async with SessionLocal() as s:
+            for uid in sorted(changes):
+                delta, res = changes[uid]
+                await s.execute(insert_ignore(ArenaStat.__table__, tg_id=uid, fmt=fmt, rating=arena.RATING0, wins=0, losses=0, draws=0))
+                vals = {"rating": case((ArenaStat.rating + delta > 0, ArenaStat.rating + delta), else_=0)}
+                col = {"w": "wins", "l": "losses", "d": "draws"}[res]
+                vals[col] = getattr(ArenaStat, col) + 1
+                await s.execute(update(ArenaStat).where(ArenaStat.tg_id == uid, ArenaStat.fmt == fmt).values(**vals)
+                                .execution_options(synchronize_session=False))
+            await s.commit()
+        metrics.inc("arena.rated")
+    except Exception:
+        log.exception("арена: не удалось записать итог боя (формат %s)", fmt)
+        metrics.inc("arena.rate_error")
+
+
+def arena_where(uid):
+    i = online(uid)
+    return i.get("loc") if i else None
+
+
+def arena_hp(uid):
+    """Доля прочности (с CP) по расчёту сервера — для ничьей по времени."""
+    i = online(uid)
+    if not i:
+        return 0.0
+    mhp, mcp = max(1, int(i.get("mhp") or 1)), max(0, int(i.get("mcp") or 0))
+    return (max(0, int(i.get("hp") or 0)) + max(0, int(i.get("cp") or 0))) / (mhp + mcp)
+
+
+def arena_card(uid):
+    i = online(uid) or {}
+    return {"nick": i.get("nick", "Пилот"), "cls": i.get("cls", ""), "lvl": int(i.get("lvl") or 1)}
+
+
+def arena_enrich(payload):
+    """В сообщения арены — ник, класс и уровень пилотов (модуль arena.py знает только id)."""
+    if payload.get("teams"):
+        for team in payload["teams"]:
+            for m in team:
+                m.update(arena_card(m["id"]))
+    if payload.get("team") and isinstance(payload["team"], dict):
+        payload["team"]["cards"] = [{"id": u, **arena_card(u)} for u in payload["team"]["members"]]
+    for c in payload.get("challenges") or ():
+        c["nick"] = arena_card(c["by"])["nick"]
+    for v in payload.get("invites") or ():
+        v["nick"] = arena_card(v["leader"])["nick"]
+    return payload
+
+
+def arena_death(victim, killer):
+    """Пилот пал на арене: выбыл до конца раунда. Убийце — строка в ленту, лома и кармы нет."""
+    if arena.on_dead(victim["loc"], victim["id"], killer["id"] if killer else None):
+        metrics.inc("arena.death")
+        if killer:
+            hub.to_uid(killer["id"], {"t": "arena", "ev": "kill", "nick": victim.get("nick", "Пилот")})
+
+
+def arena_pos_guard(d, info, conn, old_loc):
+    """На арену — только пилоты её боя (телефон получает loc_fix и возвращается)."""
+    nl = d.get("loc")
+    if nl in arena.LOCS and nl != old_loc and arena.match_of.get(info["id"]) != nl and not info.get("admin"):
+        d = {**d, "loc": old_loc, "x": info["x"], "y": info["y"]}
+        if time.time() - info.get("ar_warn", 0) > 2:
+            info["ar_warn"] = time.time()
+            back = old_loc if old_loc not in arena.LOCS else "lobby"
+            conn.push(realtime.encode({"t": "loc_fix", "loc": back, "x": info["x"], "y": info["y"], "text": "На арену попадают только участники боя"}))
+    return d
+
+
+def arena_after_pos(info, old_loc, conn):
+    loc = info["loc"]
+    m = arena.matches.get(loc)
+    if not m:
+        return
+    # телефон погиб, а сервер о смерти не узнал (удар не дошёл до сервера) — выбыл; сразу после возрождения не считаем
+    if info.get("dead") and death_confirmed(info) and time.time() - info.get("ar_rev", 0) > 3:
+        arena.on_dead(loc, info["id"])
+    if loc != old_loc:
+        conn.push(realtime.encode(arena_enrich(arena.view(m, info["id"]))))
+
+
+async def arena_pump():
+    """Разослать то, что накопил arena.py: состояние боя, начало раунда (на базу и полная прочность), итог, рейтинг, возврат."""
+    for a in arena.drain():
+        kind = a[0]
+        if kind == "msg":
+            hub.to_uid(a[1], arena_enrich(a[2]))
+        elif kind == "reset":
+            uid, loc, (x, y) = a[1], a[2], a[3]
+            i = online(uid)
+            if i and i.get("loc") == loc:
+                now = time.time()
+                i["x"], i["y"] = float(x), float(y)
+                i["mv"] = {"tok": pvpguard.MOVE_BURST, "t": now}     # сервер сам ставит на базу — это не телепорт
+                pvpguard.clear(uid)
+                i["dead"] = False
+                i.pop("srv_dead_until", None)
+                i["ar_rev"] = now
+                if i.get("mhp"):
+                    i["hp"] = i["mhp"]
+                if i.get("mcp"):
+                    i["cp"] = i["mcp"]
+            hub.to_uid(uid, {"t": "arena", "ev": "spawn", "x": x, "y": y})
+        elif kind == "rate":
+            t = asyncio.create_task(arena_apply(a[1], a[2]))
+            _bg_tasks.add(t)
+            t.add_done_callback(_bg_tasks.discard)
+        elif kind == "home":
+            uid, loc = a[1], a[2]
+            i = online(uid)
+            if i and i.get("loc") == loc:
+                pvpguard.clear(uid)
+                i["pvp_last"] = 0                                     # бой окончен: из арены выпускаем сразу
+                hub.to_uid(uid, {"t": "loc_fix", "loc": "lobby", "x": 500, "y": 640, "text": "Бой на арене окончен"})
+
+
+def arena_busy(i):
+    """Почему пилот сейчас не может на арену (или None)."""
+    if not i:
+        return "Не все пилоты в игре"
+    if coop.run_of_uid(i["id"]):
+        return f"{i.get('nick', 'Пилот')} в забеге «Сотрудничества»"
+    if i.get("loc") in elite.LOCS:
+        return f"{i.get('nick', 'Пилот')} в элитной зоне"
+    if i.get("loc") in arena.LOCS:
+        return f"{i.get('nick', 'Пилот')} уже на арене"
+    if in_pvp_combat(i):
+        return f"{i.get('nick', 'Пилот')} в бою с пилотами"
+    return None
+
+
+async def arena_state(info):
+    st = arena.state_for(info["id"])
+    rows = []
+    async with SessionLocal() as s:
+        rows = (await s.execute(select(ArenaStat).where(ArenaStat.tg_id == info["id"]))).scalars().all()
+    st["me"] = {str(r.fmt): {"rating": r.rating, "w": r.wins, "l": r.losses, "d": r.draws} for r in rows}
+    st["min_lvl"] = arena.MIN_LVL
+    return arena_enrich(st)
+
+
+async def handle_arena(d, info, conn):
+    """Окно «Арена»: команда (t_invite, t_accept, t_decline, t_leave, t_kick, t_party), очередь (queue, unqueue),
+    вызов (challenge, answer), выход из боя (quit), state — только обновить окно."""
+    op, uid = str(d.get("op") or ""), info["id"]
+    admin = bool(info.get("admin"))
+
+    def say(text):
+        conn.push(realtime.encode({"t": "pinfo", "text": text}))
+
+    def to_int(k):
+        try:
+            return int(d.get(k))
+        except (TypeError, ValueError):
+            return None
+    if time.time() - info.get("ar_op", 0) < 0.25 and op != "state":
+        return                                                    # не чаще 4 действий в секунду
+    info["ar_op"] = time.time()
+    if op == "t_invite":
+        to = to_int("to")
+        ti = online(to) if to else None
+        if not ti:
+            say("Пилот не в игре")
+        elif int(ti.get("lvl") or 1) < arena.MIN_LVL and not admin:
+            say(f"Арена открывается с {arena.MIN_LVL} уровня")
+        else:
+            why = arena.team_invite(uid, to)
+            if why:
+                say(why)
+            else:
+                t = arena.team_of(uid)
+                hub.to_uid(to, {"t": "arena", "ev": "tinv", "tid": t["id"], "nick": info["nick"], "n": len(t["members"])})
+                say(f"Приглашение отправлено: {ti.get('nick', 'пилот')}")
+    elif op == "t_party":                                         # позвать в команду всю свою пати
+        pid = member_party.get(uid)
+        pt = parties.get(pid) if pid else None
+        n = 0
+        for m in (pt["members"] if pt else []):
+            if m != uid and online(m) and not arena.team_invite(uid, m):
+                t = arena.team_of(uid)
+                hub.to_uid(m, {"t": "arena", "ev": "tinv", "tid": t["id"], "nick": info["nick"], "n": len(t["members"])})
+                n += 1
+        say(f"Приглашения отправлены: {n}" if n else "В пати некого позвать")
+    elif op == "t_accept":
+        why = arena.team_accept(uid, str(d.get("tid") or "")[:24])
+        if why:
+            say(why)
+        else:
+            t = arena.team_of(uid)
+            for m in t["members"]:
+                if m != uid:
+                    hub.to_uid(m, {"t": "pinfo", "text": f"{info['nick']} в команде арены"})
+                    p_i = online(m)
+                    if p_i:
+                        hub.to_uid(m, await arena_state(p_i))
+    elif op == "t_decline":
+        t = arena.teams.get(str(d.get("tid") or "")[:24])
+        if t and t["inv"].pop(uid, None) is not None:
+            hub.to_uid(t["leader"], {"t": "pinfo", "text": f"{info['nick']} не принял приглашение в команду"})
+    elif op == "t_create":
+        if not arena.team_of(uid):
+            arena.team_create(uid)
+    elif op == "t_leave":
+        t = arena.team_of(uid)
+        if arena.match_of.get(uid):
+            say("Посреди боя команду не покинуть")
+        elif t:
+            mates = [m for m in t["members"] if m != uid]
+            arena.team_leave(uid)
+            for m in mates:
+                p_i = online(m)
+                if p_i:
+                    hub.to_uid(m, {"t": "pinfo", "text": f"{info['nick']} вышел из команды арены"})
+                    hub.to_uid(m, await arena_state(p_i))
+    elif op == "t_kick":
+        to = to_int("to")
+        why = arena.team_kick(uid, to) if to and not arena.match_of.get(uid) else "Посреди боя состав не меняется"
+        if why:
+            say(why)
+        else:
+            hub.to_uid(to, {"t": "pinfo", "text": "Тебя исключили из команды арены"})
+            p_i = online(to)
+            if p_i:
+                hub.to_uid(to, await arena_state(p_i))
+    elif op == "queue":
+        fmt = to_int("fmt")
+        e, why = arena.entry_for(uid, fmt) if fmt else (None, "Нет такого формата")
+        why = why or next((w for w in (arena_busy(online(m)) for m in (e["members"] if e else [])) if w), None)
+        if not why:
+            infos = {m: online(m) for m in e["members"]}
+            why = arena.queue_join(uid, fmt, infos, await arena_ratings(e["members"], fmt), admin=admin)
+        if why:
+            say(why)
+        else:
+            metrics.inc("arena.queue")
+            for m in e["members"]:
+                if m != uid:
+                    hub.to_uid(m, {"t": "pinfo", "text": f"Команда в очереди арены {fmt}×{fmt}"})
+    elif op == "unqueue":
+        arena.queue_leave(uid)
+    elif op == "challenge":
+        to, fmt = to_int("to"), to_int("fmt") or 1
+        ti = online(to) if to else None
+        if not ti:
+            say("Пилот не в игре")
+        else:
+            a, why = arena.entry_for(uid, fmt)
+            mem = (a["members"] if a else []) + ([to] if fmt == 1 else list((arena.team_of(to) or {}).get("members", [])))
+            why = why or next((w for w in (arena_busy(online(m)) for m in mem) if w), None)
+            c = None
+            if not why:
+                c, why = arena.challenge(uid, to, fmt, {m: online(m) for m in mem})
+            if why:
+                say(why)
+            else:
+                hub.to_uid(c["ans"], {"t": "arena", "ev": "chal", "id": c["id"], "fmt": fmt, "nick": info["nick"],
+                                      "lvl": int(info.get("lvl") or 1), "cls": info.get("cls", ""), "left": arena.CH_TTL})
+                say(f"Вызов отправлен: {ti.get('nick', 'пилот')} — ждём ответа {arena.CH_TTL} с")
+                metrics.inc("arena.challenge")
+    elif op == "answer":
+        cid = str(d.get("id") or "")[:24]
+        c = arena.challenges.get(cid)
+        mem = (c["fm"] + c["tm"]) if c else []
+        why = next((w for w in (arena_busy(online(m)) for m in mem) if w), None) if d.get("yes") else None
+        if why:
+            say(why)
+            arena.challenges.pop(cid, None)
+        else:
+            ratings = await arena_ratings(mem, c["fmt"]) if c else {}
+            m, why = arena.challenge_answer(uid, cid, bool(d.get("yes")), {u: online(u) for u in mem}, ratings)
+            if why:
+                say(why)
+                if c:
+                    hub.to_uid(c["by"], {"t": "pinfo", "text": why})
+    elif op == "quit":
+        loc = arena.match_of.get(uid)
+        if loc:
+            arena.leave(uid)
+            arena.match_of.pop(uid, None)
+            pvpguard.clear(uid)
+            info["pvp_last"] = 0
+            conn.push(realtime.encode({"t": "loc_fix", "loc": "lobby", "x": 500, "y": 640, "text": "Ты покинул бой на арене"}))
+    await arena_pump()
+    conn.push(realtime.encode(await arena_state(info)))
+
+
+async def api_arena_top(request):
+    """Таблица лучших формата fmt (1…7) и свои рейтинги."""
+    body, user = await read_auth(request)
+    try:
+        fmt = int((body or {}).get("fmt") or 1)
+    except (TypeError, ValueError):
+        fmt = 1
+    fmt = fmt if fmt in arena.FORMATS else 1
+    async with SessionLocal() as s:
+        rows = (await s.execute(select(ArenaStat, GameSave.nick, GameSave.lvl, GameSave.cls).join(GameSave, GameSave.tg_id == ArenaStat.tg_id)
+                                .where(ArenaStat.fmt == fmt, ArenaStat.wins + ArenaStat.losses + ArenaStat.draws > 0)
+                                .order_by(ArenaStat.rating.desc()).limit(50))).all()
+        mine = (await s.execute(select(ArenaStat).where(ArenaStat.tg_id == user["id"]))).scalars().all()
+    top = [{"uid": str(r[0].tg_id), "nick": r[1] or "Пилот", "lvl": r[2] or 1, "cls": r[3] or "", "rating": r[0].rating,
+            "w": r[0].wins, "l": r[0].losses, "d": r[0].draws} for r in rows]
+    me = {str(r.fmt): {"rating": r.rating, "w": r.wins, "l": r.losses, "d": r.draws} for r in mine}
+    return web.json_response({"ok": True, "fmt": fmt, "top": top, "me": me})
+
+
 # ---------- «Сотрудничество» (coop.py): группа из 2, забег по 8 этапам и общий босс ----------
 async def coop_state(info):
     """Состояние для окна события: попытки, открытые группы, своя группа (и попытки напарника)."""
@@ -2909,8 +3233,12 @@ async def handle_pvp(d, info):
     skill = bool(d.get("skill"))
     if info.get("srv_dead_until", 0) > time.time() or tgt.get("srv_dead_until", 0) > time.time():
         return                                   # сервер уже засчитал смерть одного из них
+    in_arena = info["loc"] in arena.LOCS
     pid = member_party.get(info["id"])
-    if (pid and member_party.get(to) == pid) or same_guild(info, tgt):
+    if in_arena:
+        if not arena.can_hit(info["loc"], info["id"], to):
+            return                               # арена: только соперника, только в раунде, только живого
+    elif (pid and member_party.get(to) == pid) or same_guild(info, tgt):
         return                                   # союзников не бьём
     if not pvp.can_fight(info, tgt):
         return                                   # защита новичков: до 10-го уровня PvP нет
@@ -2946,7 +3274,8 @@ async def handle_pvp(d, info):
     dmg = max(1, min(dmg, int(cap)))
     if tgt.get("shield_until", 0) > time.time():
         dmg = max(1, int(dmg * (1 - tgt.get("shield_v", 0))))     # щиты: Щит-контур, Броневой контур, Печать, Силовое поле
-    pvp.on_hit(info, tgt)
+    if not in_arena:
+        pvp.on_hit(info, tgt)                    # флаг агрессора и карма — только в открытом мире
     pvp.record_hit(info["id"], to, dmg)
     dead = pvpguard.on_hit(tgt, dmg)                # сервер сам ведёт CP и прочность жертвы
     crit = bool(d.get("crit"))
@@ -3008,6 +3337,10 @@ async def server_kill(victim, killer):
     pvpguard.clear(victim["id"])
     victim["srv_dead_until"] = time.time() + 6
     victim["dead"] = True
+    if victim.get("loc") in arena.LOCS:          # арена: выбыл до конца раунда, без кармы и мирового рейтинга
+        arena_death(victim, killer)
+        hub.to_uid(victim["id"], {"t": "pvp_force_dead", "by": killer["id"], "nick": killer["nick"]})
+        return
     to_killer, to_victim = await pvp.on_death(victim, killer)
     hub.to_uid(killer["id"], to_killer)
     hub.to_uid(victim["id"], {"t": "pvp_force_dead", "by": killer["id"], "nick": killer["nick"]})
@@ -3028,6 +3361,9 @@ async def handle_pvp_dead(d, info):
         metrics.inc("pvp.death_rejected")
         return
     pvpguard.clear(info["id"])
+    if info["loc"] in arena.LOCS:
+        arena_death(info, killer)
+        return
     metrics.inc("pvp.death")
     # итог боя (рейтинг, карма) пишется в базу в фоне. Раньше цикл сообщений погибшего ждал эту запись
     # (на staging под нагрузкой — до 0,8 с): все его следующие сообщения стояли, удары и чат приходили с опозданием.
@@ -3099,7 +3435,7 @@ async def handle_kills(d, info, conn):
         await share_party_xp(info, sum(exp))
 
 
-WS_TYPES = {"pos", "pinv", "pacc", "pdec", "pleave", "pkick", "heal", "cheal", "cbuff", "pxp", "card", "card_get", "pvp", "pvp_dead", "emote", "sfx", "chat", "ping", "mute", "report", "reports", "report_close", "mhit", "mpos", "mctl", "wbhit", "wbpick", "twhit", "twdead"}
+WS_TYPES = {"arena", "pos", "pinv", "pacc", "pdec", "pleave", "pkick", "heal", "cheal", "cbuff", "pxp", "card", "card_get", "pvp", "pvp_dead", "emote", "sfx", "chat", "ping", "mute", "report", "reports", "report_close", "mhit", "mpos", "mctl", "wbhit", "wbpick", "twhit", "twdead"}
 
 
 async def ws_handler(request):
@@ -3216,6 +3552,9 @@ async def ws_handler(request):
             pveguard.forget(info["id"])
         if info and not online(info["id"]):
             progress.forget(info["id"])
+            arena.queue_leave(info["id"])                       # ушёл из игры — из очереди арены (бой досчитает tick)
+            if not arena.match_of.get(info["id"]):
+                arena.team_leave(info["id"])
             try:
                 await party_leave(info["id"])
             except Exception:
@@ -3248,7 +3587,8 @@ async def handle_ws_message(d, t, info, conn):
         # новое соединение с ангара и считал возвращение «уходом из боя»: игрока с мигнувшей сетью выкидывало в ангар
         # (нагрузочный тест 09.12, массовое переподключение). В LOC_GUARD=on локацию восстанавливает pvpguard.resume.
         back_in = (info.get("resume_chk") or (None,))[0] == new_loc
-        if new_loc in LOCS and new_loc != old_loc and in_pvp_combat(info) and not death_confirmed(info) and not back_in:
+        to_arena = arena.match_of.get(info["id"]) == new_loc        # бой на арене нашёлся — туда можно и после драки
+        if new_loc in LOCS and new_loc != old_loc and in_pvp_combat(info) and not death_confirmed(info) and not back_in and not to_arena:
             # раньше в бою можно было просто прислать loc «lobby» и оказаться в безопасной зоне
             d = {**d, "loc": old_loc, "x": info["x"], "y": info["y"]}
             metrics.inc("pvp.flee_blocked")
@@ -3281,6 +3621,7 @@ async def handle_ws_message(d, t, info, conn):
                 info["el_warn"] = time.time()
                 conn.push(realtime.encode({"t": "loc_fix", "loc": old_loc, "x": info["x"], "y": info["y"], "text": "В элитную зону группу заводит лидер"}))
         d = coop_pos_guard(d, info, conn, old_loc)                # в зал «Сотрудничества» — только его пара
+        d = arena_pos_guard(d, info, conn, old_loc)               # на арену — только пилоты её боя
         if d.get("loc") == worldboss.LOC and old_loc != worldboss.LOC and not info.get("admin") and not worldboss.open_now():
             d = {**d, "loc": old_loc, "x": info["x"], "y": info["y"]}         # босса нет и добычи нет — логово закрыто
             if time.time() - info.get("wb_warn", 0) > 2:
@@ -3309,6 +3650,8 @@ async def handle_ws_message(d, t, info, conn):
             fear.left(info["id"])                            # вышел из подземелья — следующий вход будет новой попыткой
         if info["loc"] in coop.LOCS or old_loc in coop.LOCS:
             await coop_after_pos(info, old_loc, conn)        # смерть в зале — конец забега для обоих
+        if info["loc"] in arena.LOCS:
+            arena_after_pos(info, old_loc, conn)             # погиб и сервер об этом не знал — выбыл; вошёл — состояние боя
         if info["loc"] != old_loc:
             hub.moved(conn, old_loc)
             conn.push(realtime.encode(mobworld.state(info["loc"])))   # общие мобы: кто убит, кто ранен
@@ -3328,6 +3671,8 @@ async def handle_ws_message(d, t, info, conn):
         await handle_elite(d, info, conn)
     elif t == "coop":
         await handle_coop(d, info, conn)
+    elif t == "arena":
+        await handle_arena(d, info, conn)
     elif t in ("pinv", "pacc", "pdec", "pleave", "pkick", "heal", "cheal", "cbuff", "pxp"):
         await handle_party(d, info)
     elif t == "pvp":
@@ -3525,6 +3870,13 @@ async def world_loop():
             except Exception:
                 log.exception("coop pump")
                 metrics.inc("coop.pump_error")
+            try:
+                if tick % WORLD_HZ == 0:
+                    arena.tick(arena_where, arena_hp, lambda u: bool(online(u)))   # арена: сбор, раунды, итоги, подбор пар
+                await arena_pump()
+            except Exception:
+                log.exception("arena")
+                metrics.inc("arena.error")
             worldboss.tick(hub)                             # мировой босс: расписание, удары по площади
             worldthrone.tick(hub)                           # босс трона в Мире: вернулся — сказать всем
             if tick % 5 == 0:
@@ -3662,6 +4014,7 @@ async def start_web(port: int):
     vip.setup(app, read_auth)                              # награды уровней VIP — через сервер
     quests.setup(app, read_auth)                           # награды сюжетных и ежедневных квестов — через сервер
     pvp.setup(app)
+    app.router.add_post("/api/arena/top", api_arena_top)      # арена PvP: таблица лучших формата и свои рейтинги
     stats.setup(app)
     special_quests.setup(app, read_auth, push_to_player, grant_dict)
     seasonpts.setup(app, read_auth, push_to_player)

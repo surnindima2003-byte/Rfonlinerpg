@@ -67,7 +67,8 @@ ENTRY = {
     "wboss": [(900, 1440)],                                                   # логово мирового босса: WBL.spawn
     "world": [(360, 1400)],                                                   # Мир: WORLD.spawn
 }
-ENTRY_PREFIX = {"elite": [(1300, 1150)], "coop": [(400, 2125)]}               # экземпляры: ELITE.spawn, CPL.spawn
+ENTRY_PREFIX = {"elite": [(1300, 1150)], "coop": [(400, 2125)],               # экземпляры: ELITE.spawn, CPL.spawn
+                "pvp": [(260, 550), (1540, 550)]}                             # арены PvP: базы команд (arena.BASE)
 ENTRY_R = env_float("LOC_ENTRY_R", 300)
 RESUME_SEC = env_float("LOC_RESUME_SEC", 120)
 RESUME_SLACK = 3 * MOVE_RATE      # место выхода телефон запоминает раз в 3 с (rememberSpot): после сбоя — до 3 с пути

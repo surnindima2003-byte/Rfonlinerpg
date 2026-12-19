@@ -102,7 +102,8 @@ class GameMirror(unittest.TestCase):
 
     def test_no_teleport_into_fear(self):
         # в «Страх» — только кнопкой «Войти» в Событиях: ни портал, ни админский телепорт туда не ведут
-        self.assertIn('Object.entries(LOCS).filter(([k, L]) => k !== "arena_fear" && !L.elite).map(([k, L]) => `<button type="button" data-adm="tp"', GAME)
+        # (19.12.2026: в тот же фильтр добавлены арены PvP — туда тоже только через подбор боя)
+        self.assertRegex(GAME, r'Object\.entries\(LOCS\)\.filter\(\(\[k, L\]\) => k !== "arena_fear" && !L\.elite[^)]*\)\.map\(\(\[k, L\]\) => `<button type="button" data-adm="tp"')
         self.assertIn('if(key === "arena_fear" && locKey !== "arena_fear" && !(FEAR.pass', GAME)
         portal = GAME[GAME.index("function renderPortal(){"):GAME.index("\n}\n", GAME.index("function renderPortal(){"))]
         self.assertIn("L.arena", portal)
