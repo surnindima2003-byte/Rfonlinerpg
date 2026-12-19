@@ -266,7 +266,7 @@ body.dbg-ok .h2-av{pointer-events:auto;cursor:pointer}
 .death{position:absolute;inset:0;display:none;justify-items:center;align-content:end;padding:0 12px calc(max(96px,15vh / var(--uiz)) + env(safe-area-inset-bottom,0px));color:#fff;text-align:center;pointer-events:none;
   background:radial-gradient(ellipse 72% 62% at 50% 54%,rgba(70,10,10,0) 36%,rgba(70,10,10,.42) 70%,rgba(22,4,6,.82) 100%)}
 .death.top{align-content:start;padding:calc(max(150px,18vh / var(--uiz)) + env(safe-area-inset-top,0px)) 12px 0}   /* робот у нижнего края карты — карточка сверху */
-.death.show{display:grid;animation:dtIn .35s ease-out}
+.death.show{display:grid;z-index:4;animation:dtIn .35s ease-out}   /* выше рамки цели и пати (z 2) */
 @keyframes dtIn{from{opacity:0}to{opacity:1}}
 .death-box{display:flex;flex-direction:column;align-items:center;gap:7px;box-sizing:border-box;width:min(92vw / var(--uiz),340px);padding:13px 16px 11px;border-radius:16px;
   background:linear-gradient(180deg,rgba(34,12,14,.92),rgba(16,8,10,.88));border:1px solid rgba(224,105,74,.5);
@@ -3158,6 +3158,44 @@ function autoPick(radius){
   return best;
 }
 function autoDrop(e, sec){ if(e) autoS.bad.set(e, performance.now()/1000 + sec); if(tgt && tgt.kind === "enemy" && tgt.e === e) clearTarget(); autoS.tgt = null; autoS.stuckT = 0; autoS.losT = 0; }
+// ---- АВТО: опасные круги боссов (19.12.2026) ----
+// Круги, которые вот-вот ударят: удары Ржавого Лорда (WB.aoe), волна скипетра и «Кара трона» Наместника,
+// сейсмический удар Колосса. АВТО выходит из круга заранее (кратчайшим путём наружу) и не заходит в него,
+// пока тот не ударит; потом возвращается к цели. Эллипсы — такие же, как проверка удара.
+function autoDangers(){
+  const L = [];
+  if(typeof WB !== "undefined" && WB.aoe && typeof WB_LOC !== "undefined" && locKey === WB_LOC)
+    for(const a of WB.aoe) if(!a.done && a.at > now - 0.05 && a.at - now < 1.6) L.push({x:a.x, y:a.y, rx:a.r, ry:a.r*0.55});
+  if(typeof WT !== "undefined" && WT.wave){
+    const W0 = WT.wave; if(W0.on && W0.k > 0) L.push({x:W0.x, y:W0.y, rx:W0.R, ry:W0.R*0.6});
+    if(WT.doom) for(const c of WT.doom.list) if(!c.done && c.at - now < 1.6) L.push({x:c.x, y:c.y, rx:WT.doom.R, ry:WT.doom.R*0.6});
+  }
+  if(typeof CPZ !== "undefined" && CPZ.wave && CPZ.wave.on && CPZ.wave.k > 0) L.push({x:CPZ.wave.x, y:CPZ.wave.y, rx:CP_WAVE.R, ry:CP_WAVE.R*0.6});
+  return L;
+}
+const autoInDanger = (L, x, y, pad = 1.08) => L.find(z => ((x - z.x)/z.rx)**2 + ((y - z.y)/z.ry)**2 < pad*pad) || null;
+function autoStep(a, speed, dt){ const ox = p.x, oy = p.y; p.x += Math.cos(a)*speed*dt; p.y += Math.sin(a)*speed*dt; p.ang = a; p.moving = true; p.vx = p.vy = 0; pushOut(p, p.r); slide(p, ox, oy, p.r); guardGate(); }
+function autoDodge(dt, speed){
+  const L = autoDangers(), z = L.length ? autoInDanger(L, p.x, p.y) : null; if(!z) return false;
+  let ux = (p.x - z.x)/z.rx, uy = (p.y - z.y)/z.ry; const m = Math.hypot(ux, uy);
+  if(m < 0.05){ ux = -Math.cos(p.aim); uy = -Math.sin(p.aim); } else { ux /= m; uy /= m; }   // в самом центре — назад от цели
+  autoStep(Math.atan2(z.y + uy*z.ry*1.25 - p.y, z.x + ux*z.rx*1.25 - p.x), speed, dt);
+  if(now > (autoS.dodgeMsg || 0)){ autoS.dodgeMsg = now + 4; addText(p.x, p.y - 56, "уход из круга", "#8FE8FF"); }
+  return true;
+}
+// ---- АВТО собирает добычу (19.12.2026): на робота никто не бросился — сначала подбирает то, что выпало рядом ----
+// (раньше стрелок оставлял добычу у дальних мобов). В Мире — свой сбор в круге спота (waAfter), в ангаре — нечего.
+function autoLoot(){
+  if(locKey === "lobby" || (typeof WORLD !== "undefined" && locKey === WORLD.KEY)) return null;
+  let best = null, bd = 380;
+  for(const d of drops){
+    if(d.got || d.stuck || (d._auSkip || 0) > now || (typeof waCanTake === "function" && !waCanTake(d))) continue;
+    const dist = Math.hypot(d.x - p.x, d.y - p.y);
+    if(dist < 70 || dist >= bd || !los(p.x, p.y, d.x, d.y)) continue;
+    bd = dist; best = d;
+  }
+  return best;
+}
 $("talkBtn").addEventListener("click", () => { if(nearNpc) UI[nearNpc.kind](); });
 // ---- NPC открываются касанием (16.12.2026) ----
 // Жалоба: «склад не открывается, а если открывается — очень редко». Окно NPC открывала только маленькая кнопка
@@ -3397,6 +3435,7 @@ function hurtPlayer(dmg, by, src){ if(window.NET_GOD) return; if(by) lastHitBy =
   while(DMGLOG.length > 60 || (DMGLOG.length && DMGLOG[0].t < now - DMG_WIN - 1)) DMGLOG.shift();
   if(S.hp <= 0){
     S.hp = 0; p.dead = true; p.deadT = 2.2; firing = false; logBattle("death", lastHitBy);
+    if(typeof clearTarget === "function") clearTarget();                 // рамка цели не перекрывает окно гибели
     const lose = deathScrapLoss();
     if(lose > 0){ S.scrap = Math.max(0, (+S.scrap || 0) - lose); save(); }
     // карточка внизу: робот в центре экрана виден (падение и луч эвакуации — drawDeaths)
@@ -3513,22 +3552,37 @@ function update(dt){
     if(lockedNow && Math.hypot(lockedNow.x - p.x, lockedNow.y - p.y) > 560) { autoDrop(lockedNow, 3); lockedNow = null; }   // убежали слишком далеко
     // в открытых полях (не подземелья, не Мир с его кругом АВТО) рядом никого — АВТО ищет дальше, в пределах
     // экрана, и сам едет к врагу: раньше после зачистки ближних мобов робот просто стоял
-    if(!lockedNow){ const L0 = LOCS[locKey] || {}, roam = !L0.dungeon && !L0.arena && !L0.world && !L0.safe && (L0.npcs || []).length > 0;
+    // никто не бросился на робота — сначала добыча рядом, потом новая цель
+    if(!lockedNow){ const chaser = enemies.some(e => !e.dead && e.chase && Math.hypot(e.x - p.x, e.y - p.y) < 320);
+      if(autoS.loot && (autoS.loot.got || autoS.loot.stuck)) autoS.loot = null;
+      if(chaser) autoS.loot = null; else if(!autoS.loot){ autoS.loot = autoLoot(); autoS.lootD = Infinity; autoS.lootT = 0; } }
+    if(!lockedNow && !autoS.loot){ const L0 = LOCS[locKey] || {}, roam = !L0.dungeon && !L0.arena && !L0.world && !L0.safe && (L0.npcs || []).length > 0;
       const n = autoPick(Math.max(RANGE, 240) + 80) || (roam ? autoPick(AUTO_ROAM) : null); if(n){ tgt = {kind:"enemy", e:n}; renderTargetFrame(); lockedNow = n; autoS.stuckT = 0; autoS.losT = 0; autoS.lastD = Infinity; } }
-  }
+  } else autoS.loot = null;
   const t = locKey === "lobby" ? null : lockedNow ? (auto || Math.hypot(lockedNow.x-p.x, lockedNow.y-p.y) < Math.max(RANGE, 240) + 160 ? lockedNow : null) : null; p.target = t;
   const tDist = t ? Math.hypot(t.x-p.x, t.y-p.y) : 0, tLos = t ? los(p.x, p.y, t.x, t.y) && canReach(t) : false;   // АВТО сам заходит в комнату
   const inReach = t && tDist <= RANGE + NPCS[t.type].r + (auto ? 10 : 0) && tLos;
   const wantAim = t ? Math.atan2(t.y-p.y, t.x-p.x) : p.ang;
   const da2 = ((wantAim - p.aim + Math.PI*3) % (Math.PI*2)) - Math.PI; p.aim += da2*Math.min(1, dt*16);
-  // подход к цели: ближний бой — вплотную, стрелки — на дистанцию выстрела (раньше подходил только ближний бой)
-  if(auto && t && !inReach && !p.moving && stick.id === null){
+  // круг удара босса вот-вот сработает — АВТО сначала выходит из него (19.12.2026)
+  const dodging = auto && !p.moving && stick.id === null && locKey !== "lobby" && autoDodge(dt, speed);
+  const dz = auto && !dodging ? autoDangers() : [];
+  // подход к цели: ближний бой — вплотную, стрелки — на дистанцию выстрела (раньше подходил только ближний бой);
+  // в круг, который вот-вот ударит, не заходит — ждёт у края
+  if(auto && t && !inReach && !p.moving && stick.id === null && !(dz.length && autoInDanger(dz, p.x + Math.cos(Math.atan2(t.y-p.y, t.x-p.x))*speed*dt*3, p.y + Math.sin(Math.atan2(t.y-p.y, t.x-p.x))*speed*dt*3))){
     const a = Math.atan2(t.y-p.y, t.x-p.x); const ax = p.x, ay = p.y;
     p.x += Math.cos(a)*speed*dt; p.y += Math.sin(a)*speed*dt; p.ang = a; p.moving = true; p.vx = p.vy = 0; pushOut(p, p.r); slide(p, ax, ay, p.r); guardGate();
     // застряли об стену или камень — через 1,2 с бросаем эту цель и берём другую
     if(tDist < autoS.lastD - 3){ autoS.lastD = tDist; autoS.stuckT = 0; } else autoS.stuckT += dt;
     if(autoS.stuckT > 1.2){ autoDrop(t, 8); }
   } else if(inReach){ autoS.stuckT = 0; autoS.lastD = tDist; }
+  // сбор добычи: едет к ней, пока её не притянет (70 px); упёрся и не приближается 1,5 с — пропускает её
+  if(auto && !t && !dodging && autoS.loot && !p.moving && stick.id === null && !(typeof tgtPlayer === "function" && tgtPlayer())){
+    const d0 = autoS.loot, dl = Math.hypot(d0.x - p.x, d0.y - p.y);
+    if(dl < 60 || d0.got){ autoS.loot = null; }
+    else { autoStep(Math.atan2(d0.y - p.y, d0.x - p.x), speed, dt);
+      if(dl < autoS.lootD - 2){ autoS.lootD = dl; autoS.lootT = 0; } else if((autoS.lootT += dt) > 1.5){ d0._auSkip = now + 15; autoS.loot = null; } }
+  }
   // цель долго за стеной — тоже меняем
   if(auto && t){ if(tLos) autoS.losT = 0; else if((autoS.losT += dt) > 2.5) autoDrop(t, 8); }
   if(p.atkT > 0) p.atkT -= dt;
@@ -7511,7 +7565,7 @@ window.addEventListener("keydown", e => { if(e.code !== "Tab" || !running || pau
 // ---- рамка цели ----
 function renderTargetFrame(){
   const f = $("tframe");
-  if(!tgt){ f.hidden = true; return; }
+  if(!tgt || (p && p.dead)){ f.hidden = true; return; }                  // робот разбит — рамки цели нет
   f.hidden = false;
   const acts = $("tfActs"); acts.innerHTML = "";
   if(tgt.kind === "enemy"){
@@ -13600,6 +13654,11 @@ if(typeof onNetExtra === "function"){
       pvpKiller = {nick:String(d.nick || "Пилот").slice(0, 16), cls:ao ? ao.cls : "", lvl:ao ? +ao.lvl || 0 : 0, t:now};
       if(ao){ hitFrom.x = ao.rx; hitFrom.y = ao.ry; hitFrom.t = now; }
       hurtByPlayer(dmg, String(d.nick || "Пилот").slice(0, 16));
+      // АВТО отвечает напавшему пилоту (19.12.2026): раньше продолжал бить моба, пока его разбирали. Только если
+      // напасть на него можно (PvP-зона, не союзник, не новичок; напавший помечен — ПК не нужен) и пилот не выбрал
+      // цель-пилота сам
+      if(auto && !p.dead && ao && !ao.dead && (!tgt || tgt.kind === "enemy") && !pvpBlockReason(ao)){
+        tgt = {kind:"player", id:ao.id}; renderTargetFrame(); addText(p.x, p.y - 62, "ответный бой", "#FF8A6A"); }
       if(Sfx.haptic && S.settings.vibro) Sfx.haptic("heavy");
       if(wasAlive && p.dead){
         NET.ws && NET.ws.readyState === 1 && NET.ws.send(JSON.stringify({t:"pvp_dead", by:d.from}));
@@ -15038,17 +15097,38 @@ setInterval(() => { const el = $("hTk"); if(el && typeof ticketActive === "funct
 // АВТО применяет и боевые умения класса: по откату, если цель рядом (по одному умению за раз, без баффов-рывков в пустоту)
 {
   const AUTO_SK = ["strike", "aoe", "volley", "burst", "leap", "phase", "siren", "gravity", "chain"];
+  // 19.12.2026: и баффы, и подвижность — как играл бы сам пилот:
+  //  атакующие баффы (Перегрев, Разгон, Силовое поле) — когда цель в досягаемости и ещё жива надолго;
+  //  защитные (Броневой контур, Печать отражения) — когда прочность ниже 70%, на робота бросились двое и больше,
+  //  цель — главарь или пилот; Эхо-двойник — когда бьём; рывок/телепорт — к цели, что далеко впереди и видна;
+  //  Нулевой след — перед первым ударом по новой цели (удар из тени ×3). В бою с пилотом — те же умения, что вручную.
+  const AUTO_OFF = ["atk", "rate"], AUTO_DEF = ["def", "reflect"];
   let autoSkT = 0;
   setInterval(() => {
-    if(typeof auto === "undefined" || !auto || !p || p.dead || !p.target || locKey === "lobby") return;
+    if(typeof auto === "undefined" || !auto || !p || p.dead || locKey === "lobby") return;
     if(performance.now() < autoSkT) return;
     const C = clsOf(S.cls); if(!C) return;
-    const t = p.target, d = Math.hypot(t.x - p.x, t.y - p.y);
+    const foe = !p.target && typeof pvpFoe === "function" ? pvpFoe() : null;
+    const t = p.target || (foe ? {x:foe.rx, y:foe.ry, hp:+foe.hp || 1, max:+foe.mhp || 1, pvp:true} : null); if(!t) return;
+    const d = Math.hypot(t.x - p.x, t.y - p.y), st0 = stat(), RNG = classParams().range + st0.range;
+    const k = t.pvp ? null : NPCS[t.type], boss = !!(k && k.boss) || !!t.pvp, tough = boss || (t.hp || 0) > (t.max || 1)*0.35;
+    const chasers = enemies.reduce((n, e) => n + (!e.dead && e.chase && Math.hypot(e.x - p.x, e.y - p.y) < 260 ? 1 : 0), 0);
+    const hurt = S.hp < st0.maxhp*0.7, aimed = Math.abs(((Math.atan2(t.y - p.y, t.x - p.x) - p.ang + Math.PI*3) % (Math.PI*2)) - Math.PI) < 0.35;
     for(let i = 0; i < 4; i++){
       const s = skillAt(C.skills[i], skillLv(C.skills[i].id));
-      if(CB.cd[i] > 0 || !AUTO_SK.includes(s.type)) continue;
-      const reach = s.type === "aoe" || s.type === "siren" ? s.radius + 20 : s.type === "leap" || s.type === "phase" ? (s.dist || 300) : s.type === "gravity" ? 260 : classParams().range + stat().range + 60;
-      if(d > reach) continue;
+      if(CB.cd[i] > 0) continue;
+      let go = false;
+      if(AUTO_SK.includes(s.type)){
+        if(t.pvp && typeof PVP_SKILLS !== "undefined" && !PVP_SKILLS.includes(s.type)) continue;
+        const reach = s.type === "aoe" || s.type === "siren" ? s.radius + 20 : s.type === "leap" || s.type === "phase" ? (s.dist || 300) : s.type === "gravity" ? 260 : RNG + 60;
+        go = d <= reach;
+      } else if(s.type === "buff" && s.buff !== "steal" && !(buffV(s.buff) > 0)){
+        if(AUTO_OFF.includes(s.buff) || s.buff2) go = d <= RNG + 60 && tough;                       // Поле — и атака, и броня
+        else if(AUTO_DEF.includes(s.buff)) go = d <= RNG + 120 && (hurt || chasers >= 2 || boss);
+      } else if(s.type === "echo") go = d <= RNG + 30 && tough;
+      else if(s.type === "dash") go = !t.pvp && d > RNG + 140 && d < (s.dist || 180) + RNG && aimed && los(p.x, p.y, t.x, t.y);
+      else if(s.type === "stealth") go = !t.pvp && !(p.stealthT > now) && !(k && t.chase) && d > RNG && d < 520;
+      if(!go) continue;
       autoTurn(() => useSkill(i)); autoSkT = performance.now() + 700; break;
     }
   }, 250);
