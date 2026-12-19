@@ -225,6 +225,18 @@ class PvpStat(Base):
     rating: Mapped[int] = mapped_column(Integer, default=1000)
 
 
+class ArenaStat(Base):
+    """Арена PvP (19.12.2026): рейтинг, победы, поражения и ничьи — свои для каждого формата 1×1 … 7×7."""
+    __tablename__ = "arena_stats"
+
+    tg_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    fmt: Mapped[int] = mapped_column(Integer, primary_key=True)
+    rating: Mapped[int] = mapped_column(Integer, default=1000)
+    wins: Mapped[int] = mapped_column(Integer, default=0)
+    losses: Mapped[int] = mapped_column(Integer, default=0)
+    draws: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class FirstSeen(Base):
     """Когда игрок впервые зашёл — для статистики новых игроков и удержания."""
     __tablename__ = "first_seen"
