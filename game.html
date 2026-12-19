@@ -1480,8 +1480,9 @@ body.arn-run .side .pk-btn{display:none}   /* на арене режим ПК н
 .arn-hud .ah-sc i{font-style:normal;color:#7E8893}
 .arn-hud .ah-sub{display:flex;align-items:center;gap:10px;color:#B9B2A6;font-size:12px}
 .arn-hud .ah-sub button{pointer-events:auto;background:#2A1A1C;border:1px solid #6A2E32;color:#FFB0A8;border-radius:8px;padding:3px 8px;font:12px Rubik,sans-serif}
-.arn-ban{position:absolute;left:50%;top:41%;transform:translate(-50%,-50%);z-index:4;text-align:center;pointer-events:none;display:grid;gap:4px}
-.arn-ban b{font:34px 'Russo One',sans-serif;text-shadow:0 0 18px rgba(0,0,0,.8),0 3px 8px #000;letter-spacing:.02em}
+.arn-ban{position:absolute;left:50%;top:41%;transform:translate(-50%,-50%);z-index:4;text-align:center;pointer-events:none;display:grid;gap:4px;
+  width:max-content;max-width:calc(100% - 24px);padding:12px 26px;border-radius:18px;background:radial-gradient(ellipse at 50% 50%,rgba(8,12,16,.62),rgba(8,12,16,0) 72%)}
+.arn-ban b{font:clamp(24px,8vw / var(--uiz),34px) 'Russo One',sans-serif;white-space:nowrap;text-shadow:0 0 18px rgba(0,0,0,.8),0 3px 8px #000;letter-spacing:.02em}
 .arn-ban small{font:15px Rubik,sans-serif;color:#E4DED1;text-shadow:0 2px 6px #000}
 .arn-ban.on{animation:arnBan 2.2s ease-out forwards}
 @keyframes arnBan{0%{opacity:0;transform:translate(-50%,-50%) scale(.85)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.04)}22%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
