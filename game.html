@@ -1463,15 +1463,15 @@ body.news-open .toast{z-index:67}
 .fear-wave.el-pill.low{border-color:#E0463A;color:#FFC0B4;box-shadow:0 2px 10px rgba(0,0,0,.5),0 0 14px rgba(224,70,58,.45)}
 body.el-run .tframe{top:calc(var(--hb, 120px) + 24px)}
 body.arn-run .tframe{top:calc(var(--hb, 120px) + 66px)}
-body.arn-run .side{top:calc(var(--hb, 120px) + 70px)}
+body.arn-run #zoneTag{display:none}   /* «Арена 3×3 · вы — синие» показывает баннер боя */
+@media (max-width:420px){body.arn-run .side,body.arn-run .gmenu{top:calc(var(--hb, 120px) + 70px)}}
 body.arn-run .side .pk-btn{display:none}   /* на арене режим ПК ни при чём: бьём только соперников */
 /* ===== Арена PvP (19.12.2026): табло боя, баннер раунда, окно «Арена» ===== */
-.arn-hud{position:absolute;left:100px;right:124px;top:calc(var(--hb, 120px) + 6px);z-index:3;display:grid;gap:3px;justify-items:center;pointer-events:none;
+.arn-hud{position:absolute;left:50%;transform:translateX(-50%);width:max-content;min-width:300px;max-width:calc(100% - 232px);box-sizing:border-box;top:calc(var(--hb, 120px) + 6px);z-index:3;display:grid;gap:3px;justify-items:center;pointer-events:none;
   background:rgba(12,16,22,.9);border:1px solid #34414E;border-radius:12px;padding:5px 8px;color:#E4DED1;font:13px Rubik,sans-serif}
 .arn-hud .ah-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;width:100%}
 .arn-hud .ah-t{display:flex;align-items:center;gap:6px;min-width:0;font-weight:700}
 .arn-hud .ah-t.a{justify-content:flex-end;color:#7CC4FF}.arn-hud .ah-t.b{justify-content:flex-start;color:#FF8A8A}
-.arn-hud .ah-t.mine b::after{content:" (вы)";font-weight:400;color:#B9B2A6;font-size:11px}
 .arn-hud .ah-pips{display:flex;gap:3px;flex-wrap:wrap;max-width:110px}
 .arn-hud .ah-pips i{width:9px;height:9px;border-radius:50%;background:#2A323C;border:1px solid #4A5561}
 .arn-hud .ah-t.a .ah-pips i.on{background:#4EA8F5;border-color:#9FD2FF}.arn-hud .ah-t.b .ah-pips i.on{background:#FF5A5A;border-color:#FFB0B0}
@@ -1486,13 +1486,147 @@ body.arn-run .side .pk-btn{display:none}   /* на арене режим ПК н
 .arn-ban small{font:15px Rubik,sans-serif;color:#E4DED1;text-shadow:0 2px 6px #000}
 .arn-ban.on{animation:arnBan 2.2s ease-out forwards}
 @keyframes arnBan{0%{opacity:0;transform:translate(-50%,-50%) scale(.85)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.04)}22%{transform:translate(-50%,-50%) scale(1)}80%{opacity:1}100%{opacity:0}}
-.arn-ask.pinvite{top:30%}
+.arn-ask.pinvite{top:36%;width:270px;border-color:#2E5A84;background:linear-gradient(180deg,rgba(20,32,46,.97),rgba(13,19,27,.97));padding:12px 14px 13px}
+.arn-ask.pinvite em{display:block;margin:0 0 4px;font:11px Rubik,sans-serif;font-style:normal;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#7CC4FF}
+.arn-ask.pinvite span{margin-bottom:8px}
+.arn-ask.pinvite .aa-bar{display:block;height:3px;margin:0 0 10px;border-radius:2px;background:linear-gradient(90deg,#4EA8F5,#9FD2FF);transform-origin:left;animation:aaBar linear forwards}
+.arn-ask.pinvite .aa-bar.none{visibility:hidden;animation:none}
+@keyframes aaBar{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+.arn-ask.pinvite button[data-arask=yes]{background:linear-gradient(180deg,#2C6CA8,#1B4A78);color:#F0F8FF;border:1px solid #5FA8E8}
+.arn-ask.pinvite button[data-arask=no]{background:#26303A;color:#C9D1D8;border:1px solid #34414E}
+.arn-hud[hidden],.arn-ban[hidden],.arn-cnt[hidden],.arn-ask[hidden],.arn-q[hidden]{display:none}   /* у них свой display — без этого hidden не прячет (табло оставалось в ангаре) */
+/* в очереди арены, окно закрыто: плашка сверху — сколько ждём, открыть окно, выйти из очереди */
+.arn-q{position:absolute;left:50%;transform:translateX(-50%);top:calc(var(--hb, 120px) + 6px);z-index:3;display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;
+  background:rgba(12,18,26,.94);border:1px solid #2E5A84;box-shadow:0 4px 14px rgba(0,0,0,.45);max-width:calc(100% - 180px)}
+.arn-q .aq-open{display:flex;align-items:center;gap:7px;min-width:0;background:none;border:0;padding:4px 8px 4px 10px;color:#B4DEFF;font:12.5px Rubik,sans-serif;white-space:nowrap}
+.arn-q .aq-open span{overflow:hidden;text-overflow:ellipsis}
+.arn-q .aq-open i{width:8px;height:8px;border-radius:50%;background:#4EA8F5;flex:none;animation:aqPulse 1.4s ease-in-out infinite}
+.arn-q .aq-open b{font-variant-numeric:tabular-nums;color:#E8F4FF}
+.arn-q .aq-x{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid #34414E;background:#18202A;color:#9A938A;font:16px/1 Rubik,sans-serif;display:grid;place-items:center}
+@keyframes aqPulse{50%{opacity:.35;transform:scale(.7)}}
+/* табло: история раундов, последние секунды, «вы» */
+.arn-hud .ah-t em{font-style:normal;font-weight:400;color:#B9B2A6;font-size:11px}
+.arn-hud .ah-rd{display:inline-flex;gap:3px;align-items:center}
+.arn-hud .ah-rd i{width:14px;height:5px;border-radius:2px;background:#2A323C}
+.arn-hud .ah-rd i.w0{background:#4EA8F5}.arn-hud .ah-rd i.w1{background:#FF5A5A}.arn-hud .ah-rd i.wd{background:#8A8478}
+.arn-hud .ah-tm{font-variant-numeric:tabular-nums;color:#E4DED1}
+.arn-hud .ah-tm.hot{color:#FF8A6A;font-weight:700;animation:ahHot .5s ease-in-out infinite alternate}
+@keyframes ahHot{to{color:#FFD2C4}}
+/* отсчёт перед раундом: большая цифра посередине */
+.arn-cnt{position:absolute;left:50%;top:41%;z-index:4;transform:translate(-50%,-50%);pointer-events:none;font:clamp(64px,22vw / var(--uiz),96px) 'Russo One',sans-serif;color:#F2E8D2;
+  text-shadow:0 0 24px rgba(95,212,232,.55),0 4px 12px #000}
+.arn-cnt.on{animation:arnCnt .9s ease-out forwards}
+@keyframes arnCnt{0%{opacity:0;transform:translate(-50%,-50%) scale(1.6)}18%{opacity:1;transform:translate(-50%,-50%) scale(1)}75%{opacity:.9}100%{opacity:0;transform:translate(-50%,-50%) scale(.8)}}
+/* лента сбитых (справа под рамкой цели) */
+.arn-feed{position:absolute;right:8px;top:calc(var(--hb, 120px) + 158px);z-index:3;display:grid;gap:4px;justify-items:end;pointer-events:none;max-width:min(62vw / var(--uiz),280px)}
+.arn-feed div{display:flex;align-items:center;gap:5px;max-width:100%;padding:3px 8px;border-radius:8px;background:rgba(10,14,19,.82);border:1px solid #2A333D;
+  font:12px Rubik,sans-serif;color:#B9B2A6;white-space:nowrap;animation:afIn .25s ease-out}
+.arn-feed div.me{border-color:#F2C14B88}
+.arn-feed b{font-weight:700;overflow:hidden;text-overflow:ellipsis;max-width:96px}
+.arn-feed svg{width:13px;height:13px;flex:none;color:#E4DED1}
+.arn-feed small{color:#8A939E;font-size:11px;overflow:hidden;text-overflow:ellipsis}
+.arn-feed div.out{opacity:0;transition:opacity .6s}
+@keyframes afIn{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}
+/* выбыл: карточка, через 3 с — узкая полоса, чтобы смотреть бой команды */
+.death.arn{background:radial-gradient(ellipse 72% 62% at 50% 54%,rgba(40,10,12,0) 40%,rgba(40,10,12,.32) 78%,rgba(18,4,6,.6) 100%)}
+.death.arn .dt-watch{display:flex;align-items:center;justify-content:center;gap:6px;font:12.5px Rubik,sans-serif;color:#B9D9F2;text-shadow:none}
+.death.arn .dt-watch b{color:#E4F2FF;font-weight:700;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.death.arn .dt-watch svg{width:15px;height:15px;flex:none}
+.death.arn .dt-left{display:flex;gap:10px;justify-content:center;font:12px Rubik,sans-serif;color:#9A938A;text-shadow:none}
+.death.arn .dt-left b{font-weight:700}
+.death.arn.mini{background:none;align-content:start;padding:calc(var(--hb, 120px) + 112px) 12px 0}
+.death.arn.mini .death-box{flex-direction:row;flex-wrap:wrap;justify-content:center;gap:4px 12px;width:auto;max-width:min(92vw / var(--uiz),360px);padding:7px 14px;border-radius:12px;animation:none}
+.death.arn.mini .dt-ic{width:20px;height:20px}
+.death.arn.mini .dt-h{font-size:15px}
+.death.arn.mini .dt-st,.death.arn.mini .dt-by,.death.arn.mini .dt-dmg,.death.arn.mini .dt-left{display:none}
+/* ===== итог боя на арене: герб, счёт, раунды, рейтинг, пилоты ===== */
+.arn-end{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px));
+  background:radial-gradient(ellipse 80% 70% at 50% 42%,rgba(8,11,15,.55),rgba(5,7,10,.88));animation:aeFade .3s ease-out}
+.arn-end[hidden]{display:none}
+@keyframes aeFade{from{opacity:0}to{opacity:1}}
+.ae-card{--ac:#F2C14B;--ac2:#8A5A12;position:relative;box-sizing:border-box;width:min(94vw / var(--uiz),430px);max-height:100%;overflow:auto;overscroll-behavior:contain;
+  display:grid;gap:10px;padding:16px 14px 14px;border-radius:18px;color:#E4DED1;font:13px Rubik,sans-serif;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 16%,#121820) 0%,#10151C 38%,#0D1117 100%);
+  border:1px solid color-mix(in srgb,var(--ac) 55%,#2A333D);box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 1px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.06);
+  animation:aePop .5s cubic-bezier(.2,.9,.3,1.2)}
+.ae-card.lose{--ac:#FF5A5A;--ac2:#6A1A1E}.ae-card.draw{--ac:#CFC6B4;--ac2:#4A463E}
+@keyframes aePop{from{opacity:0;transform:translateY(18px) scale(.94)}to{opacity:1;transform:none}}
+.ae-card::before{content:"";position:absolute;inset:0 0 auto;height:3px;border-radius:18px 18px 0 0;background:linear-gradient(90deg,transparent,var(--ac),transparent)}
+.ae-x{position:absolute;right:8px;top:8px;width:32px;height:32px;border-radius:10px;border:1px solid #2A333D;background:rgba(16,21,28,.8);color:#9A938A;font:18px/1 Rubik,sans-serif;display:grid;place-items:center}
+.ae-head{display:grid;justify-items:center;gap:2px;text-align:center}
+.ae-crest{width:92px;height:92px;margin:-4px 0 -2px;filter:drop-shadow(0 0 18px color-mix(in srgb,var(--ac) 55%,transparent));animation:aeCrest 2.4s ease-in-out infinite alternate}
+@keyframes aeCrest{to{filter:drop-shadow(0 0 26px color-mix(in srgb,var(--ac) 75%,transparent))}}
+.ae-crest svg{width:100%;height:100%;display:block}
+.ae-title{font:30px 'Russo One',sans-serif;letter-spacing:.04em;text-transform:uppercase;background:linear-gradient(180deg,#FFF8E6,var(--ac));-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 6px rgba(0,0,0,.7))}
+.ae-sub{color:#9A938A;font-size:12px}
+.ae-why{color:#E4DED1;font-size:12.5px}
+.ae-score{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid #232C36}
+.ae-score .t{display:grid;gap:1px;min-width:0;font-weight:700}
+.ae-score .t.a{text-align:right;color:#7CC4FF}.ae-score .t.b{text-align:left;color:#FF8A8A}
+.ae-score .t small{font-weight:400;color:#8A939E;font-size:11px}
+.ae-score .n{font:30px 'Russo One',sans-serif;display:flex;gap:8px;align-items:baseline}
+.ae-score .n i{font-style:normal;color:#5A646F;font-size:22px}
+.ae-rounds{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+.ae-rounds span{display:flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:11.5px;border:1px solid #2A333D;background:#141A21;color:#B9B2A6}
+.ae-rounds span i{width:8px;height:8px;border-radius:50%;background:#8A8478}
+.ae-rounds span.w0 i{background:#4EA8F5}.ae-rounds span.w1 i{background:#FF5A5A}
+.ae-rounds span.my{border-color:#3C5A3E;color:#CFE8C8}.ae-rounds span.their{border-color:#5A3034}
+.ae-rate{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;padding:10px 12px;border-radius:12px;background:linear-gradient(90deg,color-mix(in srgb,var(--ac) 12%,#141A21),#141A21);border:1px solid #2A333D}
+.ae-rate small{grid-column:1/-1;color:#9A938A;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.ae-rate .rv{font:22px 'Russo One',sans-serif;color:#F2E8D2;font-variant-numeric:tabular-nums;display:flex;align-items:baseline;gap:8px}
+.ae-rate .rv s{text-decoration:none;color:#7E8893;font-size:16px}
+.ae-rate .rv svg{width:14px;height:14px;color:#7E8893;align-self:center}
+.ae-rate .rd{font:18px 'Russo One',sans-serif;padding:3px 10px;border-radius:9px;font-variant-numeric:tabular-nums}
+.ae-rate .rd.up{color:#9BE7A8;background:rgba(80,190,110,.14);border:1px solid rgba(80,190,110,.4)}
+.ae-rate .rd.dn{color:#FF9A9A;background:rgba(255,90,90,.12);border:1px solid rgba(255,90,90,.38)}
+.ae-rate .rd.eq{color:#CFC6B4;background:rgba(255,255,255,.05);border:1px solid #34414E}
+.ae-rate p{grid-column:1/-1;margin:2px 0 0;color:#B9B2A6;font-size:12px}
+.ae-team{display:grid;gap:3px}
+.ae-team h5{display:flex;align-items:center;gap:6px;margin:2px 0 1px;font:11px Rubik,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#9A938A}
+.ae-team h5 i{width:8px;height:8px;border-radius:50%}
+.ae-row{display:grid;grid-template-columns:minmax(0,1fr) 26px 26px 26px 50px;align-items:center;gap:4px;padding:5px 8px;border-radius:9px;background:#131920;border:1px solid #1F2730;
+  font-variant-numeric:tabular-nums;animation:aeRow .35s ease-out both}
+.ae-team.f1 .ae-row{grid-template-columns:minmax(0,1fr) 36px 36px 56px}
+.ae-row.hd{background:none;border-color:transparent;padding-top:0;padding-bottom:0;color:#6E7781;font-size:10.5px;animation:none}
+.ae-row.hd span{text-align:center}.ae-row.hd span:last-child{text-align:right}
+.ae-row>span{text-align:center;color:#CFC6B4}
+.ae-row>span:last-child{text-align:right;color:#E4DED1}
+.ae-row.me{border-color:color-mix(in srgb,var(--ac) 50%,#2A333D);background:color-mix(in srgb,var(--ac) 8%,#131920)}
+.ae-row.gone{opacity:.5}
+.ae-nm{display:flex;align-items:center;gap:6px;min-width:0}
+.ae-nm>i{width:9px;height:9px;border-radius:50%;flex:none}
+.ae-nm b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;color:#E4DED1}
+.ae-nm em{font-style:normal;font-size:10px;color:#8A939E;white-space:nowrap}
+.ae-nm .mvp{display:inline-flex;align-items:center;gap:2px;padding:1px 5px;border-radius:6px;background:rgba(242,193,75,.16);color:#F2C14B;font:10px Rubik,sans-serif;font-weight:700;white-space:nowrap}
+.ae-nm .mvp svg{width:10px;height:10px}
+@keyframes aeRow{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.ae-bot{position:sticky;bottom:-14px;z-index:1;display:grid;gap:7px;margin:0 -14px -14px;padding:12px 14px 14px;border-radius:0 0 18px 18px;
+  background:linear-gradient(180deg,rgba(13,17,23,0),#0D1117 22%)}
+.ae-card.big{gap:8px}.ae-card.big .ae-crest{width:72px;height:72px}.ae-card.big .ae-row{padding:3px 8px}
+.ae-acts{display:flex;flex-wrap:wrap;gap:8px}
+.ae-acts button{flex:1 1 120px;min-height:42px;border-radius:12px;border:1px solid #34414E;background:#18202A;color:#E4DED1;font:14px Rubik,sans-serif;font-weight:600}
+.ae-acts button.pri{border-color:color-mix(in srgb,var(--ac) 70%,#000);background:linear-gradient(180deg,color-mix(in srgb,var(--ac) 38%,#1A222C),color-mix(in srgb,var(--ac) 18%,#141A21));color:#FFF8E6}
+.ae-acts button:disabled{opacity:.45}
+.ae-foot{text-align:center;color:#7E8893;font-size:11.5px;min-height:14px}
+@media (max-height:640px){.ae-crest{width:64px;height:64px}.ae-title{font-size:24px}.ae-card{gap:8px;padding-top:12px}}
 .fr.arn .arn-fmts{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;margin:10px 0}
 .fr.arn .arn-fmts button{display:grid;gap:1px;justify-items:center;padding:7px 2px;border-radius:10px;border:1px solid #34414E;background:#141A21;color:#E4DED1;font:13px Rubik,sans-serif}
 .fr.arn .arn-fmts button b{font:15px 'Russo One',sans-serif}
 .fr.arn .arn-fmts button small{font-size:10px;color:#8A939E}
 .fr.arn .arn-fmts button[aria-selected=true]{border-color:var(--c);background:rgba(78,168,245,.14);box-shadow:inset 0 0 0 1px var(--c)}
-.fr.arn .arn-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.fr.arn p.hint{margin:4px 0 14px}
+.fr.arn .fr-go.arn-go{border-color:#2E6FAE;background:linear-gradient(180deg,#183D63,#0E2339);color:#B4DEFF;box-shadow:inset 0 1px 0 rgba(160,210,255,.14)}
+.fr.arn .arn-me{display:grid;grid-template-columns:minmax(118px,auto) 1fr;gap:8px;margin:0 0 14px}
+.fr.arn .am-r{display:grid;align-content:center;gap:1px;padding:8px 14px;border-radius:12px;border:1px solid #2E5A84;background:linear-gradient(180deg,rgba(78,168,245,.16),rgba(78,168,245,.04))}
+.fr.arn .am-r small{font:700 10px Rubik,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#8FB8DA;white-space:nowrap}
+.fr.arn .am-r b{font:24px 'Russo One',sans-serif;color:#E8F4FF;line-height:1.15}
+.fr.arn .am-r em{font-style:normal;font-size:11px;color:#8FB8DA}
+.fr.arn .am-wl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.fr.arn .am-wl span{display:grid;justify-items:center;align-content:center;gap:1px;padding:6px 2px;border-radius:12px;background:#10161D;border:1px solid #2A3440;min-width:0}
+.fr.arn .am-wl b{font:18px 'Russo One',sans-serif;color:#E4DED1}
+.fr.arn .am-wl span.w b{color:#9BE7A8}.fr.arn .am-wl span.l b{color:#FF9A9A}
+.fr.arn .am-wl small{font-size:10.5px;color:#8A939E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .fr.arn .arn-team,.fr.arn .arn-ppl{display:grid;gap:6px;margin:6px 0 10px}
 .fr.arn .arn-mem{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;background:#141A21;border:1px solid #26303A;min-width:0}
 .fr.arn .arn-mem>i{width:10px;height:10px;border-radius:50%;flex:none}
@@ -1512,7 +1646,9 @@ body.arn-run .side .pk-btn{display:none}   /* на арене режим ПК н
 .fr.arn .arn-top i{width:10px;height:10px;border-radius:50%}
 .fr.arn .arn-top b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fr.arn .arn-top small{color:#8A939E}.fr.arn .arn-top span{font:14px 'Russo One',sans-serif;color:#F2C14B;text-align:right}
-@media (max-width:420px){.fr.arn .arn-fmts{grid-template-columns:repeat(4,minmax(0,1fr))}.arn-hud{left:8px;right:8px}}
+@media (max-width:420px){.fr.arn .arn-fmts{grid-template-columns:repeat(12,minmax(0,1fr))}
+  .fr.arn .arn-fmts button{grid-column:span 3}.fr.arn .arn-fmts button:nth-child(n+5){grid-column:span 4}   /* 4 + 3 во всю ширину, без дырки */.arn-hud{width:calc(100% - 16px);min-width:0;max-width:none}
+  .arn-feed{top:52%}.arn-feed div:nth-last-child(n+4){display:none}}   /* телефон: лента справа над АВТО, не под баннером раунда */
 
 /* ---- «Страх»: отсчёт по центру и плашка «Волна N из 59» под карточкой пилота ---- */
 .fear-cd{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:4}
@@ -1949,7 +2085,11 @@ body.tm-open .toast{z-index:67;top:14px !important;bottom:auto !important}
     </div>
     <div class="arn-hud" id="arnHud" hidden></div>
     <div class="arn-ban" id="arnBan" hidden></div>
-    <div class="pinvite arn-ask" id="arnAsk" hidden><span id="arnAskText"></span><div><button type="button" data-arask="yes">Принять</button><button type="button" data-arask="no">Отклонить</button></div></div>
+    <div class="arn-cnt" id="arnCnt" hidden></div>
+    <div class="arn-q" id="arnQ" hidden><button type="button" class="aq-open" data-aq="open"></button><button type="button" class="aq-x" data-aq="leave" aria-label="Выйти из очереди">×</button></div>
+    <div class="arn-feed" id="arnFeed" aria-live="polite"></div>
+    <div class="arn-end" id="arnEnd" role="dialog" aria-modal="true" aria-labelledby="aeTitle" hidden></div>
+    <div class="pinvite arn-ask" id="arnAsk" role="alertdialog" aria-labelledby="arnAskText" hidden><em id="arnAskHd"></em><span id="arnAskText"></span><i class="aa-bar" id="arnAskBar"></i><div><button type="button" data-arask="yes">Принять</button><button type="button" data-arask="no">Отклонить</button></div></div>
     <div class="pinvite" id="pinvite" hidden><span id="pinvText"></span><div><button type="button" data-pi="yes">Принять</button><button type="button" data-pi="no">Отклонить</button></div></div>
     <div class="zone-tag" id="zoneTag"></div>
     <div class="fear-cd" id="fearCd" hidden><b id="fearCdN" data-notr>5</b><span>Монстры появятся через</span></div>
@@ -3519,6 +3659,7 @@ function hurtPlayer(dmg, by, src){ if(window.NET_GOD) return; if(by) lastHitBy =
     // карточка внизу: робот в центре экрана виден (падение и луч эвакуации — drawDeaths)
     $("death").innerHTML = deathPanel(lose);
     $("death").classList.toggle("top", p.y - (window.camY || 0) > vh*0.52);     // карточка не закрывает упавшего робота
+    $("death").classList.remove("arn", "mini");                            // вид выбывшего на арене — только на арене
     $("death").classList.add("show");
     if(arnLoc(locKey)){ p.deadT = 1e9; arnDeathCard(); }                  // арена: выбыл до конца раунда, ждёт возрождения на базе
     else if(!running || paused) toast("Твой робот уничтожен — возврат в ангар");   // экран боя скрыт окном или вкладкой
@@ -23683,7 +23824,32 @@ $("pBody").addEventListener("click", e => {
 const ARN = {MIN:10, SLOTS:12, FMTS:[1, 2, 3, 4, 5, 6, 7], MAX:7, COLOR:"#4EA8F5", W:1800, H:1100,
   BASE:[{x:260, y:550}, {x:1540, y:550}], SIDE:["#4EA8F5", "#FF5A5A"], NAME:["#7CC4FF", "#FF8A8A"], SN:["Синие", "Красные"],
   ROUND:120, WIN:2, COUNT:5, CH_TTL:30,
-  st:null, m:null, mt:0, go:null, spawn:null, fmt:1, top:{}, topT:{}, sig:"", pollT:0, ask:null, asks:[], floor:null, banT:0, endT:0};
+  st:null, m:null, mt:0, go:null, spawn:null, fmt:1, top:{}, topT:{}, sig:"", pollT:0, ask:null, asks:[], floor:null, banT:0, endT:0,
+  end:null, watch:null, cntN:0, dtH:0};
+// значки арены: сбил, наблюдение, лучший пилот, «было → стало», вышел
+const ARN_IC = {
+  kill:`<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1v3.2M8 11.8V15M1 8h3.2M11.8 8H15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="8" r="1.3" fill="#FF7A6A"/></svg>`,
+  eye:`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="8" r="2.2" fill="currentColor"/></svg>`,
+  star:`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l2 4.2 4.6.6-3.4 3.2.9 4.5L8 11.8 3.9 14l.9-4.5L1.4 6.3 6 5.7z" fill="currentColor"/></svg>`,
+  arrow:`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  out:`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3H13v10H9.5M2.5 8h7M6 4.5L2.5 8 6 11.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`};
+// герб итога: щит на скрещённых клинках; победа — звезда, поражение — трещина, ничья — знак равенства
+function arnCrest(kind){
+  const mark = kind === "win" ? `<path d="M60 38l6.8 13.8 15.2 2.2-11 10.7 2.6 15.1L60 72.6l-13.6 7.2 2.6-15.1-11-10.7 15.2-2.2z" fill="#FFF6D8" stroke="rgba(120,80,10,.5)" stroke-width="1.5"/>`
+    : kind === "lose" ? `<path d="M63 24l-9 19 11 9-13 15 7 13-4 12" fill="none" stroke="#1A0709" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/><path d="M63 24l-9 19 11 9-13 15 7 13-4 12" fill="none" stroke="#FFB0A8" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/>`
+    : `<rect x="43" y="50" width="34" height="7" rx="3.5" fill="#FBF4E4"/><rect x="43" y="63" width="34" height="7" rx="3.5" fill="#FBF4E4"/>`;
+  const sword = flip => { const X = x => flip ? 120 - x : x;
+    return `<path d="M${X(29)} 91L${X(102)} 16" stroke="#2A3139" stroke-width="8" stroke-linecap="round"/><path d="M${X(29)} 91L${X(102)} 16" stroke="#DCE4EC" stroke-width="4"/>
+      <path d="M${X(31)} 89L${X(100)} 18" stroke="#8C98A6" stroke-width="1.2"/>
+      <path d="M${X(21)} 82L${X(38)} 99" stroke="#2A1D0A" stroke-width="7" stroke-linecap="round"/><path d="M${X(21)} 82L${X(38)} 99" stroke="#D9A642" stroke-width="4" stroke-linecap="round"/>
+      <path d="M${X(28)} 92L${X(16)} 104" stroke="#3A2410" stroke-width="5" stroke-linecap="round"/><circle cx="${X(14.5)}" cy="105.5" r="4" fill="#D9A642" stroke="#2A1D0A" stroke-width="1.5"/>`; };
+  return `<svg viewBox="0 0 120 120" aria-hidden="true"><defs><linearGradient id="aeSh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--ac)"/><stop offset="1" style="stop-color:var(--ac2)"/></linearGradient>
+    <linearGradient id="aeGl" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".45"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    ${sword(false)}${sword(true)}
+    <path d="M60 10l37 13.5v33c0 26-16.5 43.5-37 52.5C39.5 100 23 82.5 23 56.5v-33z" fill="url(#aeSh)" stroke="rgba(255,255,255,.65)" stroke-width="2.5"/>
+    <path d="M60 19l29.5 10.7v27c0 20.5-12.8 35-29.5 43-16.7-8-29.5-22.5-29.5-43v-27z" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="2"/>
+    <path d="M60 10l37 13.5v14C80 38 64 48 23 64V23.5z" fill="url(#aeGl)"/>${mark}</svg>`;
+}
 // укрытия: колонны и ящики — симметрично для обеих команд (столкновения — rocks, вид — pvpArenaFloor)
 const ARN_COVER = [{x:900, y:550, r:64}, {x:640, y:320, r:40}, {x:640, y:780, r:40}, {x:1160, y:320, r:40}, {x:1160, y:780, r:40},
   {x:900, y:205, r:30}, {x:900, y:895, r:30}, {x:500, y:400, r:26}, {x:500, y:700, r:26}, {x:1300, y:400, r:26}, {x:1300, y:700, r:26}];
@@ -23774,6 +23940,18 @@ function pvpArenaDraw(cx, cy){
   }
 }
 { const _dfAr = drawField; drawField = function(cx, cy){ return arnLoc(locKey) ? pvpArenaDraw(cx, cy) : _dfAr(cx, cy); }; }
+{ const _blAr = buildLoc;
+  buildLoc = function(key){
+    const was = arnLoc(locKey), r = _blAr.apply(this, arguments);
+    if(was && !arnLoc(key)) arnExit();
+    return r;
+  }; }
+function arnExit(){
+  const st = stat(); S.hp = st.maxhp; S.cp = st.maxcp;          // ремонт после арены бесплатный
+  $("death").classList.remove("show", "arn", "mini"); DEATH.list = DEATH.list.filter(e => !e.self);
+  clearTimeout(ARN.dtH); ARN.watch = null; $("arnCnt").hidden = true; $("arnBan").hidden = true; $("arnFeed").innerHTML = "";
+  if(typeof NET !== "undefined") NET.pvpUntil = 0;
+}
 { const _trAr = travel; travel = function(key){ if(!arnLoc(key)) document.body.classList.remove("arn-run"); return _trAr.apply(this, arguments); }; }
 
 // ---- правила боя на арене: бить можно только живого соперника и только в раунде ----
@@ -23809,7 +23987,10 @@ function pvpArenaDraw(cx, cy){
   camFocus = function(){
     if(arnLoc(locKey) && p && p.dead && ARN.m){
       let best = null, bd = Infinity;
-      for(const o of NET.others.values()) if(!o.dead && arnAlly(o.id) && arnAlive(o.id)){ const d = Math.hypot(o.rx - p.x, o.ry - p.y); if(d < bd){ bd = d; best = o; } }
+      const cur = ARN.watch && NET.others.get(ARN.watch.id);       // за кем уже следим — того и держим, пока жив
+      if(cur && !cur.dead && arnAlly(cur.id) && arnAlive(cur.id)) best = cur;
+      else for(const o of NET.others.values()) if(!o.dead && arnAlly(o.id) && arnAlive(o.id)){ const d = Math.hypot(o.rx - p.x, o.ry - p.y); if(d < bd){ bd = d; best = o; } }
+      ARN.watch = best ? {id:best.id, nick:best.nick} : null;
       if(best) return {x:best.rx, y:best.ry};
     }
     return _cfAr();
@@ -23825,9 +24006,26 @@ setInterval(() => {
 }, 300);
 // гибель на арене: карточка «выбыл», без ремонта и без возврата в ангар
 function arnDeathCard(){
-  const st = $("death").querySelector(".dt-st"); if(st) st.textContent = "Выбыл до конца раунда — следи за командой";
-  const bar = $("death").querySelector(".dt-bar"); if(bar) bar.remove();
-  $("death").classList.add("top");
+  const box = $("death"), b = box.querySelector(".death-box"); if(!b) return;
+  box.classList.add("arn"); box.classList.remove("top", "mini");
+  const hd = b.querySelector(".dt-h"); if(hd) hd.textContent = "Выбыл";
+  const st = b.querySelector(".dt-st"); if(st) st.textContent = "до конца раунда";
+  for(const s of b.querySelectorAll(".dt-bar, .death-loss")) s.remove();
+  b.insertAdjacentHTML("beforeend", `<div class="dt-left"></div><div class="dt-watch"></div>`);
+  ARN.watch = null; arnWatchTick();
+  clearTimeout(ARN.dtH); ARN.dtH = setTimeout(() => { if(box.classList.contains("arn") && box.classList.contains("show")) box.classList.add("mini"); }, 3200);
+}
+// выбыл: за кем следит камера и сколько живых у команд
+function arnWatchTick(){
+  const box = $("death"); if(!box.classList.contains("arn") || !box.classList.contains("show") || !ARN.m) return;
+  const w = box.querySelector(".dt-watch"), l = box.querySelector(".dt-left"); if(!w || !l) return;
+  const o = ARN.watch, n = ti => (ARN.m.teams[ti] || []).filter(x => x.alive).length, mine = arnMine();
+  const mates = mine >= 0 ? (ARN.m.teams[mine] || []).filter(x => x.alive && +x.id !== +NET.id).length : 0;
+  const wh = o ? `${ARN_IC.eye}<span>Наблюдение:</span><b data-notr>${esc(String(o.nick || "Пилот").slice(0, 16))}</b>`
+    : `${ARN_IC.eye}<span>${ARN.m.phase !== "fight" ? "Ждём следующий раунд" : mates ? "Команда ещё в бою" : "Твоя команда выбыла — ждём итог раунда"}</span>`;
+  const lh = `<span style="color:#7CC4FF">Синие: <b>${n(0)}</b></span><span style="color:#FF8A8A">Красные: <b>${n(1)}</b></span>`;
+  if(w._h !== wh){ w._h = wh; w.innerHTML = wh; }
+  if(l._h !== lh){ l._h = lh; l.innerHTML = lh; }
 }
 // новый раунд: сервер ставит робота на базу — полная прочность, умения и аптечки готовы
 function arnRevive(x, y){
@@ -23835,7 +24033,7 @@ function arnRevive(x, y){
   const st = stat();
   Object.assign(p, {dead:false, deadT:0, x, y, vx:0, vy:0, inv:1.2, flash:0, target:null, stunT:0, rootT:0, slowT:0, dashT:0, kitCd:0});
   S.hp = st.maxhp; S.cp = st.maxcp; if(CB && CB.cd) CB.cd = CB.cd.map(() => 0); if(CB && CB.buffs) for(const k in CB.buffs) delete CB.buffs[k];
-  $("death").classList.remove("show"); DEATH.list = DEATH.list.filter(e => !e.self);
+  $("death").classList.remove("show", "arn", "mini"); DEATH.list = DEATH.list.filter(e => !e.self); clearTimeout(ARN.dtH); ARN.watch = null;
   ARN.spawn = {x, y}; CAM.loc = null; if(typeof clearTarget === "function") clearTarget();
   Sfx.play("portal");
 }
@@ -23846,21 +24044,22 @@ function arnRevive(x, y){
 function arnMsg(d){
   if(d.teams){                                                    // состояние боя
     const prev = ARN.m; ARN.m = d; ARN.mt = performance.now();
-    if(d.ev === "round"){ arnBanner(`Раунд ${d.round}`, `Бой через ${ARN.COUNT} с`); Sfx.play("ui"); }
+    if(d.ev === "round"){ const [a, b] = d.score, mp = a === ARN.WIN - 1 || b === ARN.WIN - 1;
+      arnBanner(`Раунд ${d.round}`, a === ARN.WIN - 1 && b === ARN.WIN - 1 ? "Решающий раунд" : mp ? "Матч-пойнт" : `Бой через ${ARN.COUNT} с`, mp ? "#F2C14B" : null, 1900); Sfx.play("ui"); }
     else if(d.ev === "fight"){ arnBanner("В бой!", ""); Sfx.play("portal"); }
-    else if(d.ev === "score"){ const w = d.win; arnBanner(w == null ? "Ничья раунда" : w === d.team ? "Раунд за вами" : "Раунд за соперником",
-      `${ARN.SN[0]} ${d.score[0]} : ${d.score[1]} ${ARN.SN[1]}`, w == null ? "#F2E8D2" : w === d.team ? "#7BC98A" : "#FF6B78"); Sfx.play(w === d.team ? "level" : "hit"); }
-    else if(d.ev === "end"){ const w = d.win, g = +d.gain || 0; ARN.endT = performance.now();
-      arnBanner(w == null ? "Ничья" : w === d.team ? "Победа!" : "Поражение", w == null ? "Рейтинг не меняется" : g ? (w === d.team ? `+${g} рейтинга` : `−${g} рейтинга`) : "Без рейтинга: эти соперники сегодня уже давали его",
-        w == null ? "#F2E8D2" : w === d.team ? "#F2C14B" : "#FF6B78", 6000);
-      Sfx.play(w === d.team ? "level" : "hit"); if(typeof NET !== "undefined") NET.pvpUntil = 0; ARN.top = {}; ARN.topT = {};
-      if(typeof clearTarget === "function") clearTarget(); }
+    else if(d.ev === "score"){ const w = d.win;
+      arnBanner(w == null ? "Ничья раунда" : w === d.team ? "Раунд за вами" : "Раунд за соперником", arnWhy(d.why, w, d.team),
+        w == null ? "#F2E8D2" : w === d.team ? "#7BC98A" : "#FF6B78", 2600); Sfx.play(w === d.team ? "level" : "hit"); }
+    else if(d.ev === "down" && d.kf) arnFeed(d.kf);
+    else if(d.ev === "end"){ ARN.endT = performance.now();
+      Sfx.play(d.win === d.team ? "level" : "hit"); if(typeof NET !== "undefined") NET.pvpUntil = 0; ARN.top = {}; ARN.topT = {};
+      if(typeof clearTarget === "function") clearTarget(); arnEndShow(d); }
     if(!prev && d.loc === locKey) arnBanner(`Арена ${d.fmt}×${d.fmt}`, d.team >= 0 ? `Вы — ${ARN.SN[d.team].toLowerCase()}` : "", ARN.SIDE[Math.max(0, d.team)]);
     arnHud(); return;
   }
   if(d.ev === "state"){ d._t = performance.now(); ARN.st = d; arnRefresh(); if(typeof evListTick === "function") evListTick(); return; }
   if(d.ev === "go" && arnLoc(d.loc)){
-    ARN.go = d; ARN.m = null; ARN.fmt = +d.fmt || ARN.fmt;
+    ARN.go = d; ARN.m = null; ARN.fmt = +d.fmt || ARN.fmt; arnEndClose(); if(ARN.st) ARN.st.queue = null;
     if(sheetRender) closeSheet(); showTab("game"); arnAskHide();
     toast(`⚔ Бой найден: арена ${d.fmt}×${d.fmt}`); Sfx.play("msg");
     if(typeof NET !== "undefined") NET.pvpUntil = 0;
@@ -23870,10 +24069,33 @@ function arnMsg(d){
   if(d.ev === "kill"){ addText(p.x, p.y - 64, "Сбит: " + String(d.nick || "пилот").slice(0, 16), "#FF8A6A"); return; }
   if(d.ev === "queued"){ toast(`В очереди арены ${d.fmt}×${d.fmt} — ищем соперников`); arnSend({op:"state"}); return; }
   if(d.ev === "unqueued"){ arnSend({op:"state"}); return; }
-  if(d.ev === "tinv"){ arnAskPush({kind:"team", tid:d.tid, text:`${String(d.nick || "Пилот").slice(0, 16)} зовёт в команду арены (${+d.n || 1}/${ARN.MAX})`}); return; }
+  if(d.ev === "tinv"){ arnAskPush({kind:"team", tid:d.tid, until:performance.now() + 60000, text:`${String(d.nick || "Пилот").slice(0, 16)} зовёт в команду арены (${+d.n || 1}/${ARN.MAX})`}); return; }
   if(d.ev === "chal"){ arnAskPush({kind:"chal", id:d.id, until:performance.now() + (+d.left || ARN.CH_TTL)*1000,
     text:`${String(d.nick || "Пилот").slice(0, 16)} (ур. ${+d.lvl || 1}) вызывает на арену ${d.fmt}×${d.fmt}`}); return; }
   if(d.ev === "info" && d.text){ toast(String(d.text).slice(0, 80)); return; }
+}
+// почему раунд кончился так (сервер: wipe — все соперники выбыли, alive — время вышло, живых больше, hp — по прочности, draw)
+function arnWhy(why, w, mine){
+  if(why === "wipe") return w === mine ? "Все соперники выбыли" : "Твоя команда выбыла";
+  if(why === "alive") return "Время вышло: живых больше у " + (w === 0 ? "синих" : "красных");
+  if(why === "hp") return "Время вышло: у " + (w === 0 ? "синих" : "красных") + " больше прочности";
+  return "Время вышло: поровну";
+}
+// лента сбитых: кто кого, с чьей помощью
+function arnFeed(kf){
+  const box = $("arnFeed"), m = ARN.m; if(!box || !m) return;
+  const card = id => { for(let ti = 0; ti < 2; ti++){ const x = (m.teams[ti] || []).find(c => +c.id === +id); if(x) return {...x, ti}; } return null; };
+  const v = card(kf.v); if(!v) return;
+  const nm = c => `<b data-notr style="color:${ARN.NAME[c.ti]}">${esc(String(c.nick || "Пилот").slice(0, 14))}</b>`;
+  const k = kf.k != null ? card(kf.k) : null, as = (kf.as || []).map(card).filter(Boolean);
+  const mine = [kf.v, kf.k, ...(kf.as || [])].some(id => +id === +NET.id);
+  const row = document.createElement("div"); if(mine) row.className = "me";
+  row.innerHTML = kf.left ? `${nm(v)}<small>${ARN_IC.out} покинул арену</small>`
+    : k ? `${nm(k)}${ARN_IC.kill}${nm(v)}${as.length ? `<small>+ ${as.map(c => esc(String(c.nick || "").slice(0, 10))).join(", ")}</small>` : ""}`
+    : `${nm(v)}<small>выбыл</small>`;
+  box.appendChild(row);
+  while(box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => { row.classList.add("out"); setTimeout(() => row.remove(), 650); }, 5200);
 }
 // приглашения в команду и вызовы: окошко с «Принять / Отклонить», по одному
 function arnAskPush(a){ ARN.asks = ARN.asks.filter(x => !(x.kind === a.kind && (x.tid === a.tid && a.tid || x.id === a.id && a.id))); ARN.asks.push(a); Sfx.play("msg"); arnAskShow(); }
@@ -23881,7 +24103,10 @@ function arnAskShow(){
   const box = $("arnAsk"); ARN.asks = ARN.asks.filter(a => !a.until || a.until > performance.now());
   const a = ARN.asks[0]; ARN.ask = a || null;
   if(!a || arnIn()){ box.hidden = true; return; }
-  $("arnAskText").textContent = a.text; box.hidden = false;
+  $("arnAskHd").textContent = a.kind === "chal" ? "⚔ Вызов на арену" : "👥 Команда арены"; $("arnAskText").textContent = a.text;
+  const bar = $("arnAskBar"), left = a.until ? Math.max(0, a.until - performance.now()) : 0;
+  bar.className = "aa-bar" + (left ? "" : " none"); bar.style.animation = "none"; void bar.offsetWidth; bar.style.animation = ""; if(left) bar.style.animationDuration = (left/1000).toFixed(1) + "s";
+  box.hidden = false;
   clearTimeout(box._h); box._h = setTimeout(() => { ARN.asks = ARN.asks.filter(x => x !== a); arnAskShow(); }, a.until ? Math.max(1000, a.until - performance.now()) : 60000);
 }
 function arnAskHide(){ ARN.asks = []; ARN.ask = null; $("arnAsk").hidden = true; }
@@ -23899,27 +24124,143 @@ function arnBanner(title, sub, color, ms = 2200){
   el.hidden = false; el.classList.remove("on"); void el.offsetWidth; el.style.animationDuration = ms + "ms"; el.classList.add("on");
   clearTimeout(el._h); el._h = setTimeout(() => { el.hidden = true; }, ms);
 }
+function arnQTick(){
+  const el = $("arnQ"), st = ARN.st, q = st && st.queue;
+  const show = !!q && !arnLoc(locKey) && !st.match && sheetRender !== renderArena && !ARN.end;
+  if(!show){ if(!el.hidden) el.hidden = true; return; }
+  const s = Math.max(0, Math.floor((+q.wait || 0) + (performance.now() - (st._t || performance.now()))/1000));
+  const h = `<i></i><span>Арена ${q.fmt}×${q.fmt} · поиск <b>${Math.floor(s/60)}:${String(s % 60).padStart(2, "0")}</b></span>`;
+  const b = el.querySelector(".aq-open"); if(b._h !== h){ b._h = h; b.innerHTML = h; }
+  if(el.hidden) el.hidden = false;
+  if(performance.now() - ARN.pollT > 10000){ ARN.pollT = performance.now(); arnSend({op:"state"}); }   // очередь могла кончиться без нас (обрыв связи)
+}
+$("arnQ").addEventListener("click", e => {
+  const b = e.target.closest("button[data-aq]"); if(!b) return; Sfx.play("ui");
+  if(b.dataset.aq === "open"){ ARN.fmt = (ARN.st && ARN.st.queue && +ARN.st.queue.fmt) || ARN.fmt; openArena(); }
+  else { arnSend({op:"unqueue"}); if(ARN.st) ARN.st.queue = null; $("arnQ").hidden = true; }
+});
 function arnHud(){
+  arnEndTick(); arnQTick();                                                   // итог боя живёт и в ангаре: там кнопки «Ещё бой», «Реванш»
   const el = $("arnHud"), m = ARN.m;
   const on = !!m && arnLoc(locKey) && m.loc === locKey;
   if(!on){ if(!el.hidden) el.hidden = true; return; }
   const left = Math.max(0, (+m.left || 0) - (performance.now() - ARN.mt)/1000), mm = Math.floor(left/60), ss = Math.floor(left % 60);
   const pips = ti => (m.teams[ti] || []).map(x => `<i class="${x.alive ? "on" : ""}${+x.id === +NET.id ? " me" : ""}" title="${esc(x.nick || "")}"></i>`).join("");
-  const ph = m.phase === "gather" ? "Ждём пилотов" : m.phase === "count" ? `Раунд ${m.round} · старт через ${Math.ceil(left)}` : m.phase === "fight" ? `Раунд ${m.round} · ${mm}:${String(ss).padStart(2, "0")}` :
+  const ph = m.phase === "gather" ? "Ждём пилотов" : m.phase === "count" ? `Раунд ${m.round} · старт через ${Math.ceil(left)}` :
+    m.phase === "fight" ? `Раунд ${m.round} · <span class="ah-tm${left <= 15 ? " hot" : ""}">${mm}:${String(ss).padStart(2, "0")}</span>` :
     m.phase === "break" ? `Раунд ${m.round} окончен` : "Бой окончен";
-  const mine = +m.team;
-  const h = `<div class="ah-row"><span class="ah-t a${mine === 0 ? " mine" : ""}"><span class="ah-pips">${pips(0)}</span><b>${ARN.SN[0]}</b></span>
+  const mine = +m.team, rd = (m.hist || []).map(x => `<i class="${x[0] == null ? "wd" : "w" + x[0]}"></i>`).join("");
+  const h = `<div class="ah-row"><span class="ah-t a${mine === 0 ? " mine" : ""}"><span class="ah-pips">${pips(0)}</span><b>${ARN.SN[0]}</b>${mine === 0 ? "<em>вы</em>" : ""}</span>
     <span class="ah-sc"><b style="color:${ARN.NAME[0]}">${m.score[0]}</b><i>:</i><b style="color:${ARN.NAME[1]}">${m.score[1]}</b></span>
-    <span class="ah-t b${mine === 1 ? " mine" : ""}"><b>${ARN.SN[1]}</b><span class="ah-pips">${pips(1)}</span></span></div>
-    <div class="ah-sub"><span>${m.fmt}×${m.fmt} · ${ph}</span>${m.phase !== "done" ? `<button type="button" data-arquit="1">Покинуть бой</button>` : ""}</div>`;
+    <span class="ah-t b${mine === 1 ? " mine" : ""}"><b>${ARN.SN[1]}</b>${mine === 1 ? "<em>вы</em>" : ""}<span class="ah-pips">${pips(1)}</span></span></div>
+    <div class="ah-sub">${rd ? `<span class="ah-rd">${rd}</span>` : ""}<span>${m.fmt}×${m.fmt} · ${ph}</span>${m.phase !== "done" ? `<button type="button" data-arquit="1">Покинуть бой</button>` : ""}</div>`;
   if(el._h !== h){ el._h = h; el.innerHTML = h; }
   if(el.hidden) el.hidden = false;
+  // отсчёт перед раундом: 3, 2, 1 крупно посередине
+  const n = m.phase === "count" ? Math.ceil(left) : 0, cnt = $("arnCnt");
+  if(n >= 1 && n <= 3 && n !== ARN.cntN && arnIn()){ ARN.cntN = n; cnt.textContent = n; $("arnBan").hidden = true; cnt.hidden = false; cnt.classList.remove("on"); void cnt.offsetWidth; cnt.classList.add("on"); Sfx.play("ui"); }
+  else if(!n && ARN.cntN){ ARN.cntN = 0; cnt.hidden = true; cnt.classList.remove("on"); }
+  arnWatchTick();
 }
 setInterval(arnHud, 250);
 $("arnHud").addEventListener("click", e => {
   const b = e.target.closest("button[data-arquit]"); if(!b) return;
-  askConfirm("Покинуть бой? Ты выбудешь до конца боя, команда продолжит без тебя.").then(ok => { if(ok){ arnSend({op:"quit"}); Sfx.play("ui"); } });
+  const solo = ARN.m && +ARN.m.fmt === 1;
+  askConfirm(solo ? "Покинуть бой? Это поражение: рейтинг снимут, как за проигранный бой."
+    : "Покинуть бой? Ты выбудешь до конца боя, команда продолжит без тебя. Если она проиграет, рейтинг снимут и с тебя.").then(ok => { if(ok){ arnSend({op:"quit"}); Sfx.play("ui"); } });
 });
+
+// ---- итог боя: герб, счёт, раунды, рейтинг «было → стало», пилоты обеих команд, что дальше ----
+function arnEndShow(d){
+  ARN.end = {d, t:performance.now(), stay:Math.max(0, +d.left || 8)};
+  const dt = $("death"); dt.classList.remove("show", "arn", "mini"); clearTimeout(ARN.dtH);
+  $("arnBan").hidden = true; $("arnCnt").hidden = true; arnAskHide();
+  arnSend({op:"state"});                                         // команда и лидер — для «Ещё бой» после возврата
+  arnEndRender();
+}
+function arnEndClose(){ ARN.end = null; const el = $("arnEnd"); el.hidden = true; el.innerHTML = ""; }
+function arnEndRender(){
+  const E = ARN.end, el = $("arnEnd"); if(!E){ el.hidden = true; return; }
+  const d = E.d, me = +NET.id, mine = +d.team, opp = 1 - mine, w = d.win, f = +d.fmt || 1;
+  const kind = w == null ? "draw" : w === mine ? "win" : "lose";
+  const all = [...(d.teams[0] || []), ...(d.teams[1] || [])], my = all.find(x => +x.id === me) || {};
+  const r0 = Math.round(+my.r0 || 1000), dr = +my.dr || 0, r1 = Math.max(0, r0 + dr);
+  const sc = d.score || [0, 0], dur = +d.dur || 0;
+  const why = d.reason === "no_show" ? (kind === "win" ? "Соперники не пришли на арену — победа без боя" : "Твоя команда не пришла на арену")
+    : d.reason === "left" ? (kind === "win" ? "Соперники покинули бой" : "Твоя команда покинула бой")
+    : kind === "draw" ? "Раунды разделены поровну"
+    : kind === "win" ? (sc[opp] ? "Победа в решающем раунде" : `Сухая победа — ${sc[mine]} : 0`)
+    : (sc[mine] ? "Решающий раунд за соперниками" : `Соперники взяли ${sc[opp]} раунда`);
+  // рейтинг
+  let rate;
+  if(w == null) rate = `<div class="rv">${r0}</div><span class="rd eq">±0</span><p>Ничья — рейтинг не меняется</p>`;
+  else if(!dr){
+    const t = d.norate === "weak" ? (kind === "win" ? "Без рейтинга: соперники слабее вас на 400 и больше" : "Рейтинг не снят: соперники сильнее вас на 400 и больше")
+      : d.norate === "pair" ? (kind === "win" ? "Без рейтинга: эти соперники сегодня уже давали его 3 раза" : "Рейтинг не снят: вы сегодня уже встречались 3 раза")
+      : "Рейтинг не изменился";
+    rate = `<div class="rv">${r0}</div><span class="rd eq">±0</span><p>${t}</p>`;
+  } else rate = `<div class="rv"><s>${r0}</s>${ARN_IC.arrow}<b data-cnt="${r0}|${r1}">${r0}</b></div><span class="rd ${dr > 0 ? "up" : "dn"}">${dr > 0 ? "+" + dr : "−" + Math.abs(dr)}</span>`;
+  // раунды
+  const W = {wipe:"", alive:"по живым", hp:"по прочности", draw:"ничья"};
+  const rounds = (d.hist || []).map((x, i) => { const rw = x[0];
+    return `<span class="${rw == null ? "wd" : "w" + rw}${rw == null ? "" : rw === mine ? " my" : " their"}"><i></i>Раунд ${i + 1}${W[x[1]] ? ` · ${W[x[1]]}` : ""}</span>`; }).join("");
+  // пилоты: своя команда сверху; лучший — больше всех сбил (потом помощь, потом урон)
+  const score = c => (+c.k || 0)*1e6 + (+c.a || 0)*1e3 + (+c.dmg || 0)/1e3;
+  let mvp = null; if(f > 1){ for(const c of all) if(score(c) > 0 && (!mvp || score(c) > score(mvp))) mvp = c; }
+  const one = f === 1, num = n => Math.round(+n || 0).toLocaleString("ru-RU"), fought = d.reason !== "no_show";
+  const row = (c, ti, i) => { const C = clsOf(c.cls);
+    return `<div class="ae-row${+c.id === me ? " me" : ""}${c.gone ? " gone" : ""}" style="animation-delay:${(0.25 + i*0.05).toFixed(2)}s">
+      <span class="ae-nm"><i style="background:${ARN.SIDE[ti]}"></i><b data-notr${C ? ` style="color:${C.color}"` : ""}>${esc(String(c.nick || "Пилот").slice(0, 16))}</b>${+c.id === me ? "<em>вы</em>" : c.gone ? "<em>вышел</em>" : c.in === false ? "<em>не пришёл</em>" : `<em>${c.lvl ? +c.lvl + " ур." : ""}</em>`}${mvp && +mvp.id === +c.id ? `<span class="mvp">${ARN_IC.star}лучший</span>` : ""}</span>
+      <span>${+c.k || 0}</span>${one ? "" : `<span>${+c.a || 0}</span>`}<span>${+c.d || 0}</span><span>${num(c.dmg)}</span></div>`; };
+  const block = (ti, head) => { const list = [...(d.teams[ti] || [])].sort((a, b) => score(b) - score(a));
+    return `<div class="ae-team${one ? " f1" : ""}"><h5><i style="background:${ARN.SIDE[ti]}"></i>${head}</h5>
+      <div class="ae-row hd"><span></span><span title="Сбил">Сбил</span>${one ? "" : `<span title="Помог сбить">Пом.</span>`}<span title="Выбыл">Выб.</span><span>Урон</span></div>
+      ${list.map((c, i) => row(c, ti, i + (ti === mine ? 0 : list.length))).join("")}</div>`; };
+  el.innerHTML = `<div class="ae-card ${kind}${f >= 5 ? " big" : ""}">
+    <button type="button" class="ae-x" data-ae="close" aria-label="Закрыть">×</button>
+    <div class="ae-head"><div class="ae-crest">${arnCrest(kind)}</div><b class="ae-title" id="aeTitle">${{win:"Победа", lose:"Поражение", draw:"Ничья"}[kind]}</b>
+      <span class="ae-why">${why}</span><span class="ae-sub">Арена ${f}×${f} · ${d.ch ? "вызов" : "рейтинговый бой"}${dur ? ` · ${Math.floor(dur/60)}:${String(dur % 60).padStart(2, "0")} боя` : ""}</span></div>
+    ${fought ? `<div class="ae-score"><span class="t a">${ARN.SN[0]}${mine === 0 ? "<small>ваша команда</small>" : "<small>соперники</small>"}</span>
+      <span class="n"><b style="color:${ARN.NAME[0]}">${sc[0]}</b><i>:</i><b style="color:${ARN.NAME[1]}">${sc[1]}</b></span>
+      <span class="t b">${ARN.SN[1]}${mine === 1 ? "<small>ваша команда</small>" : "<small>соперники</small>"}</span></div>` : ""}
+    ${rounds ? `<div class="ae-rounds">${rounds}</div>` : ""}
+    <div class="ae-rate"><small>Рейтинг ${f}×${f}</small>${rate}</div>
+    ${fought ? block(mine, one ? "Вы" : "Ваша команда") + block(opp, one ? "Соперник" : "Соперники") : ""}
+    <div class="ae-bot"><div class="ae-acts"></div><div class="ae-foot"></div></div></div>`;
+  el.hidden = false; E.sig = "";
+  // счётчик рейтинга: было → стало за 1,2 с
+  const cnt = el.querySelector("[data-cnt]");
+  if(cnt){ const [a, b] = cnt.dataset.cnt.split("|").map(Number), t0 = performance.now() + 450;
+    const step = () => { if(!cnt.isConnected) return; const k = Math.min(1, Math.max(0, (performance.now() - t0)/1200)), e = 1 - Math.pow(1 - k, 3);
+      cnt.textContent = Math.round(a + (b - a)*e); if(k < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step); }
+  arnEndTick();
+}
+// кнопки и подпись итога: на арене — «В ангар» и отсчёт; в ангаре — «Ещё бой», «Реванш» (после вызова), «Закрыть»
+function arnEndTick(){
+  const E = ARN.end, el = $("arnEnd"); if(!E || el.hidden) return;
+  const d = E.d, f = +d.fmt || 1, here = arnLoc(locKey), st = ARN.st || {}, team = st.team, myId = +NET.id;
+  const leader = f === 1 || (team && +team.leader === myId && (team.members || []).length === f);
+  const left = Math.max(0, Math.ceil(E.stay - (performance.now() - E.t)/1000));
+  let acts, foot;
+  if(here){ acts = `<button type="button" class="pri" data-ae="home">В ангар</button><button type="button" data-ae="close">Смотреть арену</button>`;
+    foot = left > 0 ? `Возврат в ангар через ${left} с` : "Возвращаемся в ангар…"; }
+  else { const opp = (d.teams[1 - +d.team] || []).find(c => !c.gone) || (d.teams[1 - +d.team] || [])[0];
+    acts = (leader ? `<button type="button" class="pri" data-ae="again">Ещё бой ${f}×${f}</button>` : "") +
+      (d.ch && leader && opp ? `<button type="button" data-ae="rematch" data-to="${+opp.id}">Реванш</button>` : "") + `<button type="button" data-ae="close">Закрыть</button>`;
+    foot = leader ? "" : "Встать в очередь снова может лидер команды"; }
+  const sig = acts + foot; if(sig === E.sig) return; E.sig = sig;
+  el.querySelector(".ae-acts").innerHTML = acts; el.querySelector(".ae-foot").textContent = foot;
+}
+$("arnEnd").addEventListener("click", e => {
+  const b = e.target.closest("button[data-ae]"); const E = ARN.end; if(!b || !E) return;
+  const k = b.dataset.ae, f = +E.d.fmt || 1; Sfx.play("ui");
+  if(k === "close") return arnEndClose();
+  if(k === "home"){ b.disabled = true; if(!arnSend({op:"quit"})) toast("Нет связи с сервером"); return; }
+  if(k === "again"){ if(arnSend({op:"queue", fmt:f})){ ARN.fmt = f; arnEndClose(); } else toast("Нет связи с сервером"); return; }
+  if(k === "rematch"){ if(arnSend({op:"challenge", to:+b.dataset.to, fmt:f})){ b.disabled = true; b.textContent = "Вызов отправлен"; } else toast("Нет связи с сервером"); }
+});
+addEventListener("keydown", e => { if(e.key === "Escape" && ARN.end && !$("arnEnd").hidden) arnEndClose(); });
 
 // ---- окно «Арена» (вкладка «События») ----
 function arnLvOk(){ return S.level >= ARN.MIN || !!window.NET_ADMIN; }
@@ -23940,7 +24281,9 @@ function arnDyn(){
   if(st.match){ h += `<div class="fr-tries"><small>Бой</small><b class="live">Идёт бой</b><span>${arnLoc(locKey) ? "Ты на арене" : "Сервер ведёт тебя на арену"}</span></div>`; return h; }
   // форматы
   h += `<div class="arn-fmts" role="tablist">${ARN.FMTS.map(n => `<button type="button" role="tab" aria-selected="${n === f}" data-arfmt="${n}"><b>${n}×${n}</b><small>${(st.sizes || {})[String(n)] || 0} в очереди</small></button>`).join("")}</div>`;
-  h += `<div class="fr-grid arn-stats"><div><small>Рейтинг ${f}×${f}</small><b>${me.rating}</b></div><div><small>Победы</small><b>${me.w}</b></div><div><small>Поражения</small><b>${me.l}</b></div><div><small>Ничьи</small><b>${me.d}</b></div></div>`;
+  const T = ARN.top[f] || [], rank = T.findIndex(r => +r.uid === myId) + 1;
+  h += `<div class="arn-me"><div class="am-r"><small>Рейтинг ${f}×${f}</small><b>${me.rating}</b>${rank ? `<em>№ ${rank} в таблице</em>` : ""}</div>
+    <div class="am-wl"><span class="w"><b>${me.w}</b><small>Победы</small></span><span class="l"><b>${me.l}</b><small>Поражения</small></span><span><b>${me.d}</b><small>Ничьи</small></span></div></div>`;
   if(!arnLvOk()) return h + `<p class="hint">Арена открывается с ${ARN.MIN} уровня</p>`;
   // команда
   if(f > 1){
@@ -23958,7 +24301,7 @@ function arnDyn(){
   if(q) h += `<div class="fr-tries"><small>Очередь</small><b class="live">${q.fmt}×${q.fmt}</b><span>Ищем соперников с близким рейтингом · ${evDur((q.wait + (performance.now() - (st._t || performance.now()))/1000)*1000)}</span></div>
     <button type="button" class="btn wide" data-arop="unqueue">Выйти из очереди</button>`;
   else { const ready = f === 1 || (team && leader && (team.cards || []).length === f);
-    h += `<button type="button" class="fr-go${ready ? "" : " off"}" data-arq="${f}" ${ready ? "" : "disabled"}>В очередь ${f}×${f}</button>`;
+    h += `<button type="button" class="fr-go arn-go${ready ? "" : " off"}" data-arq="${f}" ${ready ? "" : "disabled"}>В очередь ${f}×${f}</button>`;
     if(!ready && f > 1) h += `<p class="hint">${team && !leader ? "Встать в очередь может только лидер команды" : `Нужно ровно ${f} пилотов в команде`}</p>`; }
   // пилоты рядом: вызов и приглашение
   const near = arnNear();
@@ -24050,6 +24393,12 @@ $("tfActs").addEventListener("click", e => {
 
 // арена PvP (19.12.2026)
 Object.assign(I18N, {"Арена PvP": ["PvP Arena", "Арена PvP", "Arena PvP", "PvP Arenası", "Arena PvP"], "Бои 1×1 и команд до 7×7": ["1×1 duels and team fights up to 7×7", "Бої 1×1 і команд до 7×7", "Duelos 1×1 y equipos hasta 7×7", "1×1 düellolar ve 7×7'ye kadar takım savaşları", "Duelos 1×1 e equipes até 7×7"], "Арена": ["Arena", "Арена", "Arena", "Arena", "Arena"], "Синие": ["Blue", "Сині", "Azules", "Maviler", "Azuis"], "Красные": ["Red", "Червоні", "Rojos", "Kırmızılar", "Vermelhos"], "Покинуть бой": ["Leave fight", "Покинути бій", "Abandonar", "Savaştan çık", "Sair da luta"], "Ждём пилотов": ["Waiting for pilots", "Чекаємо пілотів", "Esperando pilotos", "Pilotlar bekleniyor", "Aguardando pilotos"], "Раунд {a} · старт через {b}": ["Round {a} · starts in {b}", "Раунд {a} · старт через {b}", "Ronda {a} · empieza en {b}", "Tur {a} · {b} sn sonra", "Rodada {a} · começa em {b}"], "Раунд {a} окончен": ["Round {a} over", "Раунд {a} завершено", "Ronda {a} terminada", "Tur {a} bitti", "Rodada {a} encerrada"], "Бой окончен": ["Fight over", "Бій завершено", "Combate terminado", "Savaş bitti", "Luta encerrada"], "В бой!": ["Fight!", "До бою!", "¡A luchar!", "Savaş!", "Lutem!"], "Раунд за вами": ["Round won", "Раунд за вами", "Ronda ganada", "Tur sizin", "Rodada vencida"], "Раунд за соперником": ["Round lost", "Раунд за суперником", "Ronda perdida", "Tur rakibin", "Rodada perdida"], "Ничья раунда": ["Round draw", "Нічия раунду", "Empate de ronda", "Tur berabere", "Empate na rodada"], "Победа!": ["Victory!", "Перемога!", "¡Victoria!", "Zafer!", "Vitória!"], "Поражение": ["Defeat", "Поразка", "Derrota", "Yenilgi", "Derrota"], "Ничья": ["Draw", "Нічия", "Empate", "Berabere", "Empate"], "Выбыл до конца раунда — следи за командой": ["Out until the round ends — watch your team", "Вибув до кінця раунду — стеж за командою", "Fuera hasta el final de la ronda — mira a tu equipo", "Tur sonuna kadar oyun dışı — takımını izle", "Fora até o fim da rodada — acompanhe a equipe"], "Команда арены": ["Arena team", "Команда арени", "Equipo de arena", "Arena takımı", "Equipe da arena"], "Позвать пати": ["Invite party", "Покликати паті", "Invitar al grupo", "Partiyi çağır", "Convidar grupo"], "Выйти из команды": ["Leave team", "Вийти з команди", "Salir del equipo", "Takımdan çık", "Sair da equipe"], "Выйти из очереди": ["Leave queue", "Вийти з черги", "Salir de la cola", "Sıradan çık", "Sair da fila"], "Пилоты рядом": ["Pilots nearby", "Пілоти поруч", "Pilotos cerca", "Yakındaki pilotlar", "Pilotos próximos"], "В команду": ["To team", "До команди", "Al equipo", "Takıma", "Para equipe"], "Исключить": ["Remove", "Виключити", "Expulsar", "Çıkar", "Remover"], "лидер": ["leader", "лідер", "líder", "lider", "líder"], "Вступить": ["Join", "Вступити", "Unirse", "Katıl", "Entrar"], "Идёт бой": ["Fight in progress", "Іде бій", "Combate en curso", "Savaş sürüyor", "Luta em andamento"], "Ничьи": ["Draws", "Нічиї", "Empates", "Beraberlik", "Empates"], "Поражения": ["Losses", "Поразки", "Derrotas", "Yenilgiler", "Derrotas"], "в очереди": ["in queue", "у черзі", "en cola", "sırada", "na fila"], "Лучшие пилоты": ["Top pilots", "Найкращі пілоти", "Mejores pilotos", "En iyi pilotlar", "Melhores pilotos"], "1×1 · 2×2 … 7×7 · рейтинг": ["1×1 · 2×2 … 7×7 · rating", "1×1 · 2×2 … 7×7 · рейтинг", "1×1 · 2×2 … 7×7 · clasificación", "1×1 · 2×2 … 7×7 · puan", "1×1 · 2×2 … 7×7 · ranking"], "Ищем соперников": ["Finding opponents", "Шукаємо суперників", "Buscando rivales", "Rakip aranıyor", "Procurando oponentes"], "Это твоя команда": ["This is your team", "Це твоя команда", "Es tu equipo", "Bu senin takımın", "Esta é sua equipe"], "Раунд ещё не начался": ["The round hasn't started", "Раунд ще не почався", "La ronda aún no empieza", "Tur henüz başlamadı", "A rodada ainda não começou"], "Раунд окончен": ["Round over", "Раунд завершено", "Ronda terminada", "Tur bitti", "Rodada encerrada"], "Пилот выбыл до конца раунда": ["Pilot is out until the round ends", "Пілот вибув до кінця раунду", "El piloto está fuera hasta el final", "Pilot tur sonuna kadar dışarıda", "Piloto fora até o fim da rodada"], "Бой ещё не начался": ["The fight hasn't started", "Бій ще не почався", "El combate aún no empieza", "Savaş henüz başlamadı", "A luta ainda não começou"]});
+
+// арена PvP: итог боя, выбывший, лента, табло (19.12.2026)
+Object.assign(I18N, {"Раунд {a}": ["Round {a}", "Раунд {a}", "Ronda {a}", "Tur {a}", "Rodada {a}"], "Решающий раунд": ["Deciding round", "Вирішальний раунд", "Ronda decisiva", "Belirleyici tur", "Rodada decisiva"], "Матч-пойнт": ["Match point", "Матч-пойнт", "Punto de partido", "Maç sayısı", "Match point"], "Бой через {a} с": ["Fight in {a} s", "Бій через {a} с", "Combate en {a} s", "{a} sn sonra savaş", "Luta em {a} s"], "Все соперники выбыли": ["All opponents are down", "Усі суперники вибули", "Todos los rivales han caído", "Tüm rakipler düştü", "Todos os oponentes caíram"], "Твоя команда выбыла": ["Your team is down", "Твоя команда вибула", "Tu equipo ha caído", "Takımın düştü", "Sua equipe caiu"], "Время вышло: живых больше у синих": ["Time's up: Blue has more pilots standing", "Час вийшов: у синіх більше живих", "Tiempo: los azules tienen más pilotos en pie", "Süre doldu: Mavilerin ayakta kalanı fazla", "Tempo esgotado: os azuis têm mais pilotos de pé"], "Время вышло: живых больше у красных": ["Time's up: Red has more pilots standing", "Час вийшов: у червоних більше живих", "Tiempo: los rojos tienen más pilotos en pie", "Süre doldu: Kırmızıların ayakta kalanı fazla", "Tempo esgotado: os vermelhos têm mais pilotos de pé"], "Время вышло: у синих больше прочности": ["Time's up: Blue has more hull left", "Час вийшов: у синіх більше міцності", "Tiempo: los azules conservan más casco", "Süre doldu: Mavilerin dayanıklılığı fazla", "Tempo esgotado: os azuis têm mais casco"], "Время вышло: у красных больше прочности": ["Time's up: Red has more hull left", "Час вийшов: у червоних більше міцності", "Tiempo: los rojos conservan más casco", "Süre doldu: Kırmızıların dayanıklılığı fazla", "Tempo esgotado: os vermelhos têm mais casco"], "Время вышло: поровну": ["Time's up: dead even", "Час вийшов: порівну", "Tiempo: empate exacto", "Süre doldu: tam eşitlik", "Tempo esgotado: empate exato"], "Вы — синие": ["You are Blue", "Ви — сині", "Eres del equipo azul", "Sen Mavi takımdasın", "Você é do time azul"], "Вы — красные": ["You are Red", "Ви — червоні", "Eres del equipo rojo", "Sen Kırmızı takımdasın", "Você é do time vermelho"], "покинул арену": ["left the arena", "покинув арену", "abandonó la arena", "arenadan ayrıldı", "saiu da arena"], "выбыл": ["is down", "вибув", "ha caído", "düştü", "caiu"], "Выбыл": ["Out", "Вибув", "Fuera", "Oyun dışı", "Fora"], "до конца раунда": ["until the round ends", "до кінця раунду", "hasta que termine la ronda", "tur sonuna kadar", "até o fim da rodada"], "Наблюдение:": ["Watching:", "Спостереження:", "Observando:", "İzleniyor:", "Assistindo:"], "Команда ещё в бою": ["Your team is still fighting", "Команда ще в бою", "Tu equipo sigue luchando", "Takımın hâlâ savaşıyor", "Sua equipe ainda está lutando"], "Твоя команда выбыла — ждём итог раунда": ["Your team is down — waiting for the round result", "Твоя команда вибула — чекаємо підсумок раунду", "Tu equipo ha caído: esperando el resultado de la ronda", "Takımın düştü — tur sonucu bekleniyor", "Sua equipe caiu — aguardando o resultado da rodada"], "Ждём следующий раунд": ["Waiting for the next round", "Чекаємо наступний раунд", "Esperando la siguiente ronda", "Sonraki tur bekleniyor", "Aguardando a próxima rodada"], "Победа": ["Victory", "Перемога", "Victoria", "Zafer", "Vitória"], "Соперники не пришли на арену — победа без боя": ["Opponents didn't show up — victory without a fight", "Суперники не прийшли на арену — перемога без бою", "Los rivales no vinieron: victoria sin combate", "Rakipler arenaya gelmedi — savaşsız zafer", "Os oponentes não vieram — vitória sem luta"], "Твоя команда не пришла на арену": ["Your team didn't show up", "Твоя команда не прийшла на арену", "Tu equipo no vino a la arena", "Takımın arenaya gelmedi", "Sua equipe não veio à arena"], "Соперники покинули бой": ["Opponents left the fight", "Суперники покинули бій", "Los rivales abandonaron el combate", "Rakipler savaştan ayrıldı", "Os oponentes saíram da luta"], "Твоя команда покинула бой": ["Your team left the fight", "Твоя команда покинула бій", "Tu equipo abandonó el combate", "Takımın savaştan ayrıldı", "Sua equipe saiu da luta"], "Раунды разделены поровну": ["Rounds split evenly", "Раунди поділено порівну", "Rondas repartidas por igual", "Turlar eşit paylaşıldı", "Rodadas divididas igualmente"], "Победа в решающем раунде": ["Won in the deciding round", "Перемога у вирішальному раунді", "Victoria en la ronda decisiva", "Belirleyici turda zafer", "Vitória na rodada decisiva"], "Сухая победа — {a} : 0": ["Flawless victory — {a} : 0", "Суха перемога — {a} : 0", "Victoria limpia — {a} : 0", "Temiz zafer — {a} : 0", "Vitória limpa — {a} : 0"], "Решающий раунд за соперниками": ["Opponents took the deciding round", "Вирішальний раунд за суперниками", "Los rivales ganaron la ronda decisiva", "Belirleyici turu rakipler aldı", "Os oponentes venceram a rodada decisiva"], "Соперники взяли {a} раунда": ["Opponents took {a} rounds", "Суперники взяли {a} раунди", "Los rivales ganaron {a} rondas", "Rakipler {a} tur aldı", "Os oponentes venceram {a} rodadas"], "вызов": ["challenge", "виклик", "desafío", "meydan okuma", "desafio"], "рейтинговый бой": ["ranked fight", "рейтинговий бій", "combate clasificatorio", "dereceli savaş", "luta ranqueada"], "{a}:{b} боя": ["{a}:{b} of fighting", "{a}:{b} бою", "{a}:{b} de combate", "{a}:{b} savaş", "{a}:{b} de luta"], "ваша команда": ["your team", "ваша команда", "tu equipo", "takımınız", "sua equipe"], "соперники": ["opponents", "суперники", "rivales", "rakipler", "oponentes"], "по живым": ["on survivors", "за живими", "por supervivientes", "ayakta kalana göre", "por sobreviventes"], "по прочности": ["on hull", "за міцністю", "por casco", "dayanıklılığa göre", "por casco"], "ничья": ["draw", "нічия", "empate", "berabere", "empate"], "Рейтинг {a}×{b}": ["Rating {a}×{b}", "Рейтинг {a}×{b}", "Clasificación {a}×{b}", "Puan {a}×{b}", "Ranking {a}×{b}"], "Ничья — рейтинг не меняется": ["Draw — rating unchanged", "Нічия — рейтинг не змінюється", "Empate: la clasificación no cambia", "Berabere — puan değişmez", "Empate — ranking inalterado"], "Без рейтинга: соперники слабее вас на {a} и больше": ["No rating: opponents are {a}+ below you", "Без рейтингу: суперники слабші за вас на {a} і більше", "Sin clasificación: los rivales están {a}+ por debajo", "Puan yok: rakipler sizden {a}+ düşük", "Sem ranking: oponentes {a}+ abaixo de você"], "Рейтинг не снят: соперники сильнее вас на {a} и больше": ["No rating lost: opponents are {a}+ above you", "Рейтинг не знято: суперники сильніші за вас на {a} і більше", "No pierdes clasificación: los rivales están {a}+ por encima", "Puan düşmedi: rakipler sizden {a}+ yüksek", "Sem perda de ranking: oponentes {a}+ acima de você"], "Без рейтинга: эти соперники сегодня уже давали его {a} раза": ["No rating: these opponents already gave it {a} times today", "Без рейтингу: ці суперники сьогодні вже давали його {a} рази", "Sin clasificación: estos rivales ya la dieron {a} veces hoy", "Puan yok: bu rakipler bugün zaten {a} kez verdi", "Sem ranking: estes oponentes já deram {a} vezes hoje"], "Рейтинг не снят: вы сегодня уже встречались {a} раза": ["No rating lost: you've already met {a} times today", "Рейтинг не знято: ви сьогодні вже зустрічались {a} рази", "No pierdes clasificación: ya os enfrentasteis {a} veces hoy", "Puan düşmedi: bugün zaten {a} kez karşılaştınız", "Sem perda de ranking: vocês já se enfrentaram {a} vezes hoje"], "Рейтинг не изменился": ["Rating unchanged", "Рейтинг не змінився", "Clasificación sin cambios", "Puan değişmedi", "Ranking inalterado"], "Вы": ["You", "Ви", "Tú", "Sen", "Você"], "Соперник": ["Opponent", "Суперник", "Rival", "Rakip", "Oponente"], "Ваша команда": ["Your team", "Ваша команда", "Tu equipo", "Takımınız", "Sua equipe"], "Соперники": ["Opponents", "Суперники", "Rivales", "Rakipler", "Oponentes"], "Сбил": ["Kills", "Збив", "Bajas", "Leş", "Abates"], "Пом.": ["Ast.", "Доп.", "Asist.", "Asist.", "Assist."], "Выб.": ["Down", "Виб.", "Caídas", "Düşüş", "Quedas"], "Урон": ["Damage", "Шкода", "Daño", "Hasar", "Dano"], "вы": ["you", "ви", "tú", "sen", "você"], "вышел": ["left", "вийшов", "salió", "ayrıldı", "saiu"], "не пришёл": ["no-show", "не прийшов", "no vino", "gelmedi", "não veio"], "лучший": ["MVP", "MVP", "MVP", "MVP", "MVP"], "Смотреть арену": ["Watch the arena", "Дивитися арену", "Ver la arena", "Arenayı izle", "Ver a arena"], "Возврат в ангар через {a} с": ["Back to the hangar in {a} s", "Повернення в ангар через {a} с", "Vuelta al hangar en {a} s", "{a} sn sonra hangara dönüş", "Volta ao hangar em {a} s"], "Возвращаемся в ангар…": ["Returning to the hangar…", "Повертаємось в ангар…", "Volviendo al hangar…", "Hangara dönülüyor…", "Voltando ao hangar…"], "Ещё бой {a}×{b}": ["Another {a}×{b}", "Ще бій {a}×{b}", "Otro {a}×{b}", "Yeniden {a}×{b}", "Outra {a}×{b}"], "Реванш": ["Rematch", "Реванш", "Revancha", "Rövanş", "Revanche"], "Закрыть": ["Close", "Закрити", "Cerrar", "Kapat", "Fechar"], "Вызов отправлен": ["Challenge sent", "Виклик надіслано", "Desafío enviado", "Meydan okuma gönderildi", "Desafio enviado"], "Встать в очередь снова может лидер команды": ["Only the team leader can queue again", "Стати в чергу знову може лідер команди", "Solo el líder del equipo puede volver a la cola", "Yeniden sıraya yalnızca takım lideri girebilir", "Só o líder da equipe pode entrar na fila de novo"], "Покинуть бой? Это поражение: рейтинг снимут, как за проигранный бой.": ["Leave the fight? It counts as a loss: rating is deducted as for a lost fight.", "Покинути бій? Це поразка: рейтинг знімуть, як за програний бій.", "¿Abandonar el combate? Cuenta como derrota: se resta clasificación.", "Savaştan çıkılsın mı? Yenilgi sayılır: puan düşülür.", "Sair da luta? Conta como derrota: o ranking é descontado."], "Покинуть бой? Ты выбудешь до конца боя, команда продолжит без тебя. Если она проиграет, рейтинг снимут и с тебя.": ["Leave the fight? You'll be out until it ends and your team fights on. If they lose, you lose rating too.", "Покинути бій? Ти вибудеш до кінця бою, команда продовжить без тебе. Якщо вона програє, рейтинг знімуть і з тебе.", "¿Abandonar el combate? Quedarás fuera hasta el final y tu equipo seguirá. Si pierde, también pierdes clasificación.", "Savaştan çıkılsın mı? Sonuna kadar dışarıda kalırsın, takımın devam eder. Kaybederse sen de puan kaybedersin.", "Sair da luta? Você fica fora até o fim e sua equipe continua. Se ela perder, você também perde ranking."]});
+
+// арена PvP: окно, правила, ответы сервера
+Object.assign(I18N, {"Сбит:": ["Downed:", "Збито:", "Derribado:", "Düşürüldü:", "Abatido:"], "Для {a}×{b} нужна команда ровно из {c} пилотов. Позови пилотов ниже — команда создастся сама.": ["{a}×{b} needs a team of exactly {c} pilots. Invite pilots below — the team is created automatically.", "Для {a}×{b} потрібна команда рівно з {c} пілотів. Поклич пілотів нижче — команда створиться сама.", "Para {a}×{b} se necesita un equipo de exactamente {c} pilotos. Invita pilotos abajo: el equipo se crea solo.", "{a}×{b} için tam {c} pilotluk takım gerekir. Aşağıdan pilot davet et — takım kendiliğinden kurulur.", "Para {a}×{b} é preciso uma equipe de exatamente {c} pilotos. Convide pilotos abaixo — a equipe é criada sozinha."], "В очередь {a}×{b}": ["Queue {a}×{b}", "У чергу {a}×{b}", "A la cola {a}×{b}", "Sıraya gir {a}×{b}", "Entrar na fila {a}×{b}"], "Нужно ровно {a} пилотов в команде": ["Need exactly {a} pilots in the team", "Потрібно рівно {a} пілотів у команді", "Se necesitan exactamente {a} pilotos en el equipo", "Takımda tam {a} pilot gerekli", "São necessários exatamente {a} pilotos na equipe"], "Встать в очередь может только лидер команды": ["Only the team leader can join the queue", "Стати в чергу може лише лідер команди", "Solo el líder del equipo puede entrar en la cola", "Sıraya yalnızca takım lideri girebilir", "Só o líder da equipe pode entrar na fila"], "Рядом никого. Вызвать можно и через рамку цели: коснись пилота → «Вызов».": ["Nobody nearby. You can also challenge from the target frame: tap a pilot → “Challenge”.", "Поруч нікого. Викликати можна й через рамку цілі: торкнись пілота → «Виклик».", "No hay nadie cerca. También puedes desafiar desde el marco del objetivo: toca a un piloto → «Desafío».", "Yakında kimse yok. Hedef çerçevesinden de meydan okuyabilirsin: pilota dokun → «Meydan oku».", "Ninguém por perto. Também dá para desafiar pelo quadro do alvo: toque no piloto → «Desafio»."], "Вызов {a}×{b}": ["Challenge {a}×{b}", "Виклик {a}×{b}", "Desafiar {a}×{b}", "Meydan oku {a}×{b}", "Desafiar {a}×{b}"], "Форматы 1×1 и команд 2×2 … 7×7, с {a} уровня": ["1×1 duels and team fights 2×2 … 7×7, from level {a}", "Формати 1×1 і команд 2×2 … 7×7, з {a} рівня", "Formatos 1×1 y equipos 2×2 … 7×7, desde el nivel {a}", "1×1 ve takım 2×2 … 7×7, {a}. seviyeden", "Formatos 1×1 e equipes 2×2 … 7×7, a partir do nível {a}"], "Команда арены — до {a} пилотов, отдельно от обычной пати: делёж опыта и добычи не меняется": ["Arena team — up to {a} pilots, separate from your party: XP and loot sharing don't change", "Команда арени — до {a} пілотів, окремо від звичайного паті: розподіл досвіду й здобичі не змінюється", "Equipo de arena: hasta {a} pilotos, aparte del grupo normal; el reparto de experiencia y botín no cambia", "Arena takımı — en fazla {a} pilot, normal partiden ayrı: XP ve ganimet paylaşımı değişmez", "Equipe da arena — até {a} pilotos, separada do grupo comum: a divisão de XP e saque não muda"], "Очередь подбирает соперников с близким рейтингом; можно вызвать пилота или команду того же размера": ["The queue finds opponents with a similar rating; you can also challenge a pilot or a team of the same size", "Черга підбирає суперників із близьким рейтингом; можна викликати пілота або команду такого ж розміру", "La cola busca rivales con clasificación parecida; también puedes desafiar a un piloto o a un equipo del mismo tamaño", "Sıra benzer puanlı rakipler bulur; aynı boyda bir pilota veya takıma meydan da okuyabilirsin", "A fila encontra oponentes com ranking parecido; também dá para desafiar um piloto ou equipe do mesmo tamanho"], "Бой — раунды до {a} побед. Перед раундом — отсчёт {b} с на своей базе": ["A fight is played to {a} round wins. Before each round — a {b} s countdown at your base", "Бій — раунди до {a} перемог. Перед раундом — відлік {b} с на своїй базі", "El combate es a {a} rondas ganadas. Antes de cada ronda: cuenta atrás de {b} s en tu base", "Savaş {a} tur galibiyetine kadar. Her turdan önce üssünde {b} sn geri sayım", "A luta vai até {a} rodadas vencidas. Antes de cada rodada — contagem de {b} s na sua base"], "Павший выбывает до конца раунда; раунд выигрывает команда, у которой остались живые": ["A downed pilot is out until the round ends; the team with pilots still standing wins the round", "Полеглий вибуває до кінця раунду; раунд виграє команда, у якої лишилися живі", "Quien cae queda fuera hasta el final de la ronda; la gana el equipo que conserve pilotos en pie", "Düşen pilot tur sonuna kadar oyun dışı; turu ayakta pilotu kalan takım kazanır", "Quem cai fica fora até o fim da rodada; vence o time que ainda tiver pilotos de pé"], "На раунд {a} минуты: время вышло — побеждает команда, у которой больше живых, при равенстве — у кого больше прочности": ["{a} minutes per round: when time runs out, the team with more pilots standing wins; if equal — the one with more hull", "На раунд {a} хвилини: час вийшов — перемагає команда, у якої більше живих, за рівності — в кого більше міцності", "{a} minutos por ronda: si se acaba el tiempo, gana el equipo con más pilotos en pie; si hay empate, el que conserve más casco", "Tur başına {a} dakika: süre bitince ayakta pilotu fazla olan takım kazanır; eşitse dayanıklılığı fazla olan", "{a} minutos por rodada: acabou o tempo, vence o time com mais pilotos de pé; se empatar — o que tiver mais casco"], "Награда — рейтинг своего формата. Ремонт после боя бесплатный, кармы на арене нет": ["Reward — rating in that format. Repair after the fight is free, and there's no karma in the arena", "Нагорода — рейтинг свого формату. Ремонт після бою безкоштовний, карми на арені немає", "Recompensa: clasificación de ese formato. La reparación tras el combate es gratis y en la arena no hay karma", "Ödül — o formatın puanı. Savaştan sonra onarım ücretsiz, arenada karma yok", "Recompensa — ranking do formato. O reparo após a luta é grátis e não há karma na arena"], "Одни и те же соперники дают рейтинг не больше {a} раз в сутки": ["The same opponents give rating no more than {a} times a day", "Ті самі суперники дають рейтинг не більше {a} разів на добу", "Los mismos rivales dan clasificación como máximo {a} veces al día", "Aynı rakipler günde en fazla {a} kez puan verir", "Os mesmos oponentes dão ranking no máximo {a} vezes por dia"], "В формате {a}×{b} ещё никто не сражался — стань первым": ["Nobody has fought in {a}×{b} yet — be the first", "У форматі {a}×{b} ще ніхто не бився — стань першим", "Nadie ha luchado aún en {a}×{b}: sé el primero", "{a}×{b} formatında henüz kimse savaşmadı — ilk sen ol", "Ninguém lutou em {a}×{b} ainda — seja o primeiro"], "Ищем соперников с близким рейтингом": ["Finding opponents with a similar rating", "Шукаємо суперників із близьким рейтингом", "Buscando rivales con clasificación parecida", "Benzer puanlı rakipler aranıyor", "Procurando oponentes com ranking parecido"], "Бой": ["Fight", "Бій", "Combate", "Savaş", "Luta"], "Ты на арене": ["You're in the arena", "Ти на арені", "Estás en la arena", "Arenadasın", "Você está na arena"], "Сервер ведёт тебя на арену": ["The server is taking you to the arena", "Сервер веде тебе на арену", "El servidor te lleva a la arena", "Sunucu seni arenaya götürüyor", "O servidor está levando você à arena"], "вызывает на {a}×{b}": ["challenges you to {a}×{b}", "викликає на {a}×{b}", "te desafía a {a}×{b}", "seni {a}×{b} için çağırıyor", "desafia você para {a}×{b}"], "зовёт в команду ({a}/{b})": ["invites you to the team ({a}/{b})", "кличе в команду ({a}/{b})", "te invita al equipo ({a}/{b})", "seni takıma çağırıyor ({a}/{b})", "chama você para a equipe ({a}/{b})"], "Арена открывается с {a} уровня": ["The arena opens at level {a}", "Арена відкривається з {a} рівня", "La arena se abre en el nivel {a}", "Arena {a}. seviyede açılır", "A arena abre no nível {a}"], "В очереди {a}×{b}": ["Queued {a}×{b}", "У черзі {a}×{b}", "En cola {a}×{b}", "Sırada {a}×{b}", "Na fila {a}×{b}"], "Бой найден: арена {a}×{b}": ["Fight found: arena {a}×{b}", "Бій знайдено: арена {a}×{b}", "Combate encontrado: arena {a}×{b}", "Savaş bulundu: arena {a}×{b}", "Luta encontrada: arena {a}×{b}"], "В очереди арены {a}×{b} — ищем соперников": ["In the {a}×{b} arena queue — finding opponents", "У черзі арени {a}×{b} — шукаємо суперників", "En la cola de arena {a}×{b}: buscando rivales", "{a}×{b} arena sırasında — rakip aranıyor", "Na fila da arena {a}×{b} — procurando oponentes"], "зовёт в команду арены ({a}/{b})": ["invites you to an arena team ({a}/{b})", "кличе в команду арени ({a}/{b})", "te invita a un equipo de arena ({a}/{b})", "seni arena takımına çağırıyor ({a}/{b})", "chama você para uma equipe da arena ({a}/{b})"], "вызывает на арену {a}×{b}": ["challenges you to a {a}×{b} arena fight", "викликає на арену {a}×{b}", "te desafía en la arena {a}×{b}", "seni {a}×{b} arenaya çağırıyor", "desafia você na arena {a}×{b}"], "Арена работает в игре через бота": ["The arena works in the game via the bot", "Арена працює в грі через бота", "La arena funciona en el juego a través del bot", "Arena oyunda bot üzerinden çalışır", "A arena funciona no jogo pelo bot"], "Вызов": ["Challenge", "Виклик", "Desafío", "Meydan oku", "Desafio"], "Бой на арене окончен": ["The arena fight is over", "Бій на арені завершено", "El combate en la arena ha terminado", "Arena savaşı bitti", "A luta na arena terminou"], "Ты покинул бой на арене": ["You left the arena fight", "Ти покинув бій на арені", "Abandonaste el combate en la arena", "Arena savaşından ayrıldın", "Você saiu da luta na arena"], "На арену попадают только участники боя": ["Only the fight's participants can enter the arena", "На арену потрапляють лише учасники бою", "Solo los participantes del combate entran en la arena", "Arenaya yalnızca savaşın katılımcıları girebilir", "Só os participantes da luta entram na arena"], "В пати некого позвать": ["No one in your party to invite", "У паті нікого покликати", "No hay nadie en el grupo a quien invitar", "Partide çağrılacak kimse yok", "Não há ninguém no grupo para convidar"], "в бою с пилотами": ["is fighting pilots", "у бою з пілотами", "está luchando contra pilotos", "pilotlarla savaşta", "está lutando contra pilotos"], "в забеге «Сотрудничества»": ["is in a Co-op run", "у забігу «Співпраці»", "está en una partida de Cooperación", "Ortaklık koşusunda", "está numa corrida da Cooperação"], "в элитной зоне": ["is in the elite zone", "в елітній зоні", "está en la zona de élite", "elit bölgede", "está na zona de elite"], "уже на арене": ["is already in the arena", "уже на арені", "ya está en la arena", "zaten arenada", "já está na arena"], "в команде арены": ["joined the arena team", "у команді арени", "se unió al equipo de arena", "arena takımına katıldı", "entrou na equipe da arena"], "вышел из команды арены": ["left the arena team", "вийшов з команди арени", "dejó el equipo de arena", "arena takımından ayrıldı", "saiu da equipe da arena"], "не принял приглашение в команду": ["declined the team invite", "не прийняв запрошення в команду", "rechazó la invitación al equipo", "takım davetini reddetti", "recusou o convite para a equipe"], "Команда в очереди арены {a}×{b}": ["Team queued for the {a}×{b} arena", "Команда в черзі арени {a}×{b}", "Equipo en la cola de arena {a}×{b}", "Takım {a}×{b} arena sırasında", "Equipe na fila da arena {a}×{b}"], "Не все пилоты в игре": ["Not all pilots are in the game", "Не всі пілоти в грі", "No todos los pilotos están en el juego", "Tüm pilotlar oyunda değil", "Nem todos os pilotos estão no jogo"], "Нет такого формата": ["No such format", "Немає такого формату", "No existe ese formato", "Böyle bir format yok", "Formato inexistente"], "Пилот не в игре": ["The pilot isn't in the game", "Пілот не в грі", "El piloto no está en el juego", "Pilot oyunda değil", "O piloto não está no jogo"], "Посреди боя команду не покинуть": ["You can't leave the team mid-fight", "Посеред бою команду не покинути", "No puedes dejar el equipo en pleno combate", "Savaş ortasında takımdan çıkılamaz", "Não dá para sair da equipe no meio da luta"], "Посреди боя состав не меняется": ["The roster can't change mid-fight", "Посеред бою склад не змінюється", "La alineación no cambia en pleno combate", "Savaş ortasında kadro değişmez", "A escalação não muda no meio da luta"], "Приглашения отправлены: {a}": ["Invites sent: {a}", "Запрошення надіслано: {a}", "Invitaciones enviadas: {a}", "Davet gönderildi: {a}", "Convites enviados: {a}"], "Тебя исключили из команды арены": ["You were removed from the arena team", "Тебе виключили з команди арени", "Te expulsaron del equipo de arena", "Arena takımından çıkarıldın", "Você foi removido da equipe da arena"], "ещё не вернулся в ангар после гибели": ["hasn't returned to the hangar after being destroyed", "ще не повернувся в ангар після загибелі", "aún no volvió al hangar tras ser destruido", "yok edildikten sonra henüz hangara dönmedi", "ainda não voltou ao hangar após ser destruído"], "В команде уже {a} пилотов": ["The team already has {a} pilots", "У команді вже {a} пілотів", "El equipo ya tiene {a} pilotos", "Takımda zaten {a} pilot var", "A equipe já tem {a} pilotos"], "Все арены заняты — попробуйте через минуту": ["All arenas are busy — try again in a minute", "Усі арени зайняті — спробуйте за хвилину", "Todas las arenas están ocupadas: inténtalo en un minuto", "Tüm arenalar dolu — bir dakika sonra dene", "Todas as arenas estão ocupadas — tente em um minuto"], "Вызов не принят": ["Challenge not accepted", "Виклик не прийнято", "Desafío no aceptado", "Meydan okuma kabul edilmedi", "Desafio não aceito"], "Вызов отклонён": ["Challenge declined", "Виклик відхилено", "Desafío rechazado", "Meydan okuma reddedildi", "Desafio recusado"], "Вызов устарел": ["The challenge has expired", "Виклик застарів", "El desafío ha caducado", "Meydan okumanın süresi doldu", "O desafio expirou"], "Для {a}×{b} в команде нужно ровно {c} пилотов (сейчас {d})": ["{a}×{b} needs exactly {c} pilots in the team (now {d})", "Для {a}×{b} у команді потрібно рівно {c} пілотів (зараз {d})", "Para {a}×{b} el equipo necesita exactamente {c} pilotos (ahora {d})", "{a}×{b} için takımda tam {c} pilot gerekli (şu an {d})", "Para {a}×{b} a equipe precisa de exatamente {c} pilotos (agora {d})"], "Для {a}×{b} собери команду арены из {c} пилотов": ["For {a}×{b}, gather an arena team of {c} pilots", "Для {a}×{b} збери команду арени з {c} пілотів", "Para {a}×{b}, reúne un equipo de arena de {c} pilotos", "{a}×{b} için {c} pilotluk arena takımı kur", "Para {a}×{b}, monte uma equipe da arena com {c} pilotos"], "Звать в команду может только её лидер": ["Only the team leader can invite", "Кликати в команду може лише її лідер", "Solo el líder puede invitar al equipo", "Takıma yalnızca lider davet edebilir", "Só o líder pode convidar para a equipe"], "Исключать из команды может только лидер": ["Only the leader can remove pilots", "Виключати з команди може лише лідер", "Solo el líder puede expulsar del equipo", "Takımdan yalnızca lider çıkarabilir", "Só o líder pode remover da equipe"], "Команда в очереди или в бою — сначала выйди из очереди": ["The team is queued or fighting — leave the queue first", "Команда в черзі або в бою — спершу вийди з черги", "El equipo está en cola o en combate: sal primero de la cola", "Takım sırada veya savaşta — önce sıradan çık", "A equipe está na fila ou em luta — saia da fila primeiro"], "Команда соперника изменилась": ["The opposing team has changed", "Команда суперника змінилася", "El equipo rival ha cambiado", "Rakip takım değişti", "A equipe adversária mudou"], "Команда уже в очереди или в бою": ["The team is already queued or fighting", "Команда вже в черзі або в бою", "El equipo ya está en cola o en combate", "Takım zaten sırada veya savaşta", "A equipe já está na fila ou em luta"], "Кто-то уже в очереди или в бою": ["Someone is already queued or fighting", "Хтось уже в черзі або в бою", "Alguien ya está en cola o en combate", "Biri zaten sırada veya savaşta", "Alguém já está na fila ou em luta"], "Не все пилоты команды в игре": ["Not all team pilots are in the game", "Не всі пілоти команди в грі", "No todos los pilotos del equipo están en el juego", "Takımın tüm pilotları oyunda değil", "Nem todos os pilotos da equipe estão no jogo"], "Нельзя вызвать самого себя": ["You can't challenge yourself", "Не можна викликати самого себе", "No puedes desafiarte a ti mismo", "Kendine meydan okuyamazsın", "Você não pode desafiar a si mesmo"], "Ответить на вызов может только вызванный пилот или лидер команды": ["Only the challenged pilot or team leader can answer", "Відповісти на виклик може лише викликаний пілот або лідер команди", "Solo el piloto desafiado o el líder del equipo puede responder", "Meydan okumaya yalnızca çağrılan pilot veya takım lideri yanıt verebilir", "Só o piloto desafiado ou o líder da equipe pode responder"], "Пилот уже в другой команде арены": ["The pilot is already in another arena team", "Пілот уже в іншій команді арени", "El piloto ya está en otro equipo de arena", "Pilot zaten başka bir arena takımında", "O piloto já está em outra equipe da arena"], "Приглашение устарело": ["The invite has expired", "Запрошення застаріло", "La invitación ha caducado", "Davetin süresi doldu", "O convite expirou"], "Сначала выйди из очереди": ["Leave the queue first", "Спершу вийди з черги", "Primero sal de la cola", "Önce sıradan çık", "Saia da fila primeiro"], "Сначала выйди из своей команды арены": ["Leave your arena team first", "Спершу вийди зі своєї команди арени", "Primero sal de tu equipo de arena", "Önce arena takımından çık", "Saia da sua equipe da arena primeiro"], "Соперник уже в очереди или в бою": ["The opponent is already queued or fighting", "Суперник уже в черзі або в бою", "El rival ya está en cola o en combate", "Rakip zaten sırada veya savaşta", "O oponente já está na fila ou em luta"], "Состав команды изменился": ["The team roster has changed", "Склад команди змінився", "La alineación del equipo ha cambiado", "Takım kadrosu değişti", "A escalação da equipe mudou"], "Ты уже ждёшь ответа на вызов": ["You're already waiting for a challenge answer", "Ти вже чекаєш відповіді на виклик", "Ya esperas respuesta a un desafío", "Zaten bir meydan okumaya yanıt bekliyorsun", "Você já está aguardando resposta a um desafio"], "У этого пилота нет команды арены из {a} пилотов": ["This pilot has no arena team of {a} pilots", "У цього пілота немає команди арени з {a} пілотів", "Este piloto no tiene un equipo de arena de {a} pilotos", "Bu pilotun {a} pilotluk arena takımı yok", "Este piloto não tem equipe da arena com {a} pilotos"], "Уже в очереди или в бою": ["Already queued or fighting", "Уже в черзі або в бою", "Ya en cola o en combate", "Zaten sırada veya savaşta", "Já na fila ou em luta"], "Это твоя же команда": ["That's your own team", "Це твоя ж команда", "Es tu propio equipo", "Bu zaten senin takımın", "Essa é a sua própria equipe"], "ждём ответа {a} с": ["waiting {a} s for an answer", "чекаємо відповіді {a} с", "esperando respuesta {a} s", "{a} sn yanıt bekleniyor", "aguardando resposta por {a} s"], "арена открывается с {a} уровня": ["the arena opens at level {a}", "арена відкривається з {a} рівня", "la arena se abre en el nivel {a}", "arena {a}. seviyede açılır", "a arena abre no nível {a}"], "№ {a} в таблице": ["#{a} on the leaderboard", "№ {a} у таблиці", "N.º {a} en la tabla", "Tabloda #{a}", "Nº {a} na tabela"], "поиск": ["searching", "пошук", "buscando", "aranıyor", "buscando"], "Вызов на арену": ["Arena challenge", "Виклик на арену", "Desafío de arena", "Arena meydan okuması", "Desafio na arena"], "Этот пилот уже в команде": ["This pilot is already in the team", "Цей пілот уже в команді", "Este piloto ya está en el equipo", "Bu pilot zaten takımda", "Este piloto já está na equipe"]});
 
 // первый вход из Telegram: язык берём из приложения игрока
 (() => {

@@ -39,6 +39,7 @@ GATHER = 20                           # столько ждём, пока все
 RESULT_STAY = 8                       # после боя — итог на экране, потом всех возвращает в ангар
 CH_TTL = 30                           # вызов ждёт ответа
 INV_TTL = 60                          # приглашение в команду ждёт ответа
+ASSIST_SEC = 10                       # помощь в сбитии: попал по нему за 10 с до гибели
 RATING0 = 1000
 RATING_K = 24
 RATING_MIN_GAIN = 4
@@ -189,7 +190,7 @@ def check_members(members, infos, admin=False):
         if not i:
             return "Не все пилоты команды в игре"
         if not admin and int(i.get("lvl") or 1) < MIN_LVL:
-            return f"Арена открывается с {MIN_LVL} уровня: у {i.get('nick', 'пилота')} меньше"
+            return f"{i.get('nick', 'Пилот')}: арена открывается с {MIN_LVL} уровня"
         if i.get("dead"):
             return f"{i.get('nick', 'Пилот')} ещё не вернулся в ангар после гибели"
     return None
@@ -206,6 +207,7 @@ def queue_join(uid, fmt, infos, ratings, now=None, admin=False):
     if why:
         return why
     e["rating"] = sum(ratings.get(m, RATING0) for m in e["members"]) / len(e["members"])
+    e["pr"] = {m: ratings.get(m, RATING0) for m in e["members"]}
     e["t"] = _now(now)
     e["fmt"] = fmt
     queues[fmt].append(e)
@@ -325,6 +327,7 @@ def challenge_answer(uid, cid, yes, infos, ratings, now=None):
         return None, why
     for e in (a, b):
         e["rating"] = sum(ratings.get(m, RATING0) for m in e["members"]) / len(e["members"])
+        e["pr"] = {m: ratings.get(m, RATING0) for m in e["members"]}
     m = start(c["fmt"], a, b, now, challenge=True)
     if not m:
         return None, "Все арены заняты — попробуйте через минуту"
@@ -359,7 +362,9 @@ def start(fmt, a, b, now=None, challenge=False):
     m = {"loc": loc, "fmt": fmt, "teams": [list(a["members"]), list(b["members"])], "keys": [a["key"], b["key"]],
          "rating": [a.get("rating", RATING0), b.get("rating", RATING0)], "score": [0, 0], "round": 0,
          "phase": "gather", "t_end": now + GATHER, "alive": set(), "inside": set(), "challenge": challenge,
-         "draws": 0, "result": None, "t0": now, "log": []}
+         "draws": 0, "result": None, "t0": now, "log": [],
+         "pr": {**a.get("pr", {}), **b.get("pr", {})}, "hist": [], "hits": {}, "fight": 0.0,
+         "st": {u: {"k": 0, "a": 0, "d": 0, "dmg": 0} for u in list(a["members"]) + list(b["members"])}}
     matches[loc] = m
     for ti, members in enumerate(m["teams"]):
         for i, u in enumerate(members):
@@ -385,19 +390,45 @@ def can_hit(loc, a, b):
     return ta >= 0 and tb >= 0 and ta != tb and a in m["alive"] and b in m["alive"]
 
 
+def on_hit(loc, a, b, dmg, now=None):
+    """Засчитанный сервером удар a по b на арене: урон — в итог боя, a — в помощники, если b скоро падёт."""
+    m = matches.get(loc)
+    if not m or m["phase"] != "fight" or a not in m["st"] or b not in m["st"]:
+        return
+    m["st"][a]["dmg"] += max(0, int(dmg))
+    m["hits"].setdefault(b, {})[a] = _now(now)
+
+
 def allies(loc, a, b):
     m = matches.get(loc)
     return bool(m) and team_idx(m, a) >= 0 and team_idx(m, a) == team_idx(m, b)
 
 
-def on_dead(loc, uid, killer=None, now=None):
-    """Пилот пал (или вышел с арены) — выбыл до конца раунда. True — смерть засчитана сейчас."""
+def on_dead(loc, uid, killer=None, now=None, left=False):
+    """Пилот пал (или вышел с арены, left) — выбыл до конца раунда. True — смерть засчитана сейчас.
+    Убийце — сбитый, тем из его команды, кто попадал по павшему за ASSIST_SEC, — помощь; всем — строка в ленту."""
     m = matches.get(loc)
     if not m or uid not in m["alive"]:
         return False
+    now = _now(now)
     m["alive"].discard(uid)
     m["log"].append((uid, killer))
-    _send_view(m, now)
+    st, ti = m.get("st", {}), team_idx(m, uid)
+    kill = killer if killer is not None and team_idx(m, killer) == 1 - ti and ti >= 0 else None
+    helpers = []
+    if not left and uid in st:
+        st[uid]["d"] += 1
+        hits = m.get("hits", {}).pop(uid, {})
+        if kill is None and hits:                                  # удар не дошёл, а смерть засчитана — сбил последний попавший
+            last = max(hits, key=hits.get)
+            kill = last if now - hits[last] <= ASSIST_SEC else None
+        if kill in st:
+            st[kill]["k"] += 1
+        for a, t in hits.items():
+            if a != kill and a in st and team_idx(m, a) == 1 - ti and now - t <= ASSIST_SEC:
+                st[a]["a"] += 1
+                helpers.append(a)
+    _send_view(m, now, ev="down", extra={"kf": {"v": uid, "k": kill, "as": helpers, "left": bool(left)}})
     if m["phase"] == "fight" and (not _alive(m, 0) or not _alive(m, 1)):
         _round_end(m, now)
     return True
@@ -424,18 +455,22 @@ def _round_end(m, now, hp_of=None):
     if m["phase"] not in ("fight", "count"):
         return
     a, b = len(_alive(m, 0)), len(_alive(m, 1))
-    win = None
+    win, why = None, "draw"
     if a and not b:
-        win = 0
+        win, why = 0, "wipe"
     elif b and not a:
-        win = 1
+        win, why = 1, "wipe"
     elif a != b:
-        win = 0 if a > b else 1
+        win, why = (0 if a > b else 1), "alive"
     elif hp_of and a:
         ha = sum(hp_of(u) for u in _alive(m, 0))
         hb = sum(hp_of(u) for u in _alive(m, 1))
         if abs(ha - hb) > 1e-6:
-            win = 0 if ha > hb else 1
+            win, why = (0 if ha > hb else 1), "hp"
+    if m["phase"] == "fight":
+        m["fight"] += max(0.0, now - (m["t_end"] - ROUND_TIME))   # сколько шёл раунд — в итог
+    m.setdefault("hist", []).append([win, why])
+    m["why"] = why
     if win is None:
         m["draws"] += 1
     else:
@@ -466,6 +501,7 @@ def _finish(m, win, now, reason=""):
             changes[u] = (0, "d")
     m["gain"] = gain
     m["reason"] = reason
+    m["chg"] = changes
     _out.append(("rate", m["fmt"], changes))
     _send_view(m, now, ev="end")
 
@@ -479,12 +515,14 @@ def rating_allowed(m, win, now):
     """Слишком слабый проигравший — без рейтинга; одна и та же пара составов — не чаще PAIR_DAILY раз в сутки."""
     lose = 1 - win
     if m["rating"][lose] < m["rating"][win] - WEAK_GAP:
+        m["norate"] = "weak"
         return False
     key = (m["fmt"],) + tuple(sorted((tuple(sorted(m["teams"][0])), tuple(sorted(m["teams"][1])))))
     day = int(now // 86400)
     rec = _pair_day.get(key)
     if rec and rec[0] == day:
         if rec[1] >= PAIR_DAILY:
+            m["norate"] = "pair"
             return False
         rec[1] += 1
     else:
@@ -492,6 +530,18 @@ def rating_allowed(m, win, now):
         if len(_pair_day) > 50000:
             for k in [k for k, v in _pair_day.items() if v[0] < day]:
                 _pair_day.pop(k, None)
+    return True
+
+
+def go_home(uid):
+    """Бой окончен, итог прочитан — пилот уходит в ангар сам, не дожидаясь RESULT_STAY. True — ушёл."""
+    loc = match_of.get(uid)
+    m = matches.get(loc) if loc else None
+    if not m or m["phase"] != "done":
+        return False
+    match_of.pop(uid, None)
+    m.setdefault("gone", set()).add(uid)
+    _out.append(("home", uid, loc))
     return True
 
 
@@ -503,7 +553,7 @@ def leave(uid, now=None):
         return
     m["inside"].discard(uid)
     m.setdefault("gone", set()).add(uid)
-    on_dead(loc, uid, None, now)
+    on_dead(loc, uid, None, now, left=True)
 
 
 def tick(where, hp_of=lambda uid: 1.0, online_ok=lambda uid: True, now=None):
@@ -526,7 +576,7 @@ def tick(where, hp_of=lambda uid: 1.0, online_ok=lambda uid: True, now=None):
         for u in list(m["alive"]):
             if u not in here:
                 m["inside"].discard(u)
-                on_dead(loc, u, None, now)
+                on_dead(loc, u, None, now, left=True)
         m["inside"] = (m["inside"] | here) - m.get("gone", set())
         if m["phase"] == "count" and now >= m["t_end"]:
             m["phase"] = "fight"
@@ -559,18 +609,37 @@ def tick(where, hp_of=lambda uid: 1.0, online_ok=lambda uid: True, now=None):
 
 def view(m, uid=None, now=None, ev="state"):
     now = _now(now)
-    return {"t": "arena", "ev": ev, "loc": m["loc"], "fmt": m["fmt"], "team": team_idx(m, uid) if uid else -1,
-            "teams": [[{"id": u, "alive": u in m["alive"], "in": u in m["inside"]} for u in ms] for ms in m["teams"]],
-            "score": list(m["score"]), "round": m["round"], "phase": m["phase"], "left": max(0, round(m["t_end"] - now, 1)),
-            "win": m.get("last") if ev == "score" else m.get("result") if ev == "end" else None,
-            "gain": m.get("gain", 0) if ev == "end" else None, "reason": m.get("reason") if ev == "end" else None}
+    done = m["phase"] == "done"
+    st, chg, pr = m.get("st", {}), m.get("chg", {}), m.get("pr", {})
+
+    def card(u):
+        c = {"id": u, "alive": u in m["alive"], "in": u in m["inside"]}
+        if done:                                        # итог боя: сбил / помог / выбыл / урон, рейтинг было → изменение
+            s = st.get(u, {})
+            c.update(k=s.get("k", 0), a=s.get("a", 0), d=s.get("d", 0), dmg=s.get("dmg", 0),
+                     r0=round(pr.get(u, RATING0)), dr=chg.get(u, (0, ""))[0], gone=u in m.get("gone", ()))
+        return c
+    out = {"t": "arena", "ev": ev, "loc": m["loc"], "fmt": m["fmt"], "team": team_idx(m, uid) if uid else -1,
+           "teams": [[card(u) for u in ms] for ms in m["teams"]],
+           "score": list(m["score"]), "round": m["round"], "phase": m["phase"], "left": max(0, round(m["t_end"] - now, 1)),
+           "hist": [list(h) for h in m.get("hist", [])], "ch": bool(m.get("challenge")),
+           "win": m.get("last") if ev == "score" else m.get("result") if done else None,
+           "why": m.get("why") if ev == "score" else None,
+           "gain": m.get("gain", 0) if done else None, "reason": m.get("reason") if done else None}
+    if done:
+        out["dur"] = round(m.get("fight", 0.0))
+        out["norate"] = m.get("norate")                 # без рейтинга: weak — соперник слабее на WEAK_GAP, pair — лимит пары за сутки
+    return out
 
 
-def _send_view(m, now=None, ev="state"):
+def _send_view(m, now=None, ev="state", extra=None):
     for u in m["teams"][0] + m["teams"][1]:
         if u in m.get("gone", ()):
             continue
-        _msg(u, view(m, u, now, ev))
+        v = view(m, u, now, ev)
+        if extra:
+            v.update(extra)
+        _msg(u, v)
 
 
 def _msg(uid, payload):

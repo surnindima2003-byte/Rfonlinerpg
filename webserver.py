@@ -2356,7 +2356,10 @@ async def handle_arena(d, info, conn):
                     hub.to_uid(c["by"], {"t": "pinfo", "text": why})
     elif op == "quit":
         loc = arena.match_of.get(uid)
-        if loc:
+        if loc and arena.go_home(uid):                            # бой окончен — итог прочитан, в ангар сразу
+            pvpguard.clear(uid)
+            info["pvp_last"] = 0
+        elif loc:
             arena.leave(uid)
             arena.match_of.pop(uid, None)
             pvpguard.clear(uid)
@@ -3277,6 +3280,8 @@ async def handle_pvp(d, info):
     if not in_arena:
         pvp.on_hit(info, tgt)                    # флаг агрессора и карма — только в открытом мире
     pvp.record_hit(info["id"], to, dmg)
+    if in_arena:
+        arena.on_hit(info["loc"], info["id"], to, dmg)     # урон и помощь — в итог боя
     dead = pvpguard.on_hit(tgt, dmg)                # сервер сам ведёт CP и прочность жертвы
     crit = bool(d.get("crit"))
     hit = {"t": "pvp_hit", "from": info["id"], "nick": info["nick"], "dmg": dmg, "crit": crit, "skill": skill}
