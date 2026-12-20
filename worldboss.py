@@ -30,7 +30,7 @@ ANNOUNCE = f"⚠ Мировой босс «{NAME}» появился в своё
 DROP = [("cores", 1, 0, 10), ("pot_hp", 1, 0, 5), ("pot_xp", 1, 0, 5), ("pot_atk", 1, 0, 5), ("kit_l", 1, 0, 5),
         ("garmor", 1, 1, 1), ("gweapon", 1, 1, 1), ("gany", 1, 0, 5), ("sph_ti", 1, 0, 2), ("sph_cu", 1, 0, 5)]
 
-st = {"active": False, "hp": 0, "until": 0, "hits": {}, "aoe_t": 0, "sent": 0, "dirty": False, "loot": {}, "loot_until": 0, "manual": False}
+st = {"active": False, "hp": 0, "until": 0, "hits": {}, "dmg": {}, "nick": {}, "t0": 0, "aoe_t": 0, "sent": 0, "dirty": False, "loot": {}, "loot_until": 0, "manual": False}
 
 
 def next_start(now=None):
@@ -53,7 +53,8 @@ def open_now():
 
 
 def start(manual=False, slot=None):
-    st.update(active=True, hp=MAX_HP, until=time.time() + DURATION, hits={}, aoe_t=time.time() + 8, dirty=True, manual=manual, slot=slot)
+    st.update(active=True, hp=MAX_HP, until=time.time() + DURATION, hits={}, dmg={}, nick={}, t0=time.time(), aoe_t=time.time() + 8, dirty=True,
+              manual=manual, slot=slot)
     metrics.inc("wboss.start")
 
 
@@ -68,6 +69,17 @@ def _ended(now):
         st["done_slot"] = st["slot"]
 
 
+def _report(hub, killed, now):
+    """Итог для каждого, кто бил босса (20.12.2026): свой урон, место, лучшие 10, сколько билось, сколько шёл бой.
+    Награды не меняются — это только рамка итога в игре."""
+    top = sorted(st["dmg"].items(), key=lambda kv: -kv[1])
+    best = [{"nick": st["nick"].get(u, "Пилот"), "dmg": int(d)} for u, d in top[:10]]
+    total = int(sum(st["dmg"].values()))
+    for place, (uid, d) in enumerate(top, 1):
+        hub.to_uid(uid, {"t": "wbend", "killed": bool(killed), "top": best, "n": len(top), "total": total, "max": MAX_HP,
+                         "dur": int(now - (st.get("t0") or now)), "me": {"dmg": int(d), "place": place, "hits": st["hits"].get(uid, 0)}})
+
+
 def tick(hub):
     now = time.time()
     if not st["active"]:
@@ -79,6 +91,7 @@ def tick(hub):
         if now > st["until"]:
             _ended(now)
             hub.to_all({"t": "pinfo", "text": f"Мировой босс «{NAME}» ушёл непобеждённым"})
+            _report(hub, False, now)
         elif now >= st["aoe_t"]:
             st["aoe_t"] = now + random.uniform(4, 7)
             cands = [c.info for c in hub.by_loc.get(LOC, ()) if (c.info.get("x", 0) - X) ** 2 + (c.info.get("y", 0) - Y) ** 2 < 520 ** 2]
@@ -104,6 +117,8 @@ async def on_hit(info, d, hub, seasonpts):
         return
     st["hp"] -= dmg; st["dirty"] = True
     st["hits"][uid] = st["hits"].get(uid, 0) + 1
+    st["dmg"][uid] = st["dmg"].get(uid, 0) + dmg - max(0, -st["hp"])   # добивание: в зачёт не больше остатка прочности
+    st["nick"][uid] = str(info.get("nick", "Пилот"))[:16]
     await seasonpts.add(uid, "wboss", 1)                           # задание сезона: «Ударить мирового босса 3 раза»
     if st["hp"] <= 0:
         _ended(now)
@@ -119,6 +134,7 @@ async def on_hit(info, d, hub, seasonpts):
         hub.to_all({"t": "pinfo", "text": f"🏆 {NAME} повержен! Добыча лежит в логове"})
         hub.to_all(view())
         hub.to_loc(LOC, {"t": "wbloot", "items": list(items.values())})
+        _report(hub, True, now)
         metrics.inc("wboss.kill")
 
 

@@ -100,9 +100,13 @@ async def _finish(hub, push, winner):
         await s.commit()
     for uid, g, amt in grants:                                         # награда приходит сразу (офлайн — при входе)
         hub.to_uid(uid, {"t": "grant", "grant": {"id": getattr(g, "id", None), "kind": "cores", "payload": {"amount": amt}, "by": "tower"}})
-    for uid in st["reg"]:
+    place = {u: i for i, (u, _) in enumerate(top, 1)}
+    for uid in st["reg"]:                                              # итог каждому: свой урон, место, награда, выбыл ли (20.12.2026)
         hub.to_uid(uid, {"t": "twend", "win": uid == winner, "killed": st["hp"] <= 0, "top": res,
-                         "winner": st["nick"].get(winner, "") if winner else ""})
+                         "winner": st["nick"].get(winner, "") if winner else "", "n": len(st["reg"]), "hitters": len(top),
+                         "max": st["max"], "hp": max(0, int(st["hp"])),
+                         "me": {"dmg": int(st["dmg"].get(uid, 0)), "place": place.get(uid, 0), "dead": uid in st["dead"],
+                                "cores": 10 + (30 if uid == winner else 0) if uid in st["dmg"] else 0}})
     metrics.inc("tower.end")
 
 

@@ -1501,6 +1501,7 @@ body.arn-run .side .pk-btn{display:none}   /* на арене режим ПК н
 .arn-q .aq-open{display:flex;align-items:center;gap:7px;min-width:0;background:none;border:0;padding:4px 8px 4px 10px;color:#B4DEFF;font:12.5px Rubik,sans-serif;white-space:nowrap}
 .arn-q .aq-open span{overflow:hidden;text-overflow:ellipsis}
 .arn-q .aq-open i{width:8px;height:8px;border-radius:50%;background:#4EA8F5;flex:none;animation:aqPulse 1.4s ease-in-out infinite}
+.arn-q.tw-q{border-color:#8A2A24}.arn-q.tw-q .aq-open{color:#FFB4A8}.arn-q.tw-q .aq-open i{background:#E0463A}.arn-q.tw-q.low{top:calc(var(--hb, 120px) + 96px)}
 .arn-q .aq-open b{font-variant-numeric:tabular-nums;color:#E8F4FF}
 .arn-q .aq-x{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid #34414E;background:#18202A;color:#9A938A;font:16px/1 Rubik,sans-serif;display:grid;place-items:center}
 @keyframes aqPulse{50%{opacity:.35;transform:scale(.7)}}
@@ -1540,7 +1541,7 @@ body.arn-run .side .pk-btn{display:none}   /* на арене режим ПК н
 .death.arn.mini .dt-h{font-size:15px}
 .death.arn.mini .dt-st,.death.arn.mini .dt-by,.death.arn.mini .dt-dmg,.death.arn.mini .dt-left{display:none}
 /* ===== итог боя на арене: герб, счёт, раунды, рейтинг, пилоты ===== */
-.arn-end{position:absolute;inset:0;z-index:6;display:grid;place-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px));
+.arn-end{position:absolute;inset:0;z-index:9;display:grid;place-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px));
   background:radial-gradient(ellipse 80% 70% at 50% 42%,rgba(8,11,15,.55),rgba(5,7,10,.88));animation:aeFade .3s ease-out}
 .arn-end[hidden]{display:none}
 @keyframes aeFade{from{opacity:0}to{opacity:1}}
@@ -1651,7 +1652,7 @@ body.arn-run .side .pk-btn{display:none}   /* на арене режим ПК н
   .arn-feed{top:52%}.arn-feed div:nth-last-child(n+4){display:none}}   /* телефон: лента справа над АВТО, не под баннером раунда */
 
 /* ---- «Страх»: отсчёт по центру и плашка «Волна N из 59» под карточкой пилота ---- */
-.fear-cd{position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:4}
+.fear-cd{position:absolute;left:50%;top:33%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:4}
 .fear-cd[hidden],.fear-wave[hidden]{display:none}
 .fear-cd b{display:block;font:104px/1 'Russo One',sans-serif;color:#FFC46B;background:linear-gradient(180deg,#FFE7A8,#F6B04A 55%,#D9822A);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 3px 0 rgba(0,0,0,.55)) drop-shadow(0 0 16px rgba(242,169,59,.35))}
 .fear-cd.tick b{animation:fcd .9s ease-out}
@@ -1660,6 +1661,8 @@ body.arn-run .side .pk-btn{display:none}   /* на арене режим ПК н
 .fear-wave{position:absolute;left:calc(50% - 27px);top:calc(var(--hb, 120px) + 2px);transform:translateX(-50%);max-width:calc(100% - 150px);overflow:hidden;text-overflow:ellipsis;z-index:4;pointer-events:none;background:linear-gradient(180deg,#231A30,#15101D);border:1.5px solid #8E5BFF;border-radius:11px;padding:5px 16px;font:700 15px Rubik,sans-serif;color:#F3EEFF;white-space:nowrap;box-shadow:0 2px 10px rgba(0,0,0,.5),0 0 12px rgba(142,91,255,.28)}
 .fear-wave.won{border-color:#F2C14B;color:#FFE08A;box-shadow:0 2px 10px rgba(0,0,0,.5),0 0 14px rgba(242,193,75,.35)}
 body.fear-run .tframe{top:calc(var(--hb, 120px) + 24px)}
+body.fear-run .fear-wave:not(.cp-pill):not(.el-pill){display:flex;flex-direction:column;align-items:center;line-height:1.2;padding:4px 14px 5px}
+.fear-wave b{font:inherit}.fear-wave small{font:11px Rubik,sans-serif;letter-spacing:0;text-transform:none;color:#C9B8FF;opacity:.9}
 /* ---- «Сотрудничество»: окно события (зелёный, как в эталоне), плашки в зале, итоги забега ---- */
 .fr.cp .fr-tries{background:linear-gradient(180deg,rgba(91,211,138,.1),rgba(16,22,29,.96));border-color:rgba(91,211,138,.45)}
 .fr.cp .fr-steps li::before{color:#8FF0B4;background:rgba(91,211,138,.14);border-color:rgba(91,211,138,.55)}
@@ -2033,6 +2036,30 @@ body.tm-open .toast{z-index:67;top:14px !important;bottom:auto !important}
   .prof,.qs{padding-left:max(12px,calc((100% - 980px)/2));padding-right:max(12px,calc((100% - 980px)/2))}
   .pscreen>*{width:100%;max-width:980px;margin-left:auto;margin-right:auto;box-sizing:border-box}
 }
+/* итог события (20.12.2026): та же рамка, что у арены, но с эмблемой события, плитками и добычей */
+.ae-card.ev{--ac:var(--evc);--ac2:color-mix(in srgb,var(--evc) 35%,#000)}
+.ae-head .ae-crest.emb{width:96px;height:96px;margin:-6px 0 -4px}
+.ae-new{display:inline-block;margin:2px 0 1px;padding:2px 9px;border-radius:8px;background:rgba(242,193,75,.18);border:1px solid rgba(242,193,75,.45);color:#F7CF6A;font:700 11px Rubik,sans-serif;letter-spacing:.08em;text-transform:uppercase}
+.ae-prog{grid-column:1/-1;height:8px;margin-top:4px;border-radius:5px;background:#1A222C;overflow:hidden}
+.ae-prog i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,var(--ac2),var(--ac));animation:aeProg 1.1s cubic-bezier(.2,.8,.2,1) both .35s}
+@keyframes aeProg{from{transform:scaleX(0);transform-origin:left}to{transform:scaleX(1);transform-origin:left}}
+.ae-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:6px}
+.ae-stats span{display:grid;justify-items:center;align-content:center;gap:1px;padding:7px 4px;border-radius:12px;background:#10161D;border:1px solid #2A3440;text-align:center;min-width:0}
+.ae-stats b{font:18px 'Russo One',sans-serif;color:#E4DED1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ae-stats small{font-size:10.5px;color:#8A939E;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ae-stats span.hi{border-color:color-mix(in srgb,var(--ac) 45%,#2A3440)}.ae-stats span.hi b{color:var(--ac)}
+.ae-rw{display:grid;gap:4px}
+.ae-rw div{display:flex;align-items:center;gap:9px;padding:5px 10px;border-radius:10px;background:#131920;border:1px solid #1F2730;animation:aeRow .35s ease-out both}
+.ae-rw i{width:24px;height:24px;flex:none;display:grid;place-items:center;font-style:normal}
+.ae-rw i svg,.ae-rw i img{max-width:24px;max-height:24px}
+.ae-rw span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#CFC6B4}
+.ae-rw b{font-variant-numeric:tabular-nums;color:#E4DED1;white-space:nowrap}
+.ae-none{margin:0;text-align:center;color:#7E8893;font-size:12px}
+/* события (20.12.2026): плашка волны/этапа и полоса босса стоят там же, где рамка цели, — рамка уходит под них;
+   на телефоне полоса босса закрывала «Меню» — опускаем её под ряд кнопок */
+body.ev-pl .tframe,body.ev-bar .tframe{top:calc(var(--hb, 120px) + 46px)}
+body.ev-bar2 .tframe{top:calc(var(--hb, 120px) + 96px)}
+@media (max-width:420px){body.ev-bar .wb-bar:not(.cp-bar){top:calc(var(--hb, 120px) + 40px)}body.ev-bar .tframe{top:calc(var(--hb, 120px) + 80px)}}
 </style>
 </head>
 <body>
@@ -2089,6 +2116,7 @@ body.tm-open .toast{z-index:67;top:14px !important;bottom:auto !important}
     <div class="arn-q" id="arnQ" hidden><button type="button" class="aq-open" data-aq="open"></button><button type="button" class="aq-x" data-aq="leave" aria-label="Выйти из очереди">×</button></div>
     <div class="arn-feed" id="arnFeed" aria-live="polite"></div>
     <div class="arn-end" id="arnEnd" role="dialog" aria-modal="true" aria-labelledby="aeTitle" hidden></div>
+    <div class="arn-end ev-end" id="evEnd" role="dialog" aria-modal="true" aria-labelledby="eeTitle" hidden></div>
     <div class="pinvite arn-ask" id="arnAsk" role="alertdialog" aria-labelledby="arnAskText" hidden><em id="arnAskHd"></em><span id="arnAskText"></span><i class="aa-bar" id="arnAskBar"></i><div><button type="button" data-arask="yes">Принять</button><button type="button" data-arask="no">Отклонить</button></div></div>
     <div class="pinvite" id="pinvite" hidden><span id="pinvText"></span><div><button type="button" data-pi="yes">Принять</button><button type="button" data-pi="no">Отклонить</button></div></div>
     <div class="zone-tag" id="zoneTag"></div>
@@ -3354,6 +3382,97 @@ function autoPick(radius){
   }
   return best;
 }
+// ---- забег события: что набито за заход (убито, опыт, лом, ядра, предметы) — для рамки итога (20.12.2026) ----
+const EVRUN = {on:false, ev:"", t0:0, kills:0, xp:0, scrap:0, cores:0, items:{}};
+function evRunStart(ev){ Object.assign(EVRUN, {on:true, ev, t0:performance.now(), kills:0, xp:0, scrap:0, cores:0, items:{}}); }
+function evRunStop(){ const r = {...EVRUN, items:{...EVRUN.items}, sec:Math.max(0, Math.round((performance.now() - EVRUN.t0)/1000))}; EVRUN.on = false; return r; }
+const evClock = s => { s = Math.max(0, Math.round(+s || 0)); const m = Math.floor(s/60); return m >= 60 ? `${Math.floor(m/60)}:${String(m % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${m}:${String(s % 60).padStart(2, "0")}`; };
+const evNum = n => Math.round(+n || 0).toLocaleString("ru-RU");
+// добыча забега строками: опыт, лом, ядра, предметы
+function evRunLoot(r){
+  const L = [];
+  if(r.xp) L.push({ic:EV_STAR, name:"Опыт", n:"+" + evNum(r.xp), c:"#8FE07A"});
+  if(r.scrap) L.push({ic:`<i class="el-scrap">⚙</i>`, name:"Лом", n:"+" + evNum(r.scrap)});
+  if(r.cores) L.push({ic:coreIcon("ci-m"), name:"Энергоядра", n:"+" + evNum(r.cores), c:"#5FD4E8"});
+  for(const [id, n] of Object.entries(r.items || {})) if(ITEMS[id]) L.push({ic:icon(id), name:ITEMS[id].name, n:"×" + n, c:"#8FD8F0"});
+  return L;
+}
+// рамка итога события. o: {ev, kind: win|lose|draw|done, title, why, sub, badge, prog:{label, val, pct, note}, stats:[{k, v, hi}],
+//   table:{title, cols:[...], rows:[{cells:[], me}]}, loot:[{ic, name, n, c}], lootTitle, acts:[{label, pri, fn}], foot, tick()}
+const EVE = {o:null, acts:[], h:0};
+function evEndShow(o){
+  const el = $("evEnd"), ev = EVENTS.find(e => e.id === o.ev) || {color:"#F2C14B"};
+  EVE.o = o; EVE.acts = o.acts || [];
+  const dt = $("death"); dt.classList.remove("show"); if(typeof closeSheet === "function" && sheetRender) closeSheet();
+  const row = (r, i) => `<div class="ae-row${r.me ? " me" : ""}" style="grid-template-columns:${o.table.grid};animation-delay:${(0.3 + i*0.04).toFixed(2)}s">${r.cells.map((c, j) => `<span${j ? "" : ` class="ae-nm"`}>${c}</span>`).join("")}</div>`;
+  el.innerHTML = `<div class="ae-card ${o.kind === "done" ? "ev" : o.kind}${o.table && o.table.rows.length > 8 ? " big" : ""}" style="--evc:${ev.color}">
+    <button type="button" class="ae-x" data-ee="x" aria-label="Закрыть">×</button>
+    <div class="ae-head"><div class="ae-crest emb">${evEmblem(o.ev)}</div><b class="ae-title" id="eeTitle">${o.title}</b>${o.badge ? `<span class="ae-new">${o.badge}</span>` : ""}
+      ${o.why ? `<span class="ae-why">${o.why}</span>` : ""}${o.sub ? `<span class="ae-sub">${o.sub}</span>` : ""}</div>
+    ${o.prog ? `<div class="ae-rate"><small>${o.prog.label}</small><div class="rv">${o.prog.val}</div>${o.prog.tag || ""}
+      <div class="ae-prog"><i style="width:${Math.max(0, Math.min(100, +o.prog.pct || 0)).toFixed(1)}%"></i></div>${o.prog.note ? `<p>${o.prog.note}</p>` : ""}</div>` : ""}
+    ${o.stats && o.stats.length ? `<div class="ae-stats">${o.stats.map(s => `<span${s.hi ? ` class="hi"` : ""}><b>${s.v}</b><small>${s.k}</small></span>`).join("")}</div>` : ""}
+    ${o.table ? `<div class="ae-team"><h5>${o.table.title}</h5><div class="ae-row hd" style="grid-template-columns:${o.table.grid}">${o.table.cols.map(c => `<span>${c}</span>`).join("")}</div>
+      ${o.table.rows.map(row).join("")}</div>` : ""}
+    ${o.loot ? `<div class="ae-team"><h5>${o.lootTitle || "Добыча за забег"}</h5>${o.loot.length ? `<div class="ae-rw">${o.loot.map((x, i) =>
+      `<div style="animation-delay:${(0.3 + i*0.05).toFixed(2)}s"><i>${x.ic}</i><span>${x.name}</span><b${x.c ? ` style="color:${x.c}"` : ""}>${x.n}</b></div>`).join("")}</div>`
+      : `<p class="ae-none">${o.lootNone || "Ничего не выпало"}</p>`}</div>` : ""}
+    ${o.html || ""}
+    <div class="ae-bot"><div class="ae-acts">${EVE.acts.map((a, i) => `<button type="button"${a.pri ? ` class="pri"` : ""} data-ee="${i}">${a.label}</button>`).join("")}</div><div class="ae-foot">${o.foot || ""}</div></div></div>`;
+  el.hidden = false; Sfx.play(o.kind === "lose" ? "hit" : "level");
+  clearInterval(EVE.h); if(o.tick) EVE.h = setInterval(() => { if(EVE.o !== o || el.hidden){ clearInterval(EVE.h); return; } const f = o.tick(); if(f === false) return evEndClose();
+    const ft = el.querySelector(".ae-foot"); if(ft && typeof f === "string" && ft.textContent !== f) ft.textContent = f; }, 500);
+}
+function evEndClose(){ clearInterval(EVE.h); EVE.o = null; const el = $("evEnd"); el.hidden = true; el.innerHTML = ""; }
+$("evEnd").addEventListener("click", e => {
+  const b = e.target.closest("button[data-ee]"); if(!b) return; Sfx.play("ui");
+  if(b.dataset.ee === "x") return evEndClose();
+  const a = EVE.acts[+b.dataset.ee]; if(!a) return;
+  if(!a.keep) evEndClose();
+  if(a.fn) a.fn(b);
+});
+addEventListener("keydown", e => { if(e.key === "Escape" && EVE.o && !$("evEnd").hidden) evEndClose(); });
+
+// плашки событий видны — рамка цели ниже них (классы для CSS выше)
+setInterval(() => {
+  const vis = el => !!el && !el.hidden && getComputedStyle(el).display !== "none", B = document.body;
+  const bars = [...document.querySelectorAll(".wb-bar")].filter(vis);
+  B.classList.toggle("ev-pl", vis($("fearWave")));
+  B.classList.toggle("ev-bar", bars.some(b => !b.classList.contains("cp-bar")));
+  B.classList.toggle("ev-bar2", bars.some(b => b.classList.contains("cp-bar")));
+}, 250);
+// ---- АВТО в событиях (20.12.2026): раньше в Сотрудничестве, Элитке и логове босса робот стоял у входа — бил только то,
+// что рядом. Теперь в залах событий АВТО сам идёт к ближайшему живому монстру через коридоры (маршрут по прямоугольникам
+// подземелья), а в логове мирового босса и у босса Башни — к боссу на дистанцию удара.
+const autoSeek = () => (typeof coopLoc === "function" && coopLoc(locKey)) || /^elite\d/.test(locKey) || locKey === "tower" || locKey === "arena_fear";
+function autoFar(){
+  let best = null, bd = Infinity; const nowT = performance.now()/1000;
+  for(const e of enemies){ if(e.dead || (autoS.bad.get(e) || 0) > nowT) continue; const d = Math.hypot(e.x - p.x, e.y - p.y); if(d < bd){ bd = d; best = e; } }
+  return best;
+}
+// следующая точка пути к (tx, ty) по залам и коридорам подземелья: поиск в ширину по пересекающимся прямоугольникам,
+// точка — середина их общей части (проём двери). null — уже в одном зале или пути нет (идём напрямую)
+function autoRoute(tx, ty){
+  if(!(LOCS[locKey] || {}).dungeon || typeof dgRects === "undefined" || !dgRects.length) return null;
+  const R = dgRects, inR = (r, x, y) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h;
+  const ov = (r, s) => r.x < s.x + s.w && s.x < r.x + r.w && r.y < s.y + s.h && s.y < r.y + r.h;
+  const prev = new Array(R.length).fill(-1), q = [];
+  R.forEach((r, i) => { if(inR(r, p.x, p.y)){ prev[i] = i; q.push(i); } });
+  const b = R.findIndex(r => inR(r, tx, ty)); if(!q.length || b < 0 || prev[b] === b) return null;
+  while(q.length){ const i = q.shift(); if(i === b) break; for(let j = 0; j < R.length; j++) if(prev[j] < 0 && ov(R[i], R[j])){ prev[j] = i; q.push(j); } }
+  if(prev[b] < 0) return null;
+  let j = b; while(prev[prev[j]] !== prev[j]) j = prev[j];
+  const r = R[prev[j]], s = R[j];
+  const x0 = Math.max(r.x, s.x), x1 = Math.min(r.x + r.w, s.x + s.w), y0 = Math.max(r.y, s.y), y1 = Math.min(r.y + r.h, s.y + s.h);
+  return {x:(x0 + x1)/2, y:(y0 + y1)/2};
+}
+// босс, к которому АВТО идёт сам: мировой в логове, Багровый Страж за последним барьером Башни
+function autoBossGoal(){
+  const reach = classParams().range + stat().range + 90;
+  if(typeof WB_LOC !== "undefined" && locKey === WB_LOC && typeof wbOn === "function" && wbOn()){ const B = wbPos(); return {x:B.x, y:B.y + 40, r:reach}; }
+  if(locKey === "tower" && typeof TW !== "undefined" && TW.run && p.x > TW.bar[1]) return {x:TW.boss.x, y:TW.boss.y + 40, r:reach};
+  return null;
+}
 function autoDrop(e, sec){ if(e) autoS.bad.set(e, performance.now()/1000 + sec); if(tgt && tgt.kind === "enemy" && tgt.e === e) clearTarget(); autoS.tgt = null; autoS.stuckT = 0; autoS.losT = 0; }
 // ---- АВТО: опасные круги боссов (19.12.2026) ----
 // Круги, которые вот-вот ударят: удары Ржавого Лорда (WB.aoe), волна скипетра и «Кара трона» Наместника,
@@ -3672,6 +3791,7 @@ function killEnemy(e){
   const gain = Math.round(k.exp * (typeof guildExpMult === "function" ? guildExpMult() : 1) * (1 + (typeof vipBonus === "function" ? vipBonus().xp : 0) + (typeof potV === "function" ? potV("xp") : 0)) * (tk ? 2 : 1) * (locKey === "tower" ? 4 : sroom ? 1.5 : locKey === "world" ? 3 : 1) * (1 + (stat().xpUp || 0)));   // Мир: ×3 (WORLD.XP, items.WORLD_XP)
   if(typeof seasonAddXp === "function") seasonAddXp(k.boss ? 20 : 1);          // опыт сезона: 1 за врага, 20 за главаря — не зависит от уровня моба
   S.exp += gain; addText(e.x, e.y-34, "+" + gain + " опыта", "#5FD4E8");
+  if(EVRUN.on){ EVRUN.kills++; EVRUN.xp += gain; }                         // забег события: в рамку итога
   if(typeof guildAddXp === "function") guildAddXp(gain);
   rollDrops(e);
   if(typeof partyShareXp === "function") partyShareXp(gain);
@@ -3769,7 +3889,7 @@ function update(dt){
   let lockedNow = typeof lockedEnemy === "function" ? lockedEnemy() : null;
   // АВТО сам берёт цель в таргет (видна в рамке цели) и держит её до смерти, а не прыгает между мобами
   if(auto && locKey !== "lobby" && !(typeof tgtPlayer === "function" && tgtPlayer())){
-    if(lockedNow && Math.hypot(lockedNow.x - p.x, lockedNow.y - p.y) > 560) { autoDrop(lockedNow, 3); lockedNow = null; }   // убежали слишком далеко
+    if(lockedNow && Math.hypot(lockedNow.x - p.x, lockedNow.y - p.y) > (autoSeek() ? 4000 : 560)) { autoDrop(lockedNow, 3); lockedNow = null; }   // убежали слишком далеко
     // в открытых полях (не подземелья, не Мир с его кругом АВТО) рядом никого — АВТО ищет дальше, в пределах
     // экрана, и сам едет к врагу: раньше после зачистки ближних мобов робот просто стоял
     // никто не бросился на робота — сначала добыча рядом, потом новая цель
@@ -3777,7 +3897,7 @@ function update(dt){
       if(autoS.loot && (autoS.loot.got || autoS.loot.stuck)) autoS.loot = null;
       if(chaser) autoS.loot = null; else if(!autoS.loot){ autoS.loot = autoLoot(); autoS.lootD = Infinity; autoS.lootT = 0; } }
     if(!lockedNow && !autoS.loot){ const L0 = LOCS[locKey] || {}, roam = !L0.dungeon && !L0.arena && !L0.world && !L0.safe && (L0.npcs || []).length > 0;
-      const n = autoPick(Math.max(RANGE, 240) + 80) || (roam ? autoPick(AUTO_ROAM) : null); if(n){ tgt = {kind:"enemy", e:n}; renderTargetFrame(); lockedNow = n; autoS.stuckT = 0; autoS.losT = 0; autoS.lastD = Infinity; } }
+      const n = autoPick(Math.max(RANGE, 240) + 80) || (roam ? autoPick(AUTO_ROAM) : null) || (autoSeek() && !autoBossGoal() ? autoFar() : null); if(n){ tgt = {kind:"enemy", e:n}; renderTargetFrame(); lockedNow = n; autoS.stuckT = 0; autoS.losT = 0; autoS.lastD = Infinity; } }
   } else autoS.loot = null;
   const t = locKey === "lobby" ? null : lockedNow ? (auto || Math.hypot(lockedNow.x-p.x, lockedNow.y-p.y) < Math.max(RANGE, 240) + 160 ? lockedNow : null) : null; p.target = t;
   const tDist = t ? Math.hypot(t.x-p.x, t.y-p.y) : 0, tLos = t ? los(p.x, p.y, t.x, t.y) && canReach(t) : false;   // АВТО сам заходит в комнату
@@ -3790,10 +3910,13 @@ function update(dt){
   // подход к цели: ближний бой — вплотную, стрелки — на дистанцию выстрела (раньше подходил только ближний бой);
   // в круг, который вот-вот ударит, не заходит — ждёт у края
   if(auto && t && !inReach && !p.moving && stick.id === null && !(dz.length && autoInDanger(dz, p.x + Math.cos(Math.atan2(t.y-p.y, t.x-p.x))*speed*dt*3, p.y + Math.sin(Math.atan2(t.y-p.y, t.x-p.x))*speed*dt*3))){
-    const a = autoDir(t.x, t.y); const ax = p.x, ay = p.y;                // в обход камня на пути
+    const wp = !tLos && autoSeek() ? autoRoute(t.x, t.y) : null;          // цель в другом зале — через коридор
+    const a = wp ? autoDir(wp.x, wp.y) : autoDir(t.x, t.y); const ax = p.x, ay = p.y;   // в обход камня на пути
     p.x += Math.cos(a)*speed*dt; p.y += Math.sin(a)*speed*dt; p.ang = a; p.moving = true; p.vx = p.vy = 0; pushOut(p, p.r); slide(p, ax, ay, p.r); guardGate();
-    // застряли об стену или камень — через 1,2 с бросаем эту цель и берём другую
-    if(tDist < autoS.lastD - 3){ autoS.lastD = tDist; autoS.stuckT = 0; } else autoS.stuckT += dt;
+    // застряли об стену или камень — через 1,2 с бросаем эту цель и берём другую (по маршруту — считаем до точки пути)
+    const pd = wp ? Math.hypot(wp.x - p.x, wp.y - p.y) : tDist, wk = wp ? Math.round(wp.x) + ":" + Math.round(wp.y) : "";
+    if(wk !== autoS.wk){ autoS.wk = wk; autoS.lastD = Infinity; }
+    if(pd < autoS.lastD - 3){ autoS.lastD = pd; autoS.stuckT = 0; } else autoS.stuckT += dt;
     if(autoS.stuckT > 1.2){ autoDrop(t, 8); }
   } else if(inReach){ autoS.stuckT = 0; autoS.lastD = tDist; }
   // сбор добычи: едет к ней, пока её не притянет (70 px); упёрся и не приближается 1,5 с — пропускает её
@@ -3804,7 +3927,11 @@ function update(dt){
       if(dl < autoS.lootD - 2){ autoS.lootD = dl; autoS.lootT = 0; } else if((autoS.lootT += dt) > 1.5){ d0._auSkip = now + 15; autoS.loot = null; } }
   }
   // цель долго за стеной — тоже меняем
-  if(auto && t){ if(tLos) autoS.losT = 0; else if((autoS.losT += dt) > 2.5) autoDrop(t, 8); }
+  if(auto && t){ if(tLos || (autoSeek() && autoRoute(t.x, t.y))) autoS.losT = 0; else if((autoS.losT += dt) > 2.5) autoDrop(t, 8); }
+  // к боссу: в логове и у Стража Башни АВТО сам подходит на дистанцию удара (бьют его свои таймеры wbHit / twHit)
+  const bg = auto && !t && !dodging && !autoS.loot && !p.moving && stick.id === null && !(typeof tgtPlayer === "function" && tgtPlayer()) ? autoBossGoal() : null;
+  if(bg && Math.hypot(bg.x - p.x, bg.y - p.y) > bg.r && !(dz.length && autoInDanger(dz, p.x + Math.cos(Math.atan2(bg.y - p.y, bg.x - p.x))*speed*dt*3, p.y + Math.sin(Math.atan2(bg.y - p.y, bg.x - p.x))*speed*dt*3)))
+    autoStep(autoDir(bg.x, bg.y), speed, dt);
   if(p.atkT > 0) p.atkT -= dt;
   // PvP: выбран живой игрок-противник вне безопасной зоны — атака идёт по нему
   const foe = typeof pvpFoe === "function" ? pvpFoe() : null;
@@ -3850,8 +3977,8 @@ function update(dt){
     if(dist > 130) d.stuck = false;
     if(dist < 24 && !d.stuck){
       if(d.kind === "cores" && typeof ticketActive === "function" && ticketActive() && !d.x2){ d.amt *= 2; d.x2 = true; }   // билет сезона: ×2 ядер
-      if(d.kind === "scrap" || d.kind === "cores"){ Sfx.play("pick"); S[d.kind] += d.amt; addText(p.x, p.y-40, "+" + d.amt + (d.kind === "scrap" ? " лома" : " ядро"), d.kind === "scrap" ? "#C9D1D8" : "#2FE0D0"); d.got = true; }
-      else if(addItem(S.inv, d.kind, d.amt, INV_MAX, d.g, d.e, d.uid)){ if(d.reg && typeof regAddSph === "function") regAddSph(d.kind, d.amt); pickNote(d); d.got = true; }
+      if(d.kind === "scrap" || d.kind === "cores"){ Sfx.play("pick"); S[d.kind] += d.amt; if(EVRUN.on) EVRUN[d.kind] += d.amt; addText(p.x, p.y-40, "+" + d.amt + (d.kind === "scrap" ? " лома" : " ядро"), d.kind === "scrap" ? "#C9D1D8" : "#2FE0D0"); d.got = true; }
+      else if(addItem(S.inv, d.kind, d.amt, INV_MAX, d.g, d.e, d.uid)){ if(EVRUN.on) EVRUN.items[d.kind] = (EVRUN.items[d.kind] || 0) + d.amt; if(d.reg && typeof regAddSph === "function") regAddSph(d.kind, d.amt); pickNote(d); d.got = true; }
       else { d.stuck = true; d.mag = false; d.stuckT = now + 6; if(fullWarnT <= 0){ toast("Сумка заполнена. Освободи место на складе или продай"); fullWarnT = 4; } }
     }
   }
@@ -4333,7 +4460,7 @@ function drawEnemy(e, t){
   const pk = e.pack != null && LOCS[locKey] && LOCS[locKey].elite ? enemies.filter(o => o.pack === e.pack && !o.dead) : null;
   const sel = p.target === e || (typeof lockedEnemy === "function" && lockedEnemy() === e);
   const top = pk && pk.length > 1 && !sel ? pk.reduce((a, o) => o.y < a.y ? o : a) : null;
-  if(k.dungeon && !k.boss && ((LOCS[locKey] && LOCS[locKey].named && (!pk || sel || top === e)) || k.fear || sel)){
+  if(k.dungeon && !k.boss && ((LOCS[locKey] && LOCS[locKey].named && (!pk || sel || top === e)) || sel)){
     const col = S.level >= k.lvl ? "#E4DED1" : S.level + 3 >= k.lvl ? "#F2A93B" : "#E0694A";
     const lx = top && pk.every(o => Math.abs(o.x - e.x) < 120) ? pk.reduce((s, o) => s + o.x, 0)/pk.length : e.x;   // пачка разбежалась — подпись у самого монстра
     nameText(T(k.name) + (top ? " ×" + pk.length : ""), lx, e.y - rv - 20, col, "600 11px Rubik, sans-serif");
@@ -12639,13 +12766,15 @@ function buildArena(){
   npcs = [{kind:"back", x:-4000, y:-4000, ghost:true}, {kind:"back", x:(R.x0 + R.x1)/2, y:R.y1 - 70}];
   if(FEAR.pass && performance.now() - FEAR.pass < 5000) S.fearTries = {day:fearDay(), used:fearUsed() + 1};   // попытка тратится при входе
   FEAR.pass = 0;
-  Object.assign(ARENA, {wave:0, active:true, phase:"count", cdEnd:now + FEAR.COUNT, puffs:[], hideTag:true});
+  Object.assign(ARENA, {wave:0, active:true, phase:"count", cdEnd:now + FEAR.COUNT, puffs:[], hideTag:true, best0:S.fearBest || 0});
+  evRunStart("fear");
   fearUi(); save();
   return {x:FEAR.spawn.x, y:FEAR.spawn.y};
 }
 function arenaTick(dt){
   if(!ARENA.active) return;
-  if(locKey !== "arena_fear"){ ARENA.active = false; ARENA.phase = ""; ARENA.puffs = []; fearUi(); return; }   // вышли: портал, смерть, сервер
+  if(locKey !== "arena_fear"){ const ph = ARENA.phase; ARENA.active = false; ARENA.phase = ""; ARENA.puffs = []; fearUi();   // вышли: портал, смерть, сервер
+    if(ph === "fight" || ph === "count") fearResult("left"); return; }
   if(ARENA.hideTag){ ARENA.hideTag = false; $("zoneTag").classList.remove("show"); }     // вместо названия локации — отсчёт
   for(const f of ARENA.puffs) f.life -= dt; ARENA.puffs = ARENA.puffs.filter(f => f.life > 0);
   if(p.dead){ if(ARENA.phase !== "dead") fearDied(); return; }
@@ -12654,6 +12783,7 @@ function arenaTick(dt){
   // монстры «Страха» не разбредаются: отставшие идут к пилоту, даже если он уехал далеко
   let alive = 0;
   for(const e of enemies){ if(e.dead) continue; alive++; if(!e.chase){ e.hx = e.tx = p.x; e.hy = e.ty = p.y; e.wanderT = 1; } }
+  fearUi();                                                      // «Осталось монстров» на плашке
   if(alive > FEAR.NEXT_AT) return;
   if(ARENA.wave < FEAR.WAVES) fearWave();
   else if(!alive) fearWin();
@@ -12674,12 +12804,30 @@ function fearWave(){
 }
 function fearWin(){
   ARENA.phase = "won"; ARENA.wave = FEAR.WAVES + 1; S.fearBest = FEAR.WAVES; save();
-  fearUi(); Sfx.play("level"); toast("👑 Испытание «Страх» пройдено: все " + FEAR.WAVES + " волн!");
-  setTimeout(() => { if(locKey === "arena_fear" && ARENA.phase === "won") travel("lobby"); }, 6000);
+  fearUi(); Sfx.play("level"); fearResult("won");
+  ARENA.homeT = performance.now() + 20000;                       // 20 с на сбор добычи, потом — в ангар (или кнопкой сразу)
+  setTimeout(() => { if(locKey === "arena_fear" && ARENA.phase === "won") travel("lobby"); }, 20000);
+}
+// итог забега «Страха» (20.12.2026): пройдено волн, рекорд, убито, время, добыча, попытки — вместо тоста и строки в карточке гибели
+function fearResult(how){
+  const r = evRunStop(), passed = how === "won" ? FEAR.WAVES : Math.max(0, (ARENA.wave || 1) - 1), b0 = ARENA.best0 || 0, rec = passed > b0;
+  const left = fearLeft(), won = how === "won";
+  const acts = [];
+  if(won) acts.push({label:"В ангар", pri:true, fn:() => { if(locKey === "arena_fear") travel("lobby"); }});
+  if(!won && left > 0) acts.push({label:`Ещё раз · ${left}/${FEAR.TRIES}`, pri:true, fn:() => { const go = () => { if(locKey !== "arena_fear" && p && !p.dead) fearEnter(); else setTimeout(go, 300); }; go(); }});
+  acts.push({label:won ? "Собрать добычу" : "Закрыть"});
+  const show = () => evEndShow({ev:"fear", kind:won ? "win" : "lose", title:won ? "Испытание пройдено" : how === "left" ? "Забег прерван" : "Робот уничтожен",
+    badge:rec && passed ? "Новый рекорд" : "", why:won ? `Все ${FEAR.WAVES} волн зачищены` : `Пройдено волн: ${passed} из ${FEAR.WAVES}`,
+    sub:`Страх · соло · ${evClock(r.sec)} в подземелье`,
+    prog:{label:"Волны", val:`${passed} / ${FEAR.WAVES}`, pct:passed/FEAR.WAVES*100, note:rec && b0 ? `Прошлый рекорд: ${b0}` : `Рекорд: ${Math.max(b0, passed)} из ${FEAR.WAVES}`},
+    stats:[{k:"Убито монстров", v:evNum(r.kills)}, {k:"Время", v:evClock(r.sec)}, {k:"Попыток осталось", v:`${left}/${FEAR.TRIES}`, hi:!left}],
+    loot:evRunLoot(r), lootNone:"Добычи нет", acts,
+    tick:won ? () => locKey === "arena_fear" && ARENA.homeT ? `Возврат в ангар через ${Math.max(0, Math.ceil((ARENA.homeT - performance.now())/1000))} с` : "" : null});
+  if(how === "dead") setTimeout(show, 1300); else show();       // гибель — сначала видно, как падает робот
 }
 function fearDied(){
   ARENA.phase = "dead";
-  const passed = Math.max(0, ARENA.wave - 1); S.fearBest = Math.max(S.fearBest || 0, passed); save();
+  const passed = Math.max(0, ARENA.wave - 1); S.fearBest = Math.max(S.fearBest || 0, passed); save(); fearResult("dead");
   const box = $("death").querySelector(".death-box");
   const st = box && box.querySelector(".dt-st");
   if(st) st.insertAdjacentHTML("afterend", `<small class="death-loss">Пройдено волн: ${passed} из ${FEAR.WAVES}</small>`);
@@ -12697,8 +12845,9 @@ function fearUi(){
   else cd._n = "";
   const won = on && ARENA.phase === "won";
   wv.hidden = !(won || (on && ARENA.wave > 0 && ARENA.phase === "fight"));
-  const txt = won ? "Испытание пройдено!" : "Волна " + ARENA.wave + " из " + FEAR.WAVES;
-  if(wv._t !== txt){ wv._t = txt; wv.textContent = txt; wv.classList.toggle("won", won); }
+  const alive = enemies.reduce((n, e) => n + (e.fear && !e.dead ? 1 : 0), 0);
+  const txt = won ? "Испытание пройдено!" : "Волна " + ARENA.wave + " из " + FEAR.WAVES, sub = won ? "" : "Осталось монстров: " + alive;
+  if(wv._t !== txt + sub){ wv._t = txt + sub; wv.innerHTML = `<b>${txt}</b>${sub ? `<small>${sub}</small>` : ""}`; wv.classList.toggle("won", won); }
 }
 // выход через портал: забег заканчивается, попытка не возвращается
 { const _openBackF = openBackPortal;
@@ -15510,6 +15659,21 @@ setInterval(() => {
   wbBar.querySelector("i").style.width = (k*100).toFixed(1) + "%";
   wbBar.querySelector("span").textContent = B.hp.toLocaleString("ru-RU") + " / " + B.max.toLocaleString("ru-RU") + " · " + (k*100).toFixed(1) + "%";
 }, 250);
+// итог мирового босса (20.12.2026): повержен или ушёл, свой урон, место и доля, лучшие 10. Раньше — строка «повержен» всем.
+// Награды те же: добыча лежит в логове, кто первый — того и предмет
+function wbResult(d){
+  const me = d.me || {}, max = +d.max || 1, place = +me.place || 0, share = (+me.dmg || 0)/max*100;
+  const rows = (d.top || []).map((t, i) => ({me:i + 1 === place, cells:[`<i style="background:${i < 3 ? ["#F2C14B", "#C9D1D8", "#C98A4A"][i] : "#3A4450"}"></i><b data-notr>${esc(String(t.nick || "Пилот").slice(0, 16))}</b>${i + 1 === place ? "<em>вы</em>" : ""}`,
+    String(i + 1), evNum(t.dmg)]}));
+  const here = locKey === WB_LOC;
+  evEndShow({ev:"boss", kind:d.killed ? "win" : "lose", title:d.killed ? "Владыка повержен" : "Владыка ушёл",
+    why:d.killed ? (here ? "Добыча лежит в логове — кто первый, того и предмет" : "Добыча лежит в логове ещё 10 минут") : "Время вышло — босс ушёл непобеждённым",
+    sub:`Мировой босс · ${+d.n || 1} пилотов в бою · ${evClock(d.dur)}`,
+    prog:{label:"Твой вклад", val:evNum(me.dmg), pct:Math.max(2, Math.min(100, share)), note:`${share >= 0.1 ? share.toFixed(1).replace(".", ",") : "<0,1"}% от прочности босса · ударов: ${evNum(me.hits)}`},
+    stats:[{k:"Место", v:place ? `${place} из ${+d.n || place}` : "—", hi:place > 0 && place <= 3}, {k:"Урон всех", v:evNum(d.total)}],
+    table:rows.length ? {title:"Лучшие по урону", grid:"minmax(0,1fr) 30px 86px", cols:["", "№", "Урон"], rows} : null,
+    acts:d.killed && here ? [{label:"Собрать добычу", pri:true}] : d.killed && WB.st && WB.st.loot && locKey === "lobby" ? [{label:"В логово", pri:true, fn:() => { if(p && !p.dead) travel(WB_LOC); }}, {label:"Закрыть"}] : [{label:"Закрыть", pri:true}]});
+}
 // кнопка «⚔ К боссу» в ангаре, пока босс жив: вернуться после гибели — одно нажатие
 const wbBack = document.createElement("button"); wbBack.type = "button"; wbBack.className = "wb-back"; wbBack.hidden = true;
 wbBack.innerHTML = `<b>⚔ К боссу</b><span data-notr></span>`;
@@ -15602,6 +15766,7 @@ function openWorldBoss(){ evSheet(renderWB); if(typeof NET !== "undefined" && NE
         const B = wbPos(); bossDieStart({kind:"mob", mob:"rust_lord", acc:"#FF8A3A", x:B.x, y:B.y, sc:1, yaw:BOSS3D.yaw.get("rust") ?? 0, size:300}); }
       WB.st = d; wbRefresh(); evListTick(); if(!d.active) WB.aoe = []; return; }
     if(d.t === "wbaoe"){ WB.aoe.push({x:d.x, y:d.y, r:d.r, at:now + d.in, dur:d.in}); return; }
+    if(d.t === "wbend"){ setTimeout(() => wbResult(d), d.killed && locKey === WB_LOC ? 1800 : 300); return; }   // сначала видно, как оседает босс
     if(d.t === "wbloot"){ WB.loot = new Map((d.items || []).map(it => [it.id, it])); return; }
     if(d.t === "wbrm"){ WB.loot.delete(String(d.id)); return; }
     if(d.t === "wbgot"){ WB.loot.delete(String(d.id)); wbGive(d); return; }
@@ -15764,9 +15929,24 @@ setInterval(() => {
   const txt = "★ " + elMin() + " мин" + (pt ? " · в зоне " + inside + "/" + ELITE.SIZE : "");
   if(elPill._t !== txt){ elPill._t = txt; elPill.textContent = txt; }
   elPill.classList.toggle("low", !!low && now - EL.inT > 8);
-  if(low && now - EL.inT > 8 && now > EL.warn){ EL.warn = now + 6; toast("В зоне меньше " + ELITE.SIZE + " человек группы — скоро всех выведет"); }
+  if(low && now - EL.inT > 8 && now > EL.warn){ EL.warn = now + 60; toast("В зоне меньше " + ELITE.SIZE + " человек группы — скоро всех выведет"); }
 }, 500);
 
+// итоги захода в элитную зону — при выходе (20.12.2026): время, убито, добыча, сколько минут осталось на сегодня
+function elResult(){
+  const r = EVRUN.on && EVRUN.ev === "elite" ? evRunStop() : null; if(!r || (r.sec < 20 && !r.kills)) return;
+  evEndShow({ev:"elite", kind:"done", title:"Итоги захода", why:"Элитная фарм-зона", sub:`${evClock(r.sec)} в зоне · на сегодня осталось ${elMin()} мин`,
+    stats:[{k:"Убито монстров", v:evNum(r.kills)}, {k:"Время в зоне", v:evClock(r.sec)}, {k:"Минут на сегодня", v:String(elMin())}],
+    loot:evRunLoot(r), lootNone:"Добычи нет", acts:[{label:"Закрыть", pri:true}]});
+}
+// забег по залам: счётчики с входа в зал Сотрудничества или элитную зону; вышли из элитной зоны — итоги захода
+{ const _blEv = buildLoc, kindOf = k => (typeof coopLoc === "function" && coopLoc(k)) ? "coop" : /^elite\d/.test(k) ? "elite" : "";
+  buildLoc = function(key){
+    const was = kindOf(locKey), r = _blEv.apply(this, arguments), to = kindOf(key);
+    if(was === "elite" && to !== "elite") elResult();
+    if(to && to !== was) evRunStart(to);
+    return r;
+  }; }
 // ---- вид: золотое кольцо под элитными монстрами, знаки залов, тёплый свет ----
 { const _deEl = drawEnemy;
   drawEnemy = function(e, t){
@@ -15872,7 +16052,11 @@ setInterval(() => {
   const _hurtTW = hurtPlayer;
   hurtPlayer = function(dmg, by, src){
     const was = p && !p.dead; const r = _hurtTW(dmg, by, src);
-    if(locKey === "tower" && was && p.dead && TW.run){ TW.run = false; TW.out = true; if(NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify({t:"twdead"})); toast("🩸 Ты выбыл из Кровавой башни"); }
+    if(locKey === "tower" && was && p.dead && TW.run){ TW.run = false; TW.out = true; if(NET.ws && NET.ws.readyState === 1) NET.ws.send(JSON.stringify({t:"twdead"}));
+      const r = evRunStop(); TW.runOut = r;
+      setTimeout(() => { if(TW.st && TW.st.phase === "done") return; evEndShow({ev:"tower", kind:"lose", title:"Выбыл из Башни", why:"Робот уничтожен в коридоре",
+        sub:`Кровавая башня · ${evClock(r.sec)} в забеге`, stats:[{k:"Убито монстров", v:evNum(r.kills)}, {k:"Время", v:evClock(r.sec)}],
+        loot:evRunLoot(r), lootNone:"Добычи нет", acts:[{label:"Понятно", pri:true}], foot:"Итог забега и награда придут, когда он закончится"}); }, 1300); }
     return r;
   };
 }
@@ -15978,11 +16162,45 @@ function openTower(){ evSheet(renderTW); twLoad();
   const prevTW = onNetExtra;
   onNetExtra = function(d){
     if(d.t === "tw"){ TW.st = {...(TW.st || {}), ...d}; twSync(); twRefresh(); evListTick(); return; }
-    if(d.t === "twstart"){ TW.out = false; TW.st = {...(TW.st || {}), phase:"run", hp:d.max, max:d.max, me:true, dead:false}; twEnter(); return; }
-    if(d.t === "twend"){ TW.run = false; const txt = d.win ? "👑 Ты победил в Кровавой башне! +40 ядер" : d.killed ? "Босс башни повержен. Победитель: " + (d.winner || "—") + " · +10 ядер, если бил босса" : "Забег окончен: босс устоял";
-      toast(txt); if(TW.st){ TW.st.phase = "done"; TW.st.hp = 0; } setTimeout(() => { if(locKey === "tower") travel("lobby"); }, 5000); return; }
+    if(d.t === "twstart"){ TW.out = false; TW.runOut = null; TW.st = {...(TW.st || {}), phase:"run", hp:d.max, max:d.max, me:true, dead:false}; twEnter(); evRunStart("tower"); return; }
+    if(d.t === "twend"){ TW.run = false; if(TW.st){ TW.st.phase = "done"; TW.st.hp = +d.hp || 0; }
+      twResult(d); setTimeout(() => { if(locKey === "tower") travel("lobby"); }, 8000); return; }
     prevTW(d);
   };
+}
+// записан в Башню и ждёшь старта: плашка в ангаре — сколько до старта, открыть окно, выписаться (20.12.2026).
+// Раньше после записи в ангаре не было видно ни того, что ты записан, ни времени до старта
+const twQ = document.createElement("div"); twQ.className = "arn-q tw-q"; twQ.hidden = true;
+twQ.innerHTML = `<button type="button" class="aq-open" data-twq="open"></button><button type="button" class="aq-x" data-twq="leave" aria-label="Выписаться">×</button>`;
+document.getElementById("scrGame").append(twQ);
+twQ.addEventListener("click", e => {
+  const b = e.target.closest("button[data-twq]"); if(!b) return; Sfx.play("ui");
+  if(b.dataset.twq === "open") return openTower();
+  NET.api("/api/tower/join", {leave:1}).then(r => { if(r && r.ok){ TW.st = r; toast("Ты выписан из Кровавой башни"); evListTick(); } }).catch(() => {});
+});
+setInterval(() => {
+  const T = TW.st, on = !!T && T.phase === "reg" && !!T.me && locKey !== "tower" && !(typeof arnLoc === "function" && arnLoc(locKey));
+  if(!on){ if(!twQ.hidden) twQ.hidden = true; return; }
+  const s = Math.max(0, Math.ceil(((+T.until || 0) - Date.now())/1000));
+  const html = `<i></i><span>🩸 Башня · старт <b>${Math.floor(s/60)}:${String(s % 60).padStart(2, "0")}</b></span>`;
+  const o = twQ.firstChild; if(o._h !== html){ o._h = html; o.innerHTML = html; }
+  twQ.classList.toggle("low", !$("arnQ").hidden);                 // в очереди арены тоже — ниже её плашки
+  if(twQ.hidden) twQ.hidden = false;
+}, 300);
+// итог Кровавой башни (20.12.2026): победа / босс повержен / устоял, свой урон и место, лучшие 10, награда, добыча
+function twResult(d){
+  const me = d.me || {}, r = EVRUN.on && EVRUN.ev === "tower" ? evRunStop() : (TW.runOut || {kills:0, sec:0, items:{}}), max = +d.max || 1;
+  const kind = d.win ? "win" : d.killed ? "done" : "lose", place = +me.place || 0;
+  const rows = (d.top || []).map((t, i) => ({me:i + 1 === place, cells:[`<i style="background:${i < 3 ? ["#F2C14B", "#C9D1D8", "#C98A4A"][i] : "#3A4450"}"></i><b data-notr>${esc(String(t.nick || "Пилот").slice(0, 16))}</b>${i + 1 === place ? "<em>вы</em>" : ""}`,
+    String(i + 1), evNum(t.dmg)]}));
+  const loot = [...(me.cores ? [{ic:coreIcon("ci-m"), name:"Энергоядра · награда Башни", n:"+" + me.cores, c:"#5FD4E8"}] : []), ...evRunLoot(r)];
+  evEndShow({ev:"tower", kind, title:d.win ? "Победа в Башне" : d.killed ? "Страж повержен" : "Страж устоял",
+    why:d.win ? "Ты нанёс Багровому Стражу больше всех урона" : d.killed ? `Победитель: ${esc(String(d.winner || "—").slice(0, 16))}` : "Время вышло — босс башни остался жив",
+    sub:`Кровавая башня · ${+d.n || 1} в забеге${me.dead ? " · ты выбыл в коридоре" : ""}`,
+    prog:{label:"Урон по Стражу", val:`${Math.round((max - (+d.hp || 0))/max*100)}%`, pct:(max - (+d.hp || 0))/max*100, note:`${evNum(max - (+d.hp || 0))} из ${evNum(max)}`},
+    stats:[{k:"Мой урон", v:evNum(me.dmg), hi:true}, {k:"Место", v:place ? `${place} из ${+d.hitters || place}` : "—"}, {k:"Убито монстров", v:evNum(r.kills)}],
+    table:rows.length ? {title:"Лучшие по урону", grid:"minmax(0,1fr) 30px 76px", cols:["", "№", "Урон"], rows} : null,
+    loot, lootNone:me.dmg ? "" : "Награду дают тем, кто ударил босса", acts:[{label:"Закрыть", pri:true}]});
 }
 // ===================== УНИКАЛЬНЫЕ МОДЕЛИ БОССОВ =====================
 // Владыка Ржавчины: гигантский ржавый шагоход-краб с котлом-реактором, клешнями и трубами, из которых валит дым.
@@ -21735,22 +21953,24 @@ function coopEnd(d){
   if(d.win){ Sfx.play("level"); toast("👑 " + COOP_BOSS_NAME + " повержен! Награда по жребию: " + (d.prize ? d.prize.nick : "—") + (mine ? " — это ты!" : "")); }
   else { Sfx.play("hit"); toast(String(d.text || "Забег окончен").slice(0, 80)); }
   CP.st = null;                                                  // попытки и группа — заново с сервера
-  if(!coopLoc(locKey)) coopResultSheet();                        // итоги — сразу, если уже в ангаре; иначе — по возвращении
-  else if(!d.win && p && !p.dead) setTimeout(() => { if(coopLoc(locKey) && p && !p.dead) travel("lobby"); }, 1200);
+  setTimeout(coopResultSheet, p && p.dead ? 1300 : 200);          // итог — сразу, рамкой поверх игры (и в зале, и в ангаре)
+  if(!d.win && coopLoc(locKey) && p && !p.dead) setTimeout(() => { if(coopLoc(locKey) && p && !p.dead) travel("lobby"); }, 1200);
 }
 function coopResultSheet(){
   const d = CPZ.end; if(!d || d.shown) return; d.shown = true;
-  const pz = d.prize, mine = pz && typeof NET !== "undefined" && pz.uid === NET.id, stages = COOP.STAGES.length;
-  openSheet("Сотрудничество", "Итоги забега", () => {
-    body().innerHTML = `<div class="ench-run done cp-res ${d.win ? "ok" : "fail"}"><div class="ench-mark">${d.win ? "✓" : "✕"}</div>
-      <h3>${d.win ? "Победа!" : "Забег окончен"}</h3><p>${esc(String(d.text || ""))}</p>
-      <div class="cp-res-st">Пройдено этапов: <b>${Math.min(stages, +d.stage || 0)} из ${stages}</b></div>
-      ${pz ? `<div class="cp-res-pz"><small>🎲 Награда по жребию</small><b data-notr>${esc(pz.nick)}</b>${mine ? `<em>Это ты!</em>` : ""}
-        <div class="el-drop"><span class="el-di">${icon(pz.item)}</span><span class="el-dn" style="color:#8FD8F0">${ITEMS[pz.item] ? ITEMS[pz.item].name : pz.item}</span><b style="color:#8FD8F0">×${pz.n}</b></div>
-        <div class="el-drop"><span class="el-di">${coreIcon("ci-m")}</span><span class="el-dn" style="color:#5FD4E8">Энергоядра</span><b style="color:#5FD4E8">+${pz.cores}</b></div></div>` : ""}
-      ${d.refund ? `<p class="hint">Попытка возвращена — можно попробовать ещё раз сегодня.</p>` : ""}
-      <button class="btn pri wide" type="button" data-cpres="1">Закрыть</button></div>`;
-  });
+  const pz = d.prize, mine = pz && typeof NET !== "undefined" && pz.uid === NET.id, stages = COOP.STAGES.length, done = Math.min(stages, +d.stage || 0);
+  const r = EVRUN.on && EVRUN.ev === "coop" ? evRunStop() : {kills:0, sec:0, items:{}};
+  // итог забега (20.12.2026): этапы полосой, убито, время, награда по жребию и своя добыча — в той же рамке, что у других событий
+  const prize = pz ? `<div class="ae-team"><h5>🎲 Награда по жребию</h5><div class="ae-rw">
+      <div><i>${icon(pz.item)}</i><span>${ITEMS[pz.item] ? ITEMS[pz.item].name : esc(String(pz.item))}</span><b style="color:#8FD8F0">×${+pz.n || 1}</b></div>
+      <div><i>${coreIcon("ci-m")}</i><span>Энергоядра</span><b style="color:#5FD4E8">+${+pz.cores || 0}</b></div></div>
+    <p class="ae-none">Досталась: <b data-notr style="color:#E4DED1">${esc(String(pz.nick || "—"))}</b>${mine ? " — это ты!" : ""}</p></div>` : "";
+  evEndShow({ev:"coop", kind:d.win ? "win" : "lose", title:d.win ? "Босс повержен" : "Забег окончен", why:esc(String(d.text || "")),
+    sub:`Сотрудничество · вдвоём · ${evClock(r.sec)}`,
+    prog:{label:"Этапы", val:`${done} / ${stages}`, pct:done/stages*100, note:d.refund ? "Попытка возвращена — можно попробовать ещё раз сегодня" : ""},
+    stats:[{k:"Убито монстров", v:evNum(r.kills)}, {k:"Время", v:evClock(r.sec)}],
+    html:prize, loot:evRunLoot(r), lootTitle:"Твоя добыча", lootNone:"Добычи нет",
+    acts:[{label:d.win && coopLoc(locKey) ? "Собрать добычу" : "Закрыть", pri:true}]});
 }
 // вернулись в ангар после забега — показываем итоги
 setInterval(() => { if(CPZ.end && !CPZ.end.shown && !coopLoc(locKey) && locKey === "lobby" && p && !p.dead && !sheetRender) coopResultSheet(); }, 700);
@@ -24351,6 +24571,9 @@ setInterval(() => {
   arnRefresh();
 }, 500);
 { const _oeAr = openEvent; openEvent = function(id){ if(id === "arena") return openArena(); return _oeAr.apply(this, arguments); }; }
+// openEvent("tower" | "boss" | "coop" | "elite") открывал окно «Скоро» — у этих событий свои окна (20.12.2026)
+{ const _oeAll = openEvent, OPEN = {boss:() => openWorldBoss(), tower:() => openTower(), elite:() => openElite(), coop:() => openCoop()};
+  openEvent = function(id){ return OPEN[id] ? OPEN[id]() : _oeAll.apply(this, arguments); }; }
 { const _esAr = evStatus;
   evStatus = function(ev){
     if(ev.id !== "arena") return _esAr(ev);
@@ -24399,6 +24622,9 @@ Object.assign(I18N, {"Раунд {a}": ["Round {a}", "Раунд {a}", "Ronda {a
 
 // арена PvP: окно, правила, ответы сервера
 Object.assign(I18N, {"Сбит:": ["Downed:", "Збито:", "Derribado:", "Düşürüldü:", "Abatido:"], "Для {a}×{b} нужна команда ровно из {c} пилотов. Позови пилотов ниже — команда создастся сама.": ["{a}×{b} needs a team of exactly {c} pilots. Invite pilots below — the team is created automatically.", "Для {a}×{b} потрібна команда рівно з {c} пілотів. Поклич пілотів нижче — команда створиться сама.", "Para {a}×{b} se necesita un equipo de exactamente {c} pilotos. Invita pilotos abajo: el equipo se crea solo.", "{a}×{b} için tam {c} pilotluk takım gerekir. Aşağıdan pilot davet et — takım kendiliğinden kurulur.", "Para {a}×{b} é preciso uma equipe de exatamente {c} pilotos. Convide pilotos abaixo — a equipe é criada sozinha."], "В очередь {a}×{b}": ["Queue {a}×{b}", "У чергу {a}×{b}", "A la cola {a}×{b}", "Sıraya gir {a}×{b}", "Entrar na fila {a}×{b}"], "Нужно ровно {a} пилотов в команде": ["Need exactly {a} pilots in the team", "Потрібно рівно {a} пілотів у команді", "Se necesitan exactamente {a} pilotos en el equipo", "Takımda tam {a} pilot gerekli", "São necessários exatamente {a} pilotos na equipe"], "Встать в очередь может только лидер команды": ["Only the team leader can join the queue", "Стати в чергу може лише лідер команди", "Solo el líder del equipo puede entrar en la cola", "Sıraya yalnızca takım lideri girebilir", "Só o líder da equipe pode entrar na fila"], "Рядом никого. Вызвать можно и через рамку цели: коснись пилота → «Вызов».": ["Nobody nearby. You can also challenge from the target frame: tap a pilot → “Challenge”.", "Поруч нікого. Викликати можна й через рамку цілі: торкнись пілота → «Виклик».", "No hay nadie cerca. También puedes desafiar desde el marco del objetivo: toca a un piloto → «Desafío».", "Yakında kimse yok. Hedef çerçevesinden de meydan okuyabilirsin: pilota dokun → «Meydan oku».", "Ninguém por perto. Também dá para desafiar pelo quadro do alvo: toque no piloto → «Desafio»."], "Вызов {a}×{b}": ["Challenge {a}×{b}", "Виклик {a}×{b}", "Desafiar {a}×{b}", "Meydan oku {a}×{b}", "Desafiar {a}×{b}"], "Форматы 1×1 и команд 2×2 … 7×7, с {a} уровня": ["1×1 duels and team fights 2×2 … 7×7, from level {a}", "Формати 1×1 і команд 2×2 … 7×7, з {a} рівня", "Formatos 1×1 y equipos 2×2 … 7×7, desde el nivel {a}", "1×1 ve takım 2×2 … 7×7, {a}. seviyeden", "Formatos 1×1 e equipes 2×2 … 7×7, a partir do nível {a}"], "Команда арены — до {a} пилотов, отдельно от обычной пати: делёж опыта и добычи не меняется": ["Arena team — up to {a} pilots, separate from your party: XP and loot sharing don't change", "Команда арени — до {a} пілотів, окремо від звичайного паті: розподіл досвіду й здобичі не змінюється", "Equipo de arena: hasta {a} pilotos, aparte del grupo normal; el reparto de experiencia y botín no cambia", "Arena takımı — en fazla {a} pilot, normal partiden ayrı: XP ve ganimet paylaşımı değişmez", "Equipe da arena — até {a} pilotos, separada do grupo comum: a divisão de XP e saque não muda"], "Очередь подбирает соперников с близким рейтингом; можно вызвать пилота или команду того же размера": ["The queue finds opponents with a similar rating; you can also challenge a pilot or a team of the same size", "Черга підбирає суперників із близьким рейтингом; можна викликати пілота або команду такого ж розміру", "La cola busca rivales con clasificación parecida; también puedes desafiar a un piloto o a un equipo del mismo tamaño", "Sıra benzer puanlı rakipler bulur; aynı boyda bir pilota veya takıma meydan da okuyabilirsin", "A fila encontra oponentes com ranking parecido; também dá para desafiar um piloto ou equipe do mesmo tamanho"], "Бой — раунды до {a} побед. Перед раундом — отсчёт {b} с на своей базе": ["A fight is played to {a} round wins. Before each round — a {b} s countdown at your base", "Бій — раунди до {a} перемог. Перед раундом — відлік {b} с на своїй базі", "El combate es a {a} rondas ganadas. Antes de cada ronda: cuenta atrás de {b} s en tu base", "Savaş {a} tur galibiyetine kadar. Her turdan önce üssünde {b} sn geri sayım", "A luta vai até {a} rodadas vencidas. Antes de cada rodada — contagem de {b} s na sua base"], "Павший выбывает до конца раунда; раунд выигрывает команда, у которой остались живые": ["A downed pilot is out until the round ends; the team with pilots still standing wins the round", "Полеглий вибуває до кінця раунду; раунд виграє команда, у якої лишилися живі", "Quien cae queda fuera hasta el final de la ronda; la gana el equipo que conserve pilotos en pie", "Düşen pilot tur sonuna kadar oyun dışı; turu ayakta pilotu kalan takım kazanır", "Quem cai fica fora até o fim da rodada; vence o time que ainda tiver pilotos de pé"], "На раунд {a} минуты: время вышло — побеждает команда, у которой больше живых, при равенстве — у кого больше прочности": ["{a} minutes per round: when time runs out, the team with more pilots standing wins; if equal — the one with more hull", "На раунд {a} хвилини: час вийшов — перемагає команда, у якої більше живих, за рівності — в кого більше міцності", "{a} minutos por ronda: si se acaba el tiempo, gana el equipo con más pilotos en pie; si hay empate, el que conserve más casco", "Tur başına {a} dakika: süre bitince ayakta pilotu fazla olan takım kazanır; eşitse dayanıklılığı fazla olan", "{a} minutos por rodada: acabou o tempo, vence o time com mais pilotos de pé; se empatar — o que tiver mais casco"], "Награда — рейтинг своего формата. Ремонт после боя бесплатный, кармы на арене нет": ["Reward — rating in that format. Repair after the fight is free, and there's no karma in the arena", "Нагорода — рейтинг свого формату. Ремонт після бою безкоштовний, карми на арені немає", "Recompensa: clasificación de ese formato. La reparación tras el combate es gratis y en la arena no hay karma", "Ödül — o formatın puanı. Savaştan sonra onarım ücretsiz, arenada karma yok", "Recompensa — ranking do formato. O reparo após a luta é grátis e não há karma na arena"], "Одни и те же соперники дают рейтинг не больше {a} раз в сутки": ["The same opponents give rating no more than {a} times a day", "Ті самі суперники дають рейтинг не більше {a} разів на добу", "Los mismos rivales dan clasificación como máximo {a} veces al día", "Aynı rakipler günde en fazla {a} kez puan verir", "Os mesmos oponentes dão ranking no máximo {a} vezes por dia"], "В формате {a}×{b} ещё никто не сражался — стань первым": ["Nobody has fought in {a}×{b} yet — be the first", "У форматі {a}×{b} ще ніхто не бився — стань першим", "Nadie ha luchado aún en {a}×{b}: sé el primero", "{a}×{b} formatında henüz kimse savaşmadı — ilk sen ol", "Ninguém lutou em {a}×{b} ainda — seja o primeiro"], "Ищем соперников с близким рейтингом": ["Finding opponents with a similar rating", "Шукаємо суперників із близьким рейтингом", "Buscando rivales con clasificación parecida", "Benzer puanlı rakipler aranıyor", "Procurando oponentes com ranking parecido"], "Бой": ["Fight", "Бій", "Combate", "Savaş", "Luta"], "Ты на арене": ["You're in the arena", "Ти на арені", "Estás en la arena", "Arenadasın", "Você está na arena"], "Сервер ведёт тебя на арену": ["The server is taking you to the arena", "Сервер веде тебе на арену", "El servidor te lleva a la arena", "Sunucu seni arenaya götürüyor", "O servidor está levando você à arena"], "вызывает на {a}×{b}": ["challenges you to {a}×{b}", "викликає на {a}×{b}", "te desafía a {a}×{b}", "seni {a}×{b} için çağırıyor", "desafia você para {a}×{b}"], "зовёт в команду ({a}/{b})": ["invites you to the team ({a}/{b})", "кличе в команду ({a}/{b})", "te invita al equipo ({a}/{b})", "seni takıma çağırıyor ({a}/{b})", "chama você para a equipe ({a}/{b})"], "Арена открывается с {a} уровня": ["The arena opens at level {a}", "Арена відкривається з {a} рівня", "La arena se abre en el nivel {a}", "Arena {a}. seviyede açılır", "A arena abre no nível {a}"], "В очереди {a}×{b}": ["Queued {a}×{b}", "У черзі {a}×{b}", "En cola {a}×{b}", "Sırada {a}×{b}", "Na fila {a}×{b}"], "Бой найден: арена {a}×{b}": ["Fight found: arena {a}×{b}", "Бій знайдено: арена {a}×{b}", "Combate encontrado: arena {a}×{b}", "Savaş bulundu: arena {a}×{b}", "Luta encontrada: arena {a}×{b}"], "В очереди арены {a}×{b} — ищем соперников": ["In the {a}×{b} arena queue — finding opponents", "У черзі арени {a}×{b} — шукаємо суперників", "En la cola de arena {a}×{b}: buscando rivales", "{a}×{b} arena sırasında — rakip aranıyor", "Na fila da arena {a}×{b} — procurando oponentes"], "зовёт в команду арены ({a}/{b})": ["invites you to an arena team ({a}/{b})", "кличе в команду арени ({a}/{b})", "te invita a un equipo de arena ({a}/{b})", "seni arena takımına çağırıyor ({a}/{b})", "chama você para uma equipe da arena ({a}/{b})"], "вызывает на арену {a}×{b}": ["challenges you to a {a}×{b} arena fight", "викликає на арену {a}×{b}", "te desafía en la arena {a}×{b}", "seni {a}×{b} arenaya çağırıyor", "desafia você na arena {a}×{b}"], "Арена работает в игре через бота": ["The arena works in the game via the bot", "Арена працює в грі через бота", "La arena funciona en el juego a través del bot", "Arena oyunda bot üzerinden çalışır", "A arena funciona no jogo pelo bot"], "Вызов": ["Challenge", "Виклик", "Desafío", "Meydan oku", "Desafio"], "Бой на арене окончен": ["The arena fight is over", "Бій на арені завершено", "El combate en la arena ha terminado", "Arena savaşı bitti", "A luta na arena terminou"], "Ты покинул бой на арене": ["You left the arena fight", "Ти покинув бій на арені", "Abandonaste el combate en la arena", "Arena savaşından ayrıldın", "Você saiu da luta na arena"], "На арену попадают только участники боя": ["Only the fight's participants can enter the arena", "На арену потрапляють лише учасники бою", "Solo los participantes del combate entran en la arena", "Arenaya yalnızca savaşın katılımcıları girebilir", "Só os participantes da luta entram na arena"], "В пати некого позвать": ["No one in your party to invite", "У паті нікого покликати", "No hay nadie en el grupo a quien invitar", "Partide çağrılacak kimse yok", "Não há ninguém no grupo para convidar"], "в бою с пилотами": ["is fighting pilots", "у бою з пілотами", "está luchando contra pilotos", "pilotlarla savaşta", "está lutando contra pilotos"], "в забеге «Сотрудничества»": ["is in a Co-op run", "у забігу «Співпраці»", "está en una partida de Cooperación", "Ortaklık koşusunda", "está numa corrida da Cooperação"], "в элитной зоне": ["is in the elite zone", "в елітній зоні", "está en la zona de élite", "elit bölgede", "está na zona de elite"], "уже на арене": ["is already in the arena", "уже на арені", "ya está en la arena", "zaten arenada", "já está na arena"], "в команде арены": ["joined the arena team", "у команді арени", "se unió al equipo de arena", "arena takımına katıldı", "entrou na equipe da arena"], "вышел из команды арены": ["left the arena team", "вийшов з команди арени", "dejó el equipo de arena", "arena takımından ayrıldı", "saiu da equipe da arena"], "не принял приглашение в команду": ["declined the team invite", "не прийняв запрошення в команду", "rechazó la invitación al equipo", "takım davetini reddetti", "recusou o convite para a equipe"], "Команда в очереди арены {a}×{b}": ["Team queued for the {a}×{b} arena", "Команда в черзі арени {a}×{b}", "Equipo en la cola de arena {a}×{b}", "Takım {a}×{b} arena sırasında", "Equipe na fila da arena {a}×{b}"], "Не все пилоты в игре": ["Not all pilots are in the game", "Не всі пілоти в грі", "No todos los pilotos están en el juego", "Tüm pilotlar oyunda değil", "Nem todos os pilotos estão no jogo"], "Нет такого формата": ["No such format", "Немає такого формату", "No existe ese formato", "Böyle bir format yok", "Formato inexistente"], "Пилот не в игре": ["The pilot isn't in the game", "Пілот не в грі", "El piloto no está en el juego", "Pilot oyunda değil", "O piloto não está no jogo"], "Посреди боя команду не покинуть": ["You can't leave the team mid-fight", "Посеред бою команду не покинути", "No puedes dejar el equipo en pleno combate", "Savaş ortasında takımdan çıkılamaz", "Não dá para sair da equipe no meio da luta"], "Посреди боя состав не меняется": ["The roster can't change mid-fight", "Посеред бою склад не змінюється", "La alineación no cambia en pleno combate", "Savaş ortasında kadro değişmez", "A escalação não muda no meio da luta"], "Приглашения отправлены: {a}": ["Invites sent: {a}", "Запрошення надіслано: {a}", "Invitaciones enviadas: {a}", "Davet gönderildi: {a}", "Convites enviados: {a}"], "Тебя исключили из команды арены": ["You were removed from the arena team", "Тебе виключили з команди арени", "Te expulsaron del equipo de arena", "Arena takımından çıkarıldın", "Você foi removido da equipe da arena"], "ещё не вернулся в ангар после гибели": ["hasn't returned to the hangar after being destroyed", "ще не повернувся в ангар після загибелі", "aún no volvió al hangar tras ser destruido", "yok edildikten sonra henüz hangara dönmedi", "ainda não voltou ao hangar após ser destruído"], "В команде уже {a} пилотов": ["The team already has {a} pilots", "У команді вже {a} пілотів", "El equipo ya tiene {a} pilotos", "Takımda zaten {a} pilot var", "A equipe já tem {a} pilotos"], "Все арены заняты — попробуйте через минуту": ["All arenas are busy — try again in a minute", "Усі арени зайняті — спробуйте за хвилину", "Todas las arenas están ocupadas: inténtalo en un minuto", "Tüm arenalar dolu — bir dakika sonra dene", "Todas as arenas estão ocupadas — tente em um minuto"], "Вызов не принят": ["Challenge not accepted", "Виклик не прийнято", "Desafío no aceptado", "Meydan okuma kabul edilmedi", "Desafio não aceito"], "Вызов отклонён": ["Challenge declined", "Виклик відхилено", "Desafío rechazado", "Meydan okuma reddedildi", "Desafio recusado"], "Вызов устарел": ["The challenge has expired", "Виклик застарів", "El desafío ha caducado", "Meydan okumanın süresi doldu", "O desafio expirou"], "Для {a}×{b} в команде нужно ровно {c} пилотов (сейчас {d})": ["{a}×{b} needs exactly {c} pilots in the team (now {d})", "Для {a}×{b} у команді потрібно рівно {c} пілотів (зараз {d})", "Para {a}×{b} el equipo necesita exactamente {c} pilotos (ahora {d})", "{a}×{b} için takımda tam {c} pilot gerekli (şu an {d})", "Para {a}×{b} a equipe precisa de exatamente {c} pilotos (agora {d})"], "Для {a}×{b} собери команду арены из {c} пилотов": ["For {a}×{b}, gather an arena team of {c} pilots", "Для {a}×{b} збери команду арени з {c} пілотів", "Para {a}×{b}, reúne un equipo de arena de {c} pilotos", "{a}×{b} için {c} pilotluk arena takımı kur", "Para {a}×{b}, monte uma equipe da arena com {c} pilotos"], "Звать в команду может только её лидер": ["Only the team leader can invite", "Кликати в команду може лише її лідер", "Solo el líder puede invitar al equipo", "Takıma yalnızca lider davet edebilir", "Só o líder pode convidar para a equipe"], "Исключать из команды может только лидер": ["Only the leader can remove pilots", "Виключати з команди може лише лідер", "Solo el líder puede expulsar del equipo", "Takımdan yalnızca lider çıkarabilir", "Só o líder pode remover da equipe"], "Команда в очереди или в бою — сначала выйди из очереди": ["The team is queued or fighting — leave the queue first", "Команда в черзі або в бою — спершу вийди з черги", "El equipo está en cola o en combate: sal primero de la cola", "Takım sırada veya savaşta — önce sıradan çık", "A equipe está na fila ou em luta — saia da fila primeiro"], "Команда соперника изменилась": ["The opposing team has changed", "Команда суперника змінилася", "El equipo rival ha cambiado", "Rakip takım değişti", "A equipe adversária mudou"], "Команда уже в очереди или в бою": ["The team is already queued or fighting", "Команда вже в черзі або в бою", "El equipo ya está en cola o en combate", "Takım zaten sırada veya savaşta", "A equipe já está na fila ou em luta"], "Кто-то уже в очереди или в бою": ["Someone is already queued or fighting", "Хтось уже в черзі або в бою", "Alguien ya está en cola o en combate", "Biri zaten sırada veya savaşta", "Alguém já está na fila ou em luta"], "Не все пилоты команды в игре": ["Not all team pilots are in the game", "Не всі пілоти команди в грі", "No todos los pilotos del equipo están en el juego", "Takımın tüm pilotları oyunda değil", "Nem todos os pilotos da equipe estão no jogo"], "Нельзя вызвать самого себя": ["You can't challenge yourself", "Не можна викликати самого себе", "No puedes desafiarte a ti mismo", "Kendine meydan okuyamazsın", "Você não pode desafiar a si mesmo"], "Ответить на вызов может только вызванный пилот или лидер команды": ["Only the challenged pilot or team leader can answer", "Відповісти на виклик може лише викликаний пілот або лідер команди", "Solo el piloto desafiado o el líder del equipo puede responder", "Meydan okumaya yalnızca çağrılan pilot veya takım lideri yanıt verebilir", "Só o piloto desafiado ou o líder da equipe pode responder"], "Пилот уже в другой команде арены": ["The pilot is already in another arena team", "Пілот уже в іншій команді арени", "El piloto ya está en otro equipo de arena", "Pilot zaten başka bir arena takımında", "O piloto já está em outra equipe da arena"], "Приглашение устарело": ["The invite has expired", "Запрошення застаріло", "La invitación ha caducado", "Davetin süresi doldu", "O convite expirou"], "Сначала выйди из очереди": ["Leave the queue first", "Спершу вийди з черги", "Primero sal de la cola", "Önce sıradan çık", "Saia da fila primeiro"], "Сначала выйди из своей команды арены": ["Leave your arena team first", "Спершу вийди зі своєї команди арени", "Primero sal de tu equipo de arena", "Önce arena takımından çık", "Saia da sua equipe da arena primeiro"], "Соперник уже в очереди или в бою": ["The opponent is already queued or fighting", "Суперник уже в черзі або в бою", "El rival ya está en cola o en combate", "Rakip zaten sırada veya savaşta", "O oponente já está na fila ou em luta"], "Состав команды изменился": ["The team roster has changed", "Склад команди змінився", "La alineación del equipo ha cambiado", "Takım kadrosu değişti", "A escalação da equipe mudou"], "Ты уже ждёшь ответа на вызов": ["You're already waiting for a challenge answer", "Ти вже чекаєш відповіді на виклик", "Ya esperas respuesta a un desafío", "Zaten bir meydan okumaya yanıt bekliyorsun", "Você já está aguardando resposta a um desafio"], "У этого пилота нет команды арены из {a} пилотов": ["This pilot has no arena team of {a} pilots", "У цього пілота немає команди арени з {a} пілотів", "Este piloto no tiene un equipo de arena de {a} pilotos", "Bu pilotun {a} pilotluk arena takımı yok", "Este piloto não tem equipe da arena com {a} pilotos"], "Уже в очереди или в бою": ["Already queued or fighting", "Уже в черзі або в бою", "Ya en cola o en combate", "Zaten sırada veya savaşta", "Já na fila ou em luta"], "Это твоя же команда": ["That's your own team", "Це твоя ж команда", "Es tu propio equipo", "Bu zaten senin takımın", "Essa é a sua própria equipe"], "ждём ответа {a} с": ["waiting {a} s for an answer", "чекаємо відповіді {a} с", "esperando respuesta {a} s", "{a} sn yanıt bekleniyor", "aguardando resposta por {a} s"], "арена открывается с {a} уровня": ["the arena opens at level {a}", "арена відкривається з {a} рівня", "la arena se abre en el nivel {a}", "arena {a}. seviyede açılır", "a arena abre no nível {a}"], "№ {a} в таблице": ["#{a} on the leaderboard", "№ {a} у таблиці", "N.º {a} en la tabla", "Tabloda #{a}", "Nº {a} na tabela"], "поиск": ["searching", "пошук", "buscando", "aranıyor", "buscando"], "Вызов на арену": ["Arena challenge", "Виклик на арену", "Desafío de arena", "Arena meydan okuması", "Desafio na arena"], "Этот пилот уже в команде": ["This pilot is already in the team", "Цей пілот уже в команді", "Este piloto ya está en el equipo", "Bu pilot zaten takımda", "Este piloto já está na equipe"]});
+
+// события: рамки итога, плашки, отметки (20.12.2026)
+Object.assign(I18N, {"Прошлый рекорд: {a}": ["Previous record: {a}", "Минулий рекорд: {a}", "Récord anterior: {a}", "Önceki rekor: {a}", "Recorde anterior: {a}"], "Забег прерван": ["Run aborted", "Забіг перервано", "Carrera interrumpida", "Koşu yarıda kaldı", "Corrida interrompida"], "Новый рекорд": ["New record", "Новий рекорд", "Nuevo récord", "Yeni rekor", "Novo recorde"], "соло": ["solo", "соло", "en solitario", "solo", "solo"], "{a}:{b} в подземелье": ["{a}:{b} in the dungeon", "{a}:{b} у підземеллі", "{a}:{b} en la mazmorra", "zindanda {a}:{b}", "{a}:{b} na masmorra"], "Волны": ["Waves", "Хвилі", "Oleadas", "Dalgalar", "Ondas"], "Убито монстров": ["Monsters killed", "Убито монстрів", "Monstruos abatidos", "Öldürülen canavar", "Monstros mortos"], "Время": ["Time", "Час", "Tiempo", "Süre", "Tempo"], "Попыток осталось": ["Tries left", "Спроб лишилось", "Intentos restantes", "Kalan deneme", "Tentativas restantes"], "Добыча за забег": ["Run loot", "Здобич за забіг", "Botín de la carrera", "Koşu ganimeti", "Saque da corrida"], "Испытание пройдено": ["Trial complete", "Випробування пройдено", "Prueba superada", "Sınav tamamlandı", "Desafio concluído"], "Все {a} волн зачищены": ["All {a} waves cleared", "Усі {a} хвиль зачищено", "Las {a} oleadas superadas", "{a} dalganın hepsi temizlendi", "Todas as {a} ondas limpas"], "Добычи нет": ["No loot", "Здобичі немає", "Sin botín", "Ganimet yok", "Sem saque"], "Собрать добычу": ["Collect loot", "Зібрати здобич", "Recoger el botín", "Ganimeti topla", "Coletar o saque"], "Ещё раз": ["Again", "Ще раз", "Otra vez", "Tekrar", "De novo"], "Выбыл из Башни": ["Out of the Tower", "Вибув із Вежі", "Fuera de la Torre", "Kuleden elendin", "Fora da Torre"], "Робот уничтожен в коридоре": ["Robot destroyed in the corridor", "Робота знищено в коридорі", "Robot destruido en el pasillo", "Robot koridorda yok edildi", "Robô destruído no corredor"], "{a}:{b} в забеге": ["{a}:{b} in the run", "{a}:{b} у забігу", "{a}:{b} en la carrera", "koşuda {a}:{b}", "{a}:{b} na corrida"], "{a} в забеге": ["{a} in the run", "{a} у забігу", "{a} en la carrera", "koşuda {a}", "{a} na corrida"], "Итог забега и награда придут, когда он закончится": ["The run result and reward will arrive when it ends", "Підсумок забігу й нагорода прийдуть, коли він закінчиться", "El resultado y la recompensa llegarán cuando termine la carrera", "Koşu bitince sonuç ve ödül gelecek", "O resultado e a recompensa chegam quando a corrida acabar"], "Страж повержен": ["Guardian defeated", "Вартового переможено", "Guardián derrotado", "Muhafız yenildi", "Guardião derrotado"], "Победитель:": ["Winner:", "Переможець:", "Ganador:", "Kazanan:", "Vencedor:"], "ты выбыл в коридоре": ["you fell in the corridor", "ти вибув у коридорі", "caíste en el pasillo", "koridorda elendin", "você caiu no corredor"], "Урон по Стражу": ["Damage to the Guardian", "Шкода Вартовому", "Daño al Guardián", "Muhafıza hasar", "Dano ao Guardião"], "Мой урон": ["My damage", "Моя шкода", "Mi daño", "Hasarım", "Meu dano"], "Место": ["Place", "Місце", "Puesto", "Sıra", "Posição"], "Лучшие по урону": ["Top damage", "Найкращі за шкодою", "Más daño", "En çok hasar", "Maior dano"], "награда Башни": ["Tower reward", "нагорода Вежі", "recompensa de la Torre", "Kule ödülü", "recompensa da Torre"], "Победа в Башне": ["Tower victory", "Перемога у Вежі", "Victoria en la Torre", "Kule zaferi", "Vitória na Torre"], "Ты нанёс Багровому Стражу больше всех урона": ["You dealt the most damage to the Crimson Guardian", "Ти завдав Багряному Вартовому найбільше шкоди", "Hiciste más daño que nadie al Guardián Carmesí", "Kızıl Muhafıza en çok hasarı sen verdin", "Você causou o maior dano ao Guardião Carmesim"], "Страж устоял": ["The Guardian held", "Вартовий вистояв", "El Guardián resistió", "Muhafız dayandı", "O Guardião resistiu"], "Время вышло — босс башни остался жив": ["Time's up — the Tower boss survived", "Час вийшов — бос вежі вижив", "Se acabó el tiempo: el jefe de la torre sobrevivió", "Süre doldu — kule patronu hayatta kaldı", "Tempo esgotado — o chefe da torre sobreviveu"], "Награду дают тем, кто ударил босса": ["Rewards go to those who hit the boss", "Нагороду дають тим, хто вдарив боса", "La recompensa es para quien golpeó al jefe", "Ödül patrona vuranlara verilir", "A recompensa vai para quem atingiu o chefe"], "Владыка повержен": ["The Overlord is defeated", "Владику переможено", "El Señor ha caído", "Hükümdar yenildi", "O Senhor foi derrotado"], "Добыча лежит в логове ещё {a} минут": ["Loot stays in the lair for {a} more minutes", "Здобич лежить у лігві ще {a} хвилин", "El botín sigue en la guarida {a} minutos más", "Ganimet {a} dakika daha inde duruyor", "O saque fica no covil por mais {a} minutos"], "Добыча лежит в логове — кто первый, того и предмет": ["Loot is in the lair — first come, first served", "Здобич лежить у лігві — хто перший, того й предмет", "El botín está en la guarida: el primero que llega se lo lleva", "Ganimet inde — ilk gelen alır", "O saque está no covil — quem chegar primeiro leva"], "пилотов в бою": ["pilots in the fight", "пілотів у бою", "pilotos en combate", "pilot savaşta", "pilotos na luta"], "Твой вклад": ["Your contribution", "Твій внесок", "Tu aportación", "Katkın", "Sua contribuição"], "от прочности босса": ["of the boss's hull", "від міцності боса", "del casco del jefe", "patron dayanıklılığından", "do casco do chefe"], "ударов:": ["hits:", "ударів:", "golpes:", "vuruş:", "golpes:"], "Урон всех": ["Total damage", "Шкода всіх", "Daño total", "Toplam hasar", "Dano total"], "Владыка ушёл": ["The Overlord left", "Владика пішов", "El Señor se fue", "Hükümdar gitti", "O Senhor partiu"], "Время вышло — босс ушёл непобеждённым": ["Time's up — the boss left undefeated", "Час вийшов — бос пішов непереможеним", "Se acabó el tiempo: el jefe se fue invicto", "Süre doldu — patron yenilmeden gitti", "Tempo esgotado — o chefe partiu invicto"], "повержен!": ["defeated!", "переможено!", "¡derrotado!", "yenildi!", "derrotado!"], "вдвоём": ["as a pair", "удвох", "en pareja", "ikili", "em dupla"], "Твоя добыча": ["Your loot", "Твоя здобич", "Tu botín", "Ganimetin", "Seu saque"], "Досталась:": ["Went to:", "Дісталася:", "Para:", "Kazanan:", "Ficou com:"], "— это ты!": ["— that's you!", "— це ти!", "— ¡eres tú!", "— bu sensin!", "— é você!"], "Попытка возвращена — можно попробовать ещё раз сегодня": ["Try refunded — you can try again today", "Спробу повернуто — можна спробувати ще раз сьогодні", "Intento devuelto: puedes volver a intentarlo hoy", "Deneme iade edildi — bugün tekrar deneyebilirsin", "Tentativa devolvida — dá para tentar de novo hoje"], "Итоги захода": ["Session summary", "Підсумки заходу", "Resumen de la visita", "Giriş özeti", "Resumo da sessão"], "{a}:{b} в зоне": ["{a}:{b} in the zone", "{a}:{b} у зоні", "{a}:{b} en la zona", "bölgede {a}:{b}", "{a}:{b} na zona"], "на сегодня осталось {a} мин": ["{a} min left today", "на сьогодні лишилось {a} хв", "quedan {a} min hoy", "bugün {a} dk kaldı", "restam {a} min hoje"], "Время в зоне": ["Time in zone", "Час у зоні", "Tiempo en la zona", "Bölgede süre", "Tempo na zona"], "Минут на сегодня": ["Minutes today", "Хвилин на сьогодні", "Minutos hoy", "Bugünkü dakika", "Minutos hoje"], "Осталось монстров: {a}": ["Monsters left: {a}", "Лишилось монстрів: {a}", "Monstruos restantes: {a}", "Kalan canavar: {a}", "Monstros restantes: {a}"], "Башня": ["Tower", "Вежа", "Torre", "Kule", "Torre"], "старт": ["start", "старт", "inicio", "başlangıç", "início"], "Ты выписан из Кровавой башни": ["You left the Blood Tower sign-up", "Тебе виписано з Кривавої вежі", "Saliste de la inscripción de la Torre Sangrienta", "Kanlı Kule kaydından çıktın", "Você saiu da inscrição da Torre Sangrenta"], "Выписаться": ["Leave sign-up", "Виписатися", "Darse de baja", "Kayıttan çık", "Sair da inscrição"]});
 
 // первый вход из Telegram: язык берём из приложения игрока
 (() => {
